@@ -53,6 +53,7 @@ import { PROBLEM_TEXT, statusFor, type Env, type Problem } from '../brawl/proble
 import { breakdownRows } from '../brawl/breakdown';
 import { HeroTracker } from '../brawl/heroChoice';
 import { DraftLog } from '../brawl/draftLog';
+import { pickFrom } from '../brawl/sessionStats';
 import type { DraftRecord, RegionShot } from '../../electron/sessionStore';
 import { unknownCeiling } from '../brawl/engine';
 import { itemTiers, type BrawlTierListData } from '../brawl/tierlist';
@@ -152,7 +153,8 @@ export function BrawlView({
   const resyncNoteRef = useRef<{ text: string; until: number } | null>(null);
   const [resyncText, setResyncText] = useState<string | null>(null);
   const resyncTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const [rerollsLeft, setRerollsLeft] = useState<number | null>(null); // null: however many the round starts with; set from the on-screen "N Re-Roll Remaining" caption once a frame is read
+  const [rerollsLeft, setRerollsLeft] = useState<number | null>(null); // null: this set's "N Re-Roll Remaining" caption is not read
+  const rerollsLeftRef = useRef<number | null>(null);
   const isEnemies = (v: unknown): v is number[] => isNumberArray(v) && v.length === ENEMY_SLOTS;
   const isCustomOrders = (v: unknown): v is Record<string, CustomOrder> =>
     !!v && typeof v === 'object' && Object.values(v).every((o) => isNumberArray(o) && o.length === 12);
@@ -332,6 +334,8 @@ export function BrawlView({
   const captureGenRef = useRef(0);
   const offeredRef = useRef<Set<number>>(new Set()); // every card offered this game: settles inventory reads
   const ownedRef = useRef<number[]>([]);
+  const gainedRef = useRef<number[]>([]); // items new in the owned list, not yet matched to a recorded draft
+  const unpickedRef = useRef<number[] | null>(null); // cards of the last recorded draft while its pick is unread
   const cardsRef = useRef<Offer[]>([]);
   const prevCardsRef = useRef<Offer[]>([]); // the set on screen before the current one: the pick shows up in the grid after the screen has moved on
   const stableRef = useRef<StableState>(emptyStable());
@@ -388,7 +392,17 @@ export function BrawlView({
   // tagged with the hero it was fetched for, so switching hero shows the loader again instead of the old hero's numbers
   const baseAnalytics = loaded?.heroId === hero.id ? loaded.analytics : null;
   const analytics = baseAnalytics;
-  const rerolls = rerollUsed ? 0 : (rerollsLeft ?? config?.item_draft_rerolls_per_round[round - 1] ?? 1);
+  // Re-rolls left as the engine gets it: 0 once the state machine saw this round's re-roll, null (no re-roll call) while
+  // this set's caption is unread or the name reader is down. In a plain browser (cards entered by hand, no caption) the
+  // round's allowance stands until the field is changed.
+  const rerollCount: number | null = rerollUsed
+    ? 0
+    : isElectron
+      ? readerFailed
+        ? null
+        : rerollsLeft
+      : (rerollsLeft ?? config?.item_draft_rerolls_per_round[round - 1] ?? 1);
+  const rerolls = rerollCount ?? 0;
 
   const input: BrawlInput | null = useMemo(
     () => (analytics && config ? { hero, abilities, items, analytics, config } : null),
@@ -411,10 +425,10 @@ export function BrawlView({
     if (!input || cards.length === 0 || cards.length + unsure < 3) return null;
     const sets: Offer[][] = [[], [], []];
     sets[choice - 1] = cards;
-    const a = adviseDraft(input, { round, owned, enemies: enemyIds, sets });
+    const a = adviseDraft(input, { round, owned, enemies: enemyIds, sets, rerollsLeft: rerollCount });
     // no re-roll call on a set with an unread card; otherwise the engine's gain math alone decides
     return unsure ? { ...a, reroll: null } : a;
-  }, [input, cards, unsure, round, owned, choice, enemyIds]);
+  }, [input, cards, unsure, round, owned, choice, enemyIds, rerollCount]);
   /** With an unread card the best sure card is only taken when it beats anything that card could be. */
   const takeOk = useMemo(() => {
     if (!unsure || !input || !advice) return true;
@@ -1231,7 +1245,13 @@ export function BrawlView({
           applied,
           at: Math.round(performance.now()),
         });
-        if (applied && ev.data.rerollsRemaining >= 0) setRerollsLeft(ev.data.rerollsRemaining);
+        if (applied) {
+          const v = ev.data.rerollsRemaining >= 0 ? ev.data.rerollsRemaining : null;
+          // a count that lands after the accept (a match's first set) may turn the take mark into a re-roll call, once
+          if (v !== null && rerollsLeftRef.current === null) frozenRef.current = null;
+          rerollsLeftRef.current = v;
+          setRerollsLeft(v);
+        }
         return;
       }
       if (ev.data.type === 'name') {
@@ -1335,6 +1355,7 @@ export function BrawlView({
         // hero kept the last match's items and scored any of them on offer with the "already held" penalty.
         if (meta.round === 1 && meta.choice === 1 && ownedRef.current.length) {
           log('brawl-view', 'info', 'owned.reset', { reason: 'new-match', had: ownedRef.current });
+          gainedRef.current = [];
           ownedRef.current = [];
           setOwned([]);
           offeredRef.current.clear();
@@ -1354,10 +1375,10 @@ export function BrawlView({
         acceptedKeyRef.current = r.key;
         // read straight off the "N Re-Roll Remaining" caption instead of inferring a re-roll from a changed
         // card set, so a stale reroll suggestion clears the moment the game's own counter does. 0 here means
-        // no glyph at all (confidently zero); -1 means a glyph is showing and the real OCR read (see
-        // ocr.ts's readRerollsRemaining) is still pending -- leave the current value alone until the
-        // worker's follow-up 'rerolls' message resolves it, rather than overwrite a real count with "unread".
-        if (meta.rerollsRemaining >= 0) setRerollsLeft(meta.rerollsRemaining);
+        // no glyph at all (confidently zero); -1 means this set's caption is not read (yet): the count is then
+        // unread, never the last set's, and no re-roll is called until the worker's `rerolls` message brings it.
+        rerollsLeftRef.current = meta.rerollsRemaining >= 0 ? meta.rerollsRemaining : null;
+        setRerollsLeft(rerollsLeftRef.current);
         // the square-topped portrait is the player's: switch the app's hero to it (the enemies are then the other side)
         if (!meta.self) {
           log('brawl-view', 'debug', 'hero.detect.miss', { bar: meta.bar });
@@ -1403,6 +1424,8 @@ export function BrawlView({
         const before = ownedRef.current,
           after = r.inventory;
         const gained = after.filter((id) => !before.includes(id));
+        // kept for the session record: the pick belongs to the draft that offered it, which may end on a later frame
+        for (const id of gained) if (!gainedRef.current.includes(id)) gainedRef.current.push(id);
         const pick = gained.find((id) => [...prevCardsRef.current, ...cardsRef.current].some((c) => c.itemId === id));
         if (pick && !r.picked) setTook(byId.get(pick)?.name ?? '');
         if (after.length !== before.length || gained.length) setOwned(after);
@@ -1456,8 +1479,26 @@ export function BrawlView({
           r.key,
           now,
         );
+        const pickOf = (cards: number[]) => {
+          const id = pickFrom(cards, gainedRef.current);
+          if (!id) return null;
+          gainedRef.current = [];
+          return { id, name: byId.get(id)?.name ?? `#${id}` };
+        };
+        if (!end && unpickedRef.current && gainedRef.current.length) {
+          // the last recorded draft had no pick yet: the owned list has now changed
+          const pick = pickOf(unpickedRef.current);
+          if (pick) {
+            unpickedRef.current = null;
+            log('brawl-view', 'info', 'session.pick', pick);
+            window.brawlAPI.sessionPick?.(pick);
+          }
+        }
+        const picked = end ? pickOf(end.stats.items) : null;
+        if (end) unpickedRef.current = picked ? null : end.stats.items;
         if (end)
           window.brawlAPI.sessionDraft({
+            picked,
             round: end.round,
             choice: end.choice,
             startedAt: end.startedAt,

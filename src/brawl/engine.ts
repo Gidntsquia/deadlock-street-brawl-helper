@@ -2,7 +2,7 @@
 // mode config). Everything in the draft is free and the order is fixed by round, so there is no cost-efficiency or buy-time term. It never reads per-player data.
 import type { Item, ItemStat } from '../types';
 import { enhancedFactor, kitProfile, statValue } from './kit';
-import { rank } from './tierlist';
+import { rank, type Grade } from './tierlist';
 import type { BrawlInput, DraftAdvice, DraftState, Offer, RankedOffer, RerollAdvice, ScoreParts } from './types';
 
 // tier: popularity and win-lift are normalised within a tier (see baseScores), so the within-tier score spread is
@@ -24,7 +24,7 @@ import type { BrawlInput, DraftAdvice, DraftState, Offer, RankedOffer, RerollAdv
 export const BRAWL_WEIGHTS = {
   popularity: 1.0,
   winLift: 1.0,
-  kit: 0.15, // 0.3 before 0.6.0 (ITEM-AUDIT P2): kit stays a tiebreaker, not a lift over what players pick and win with
+  kit: 0.3, // 0.15 in 0.6.0 only (ITEM-AUDIT P2, undone in 0.7.0: it halved the hero-fit term)
   tier: 1.0,
   counter: 0.5,
   synergy: 0.5,
@@ -44,7 +44,7 @@ export const BRAWL_WEIGHTS = {
 const WIN_SHRINK_FRAC = 0.05; // K = max(200, 5 % of the tier's most-picked item)
 const MIN_PAIR_MATCHES = 20;
 const MIN_VS_MATCHES = 50;
-const ENHANCED_STAT_MULT = 1.25; // UNVERIFIED: the API does not publish enhanced numbers; measure from tooltips
+export const ENHANCED_STAT_MULT = 1.25; // UNVERIFIED: the API does not publish enhanced numbers; measure from tooltips
 const MAX_ACTIVES = 4; // Brawl keeps the 4-active cap (no per-slot caps); a 5th active gets a penalty, not a veto
 export const ACTIVE_OVERFLOW_PENALTY = 0.5;
 const REROLL_GAIN_THRESHOLD = 0; // re-roll whenever a fresh draw is expected to beat the set's best card
@@ -73,25 +73,47 @@ export interface Base {
   enhNote: string;
   /** Graded S among the hero's items of the same tier. */
   topGrade: boolean;
+  /** The item's grade among the hero's items of the same tier; undefined with no Street Brawl data. */
+  grade?: Grade;
+  /** Players take this item's enhanced copy far more often than the average item's (see `ENHANCED_SOUGHT`). */
+  sought: boolean;
+  /** Score an enhanced copy adds over the plain one (end of `baseScores`) and where it comes from. */
+  enhBonus: number;
+  enhSource: EnhancedSource;
 }
 
+export type EnhancedSource = 'measured' | 'floor' | 'default';
+/** Enhanced picks a row needs before its enhanced-only win rate is used (hero row first, then the pooled row). */
+export const ENHANCED_MIN_PICKS = 200;
+/** An enhanced item graded S, A or B scores at least this much above the hero's best plain item of its tier. */
+export const ENHANCED_FLOOR_MARGIN = 0.05;
+/** Spread of the floored scores above the margin, by the item's plain score within its tier. */
+export const ENHANCED_FLOOR_ORDER = 0.1;
 /**
- * The `enhanced` score part: the flat bonus plus the upgrade carry, both larger for an 800-soul (tier-1) card, scaled
- * by the item's `pop` (0.6.0, ITEM-AUDIT P1): an enhanced card of an item players rarely take gets a small lift, the
- * tier's most picked item keeps all of it.
+ * An item is "sought enhanced" when, pooled over all heroes, its enhanced copy makes up this many times the average
+ * item's enhanced share of picks (players take the enhanced card when it is offered far more often than the plain
+ * one). On the 2026-11-26 data that is 14 items, among them Cultist Sacrifice, Veil Walker, Rescue Beam, Majestic Leap
+ * and Disarming Hex. Such an item gets the floor whatever its grade: its plain grade for the hero says little about
+ * the enhanced copy (Disarming Hex is graded C for Infernus, and the user takes the enhanced one every time).
  */
+export const ENHANCED_SOUGHT = 1.5;
+
+/** The default (0.5.1) enhanced part: the flat bonus plus the upgrade carry, both larger for an 800-soul (tier-1)
+ *  card, times the per-hero factor. No pick-share factor: 0.6.0's rule P1 is gone. */
 const enhancedPart = (b: Base) =>
   b.enhFactor *
-  b.pop *
   (b.item.item_tier === 1
     ? BRAWL_WEIGHTS.enhanced800 + BRAWL_WEIGHTS.enhancedCarry800 * b.carry
     : BRAWL_WEIGHTS.enhanced + BRAWL_WEIGHTS.enhancedCarry * b.carry);
 
-/** The kit part an enhanced copy adds, scaled by the same per-hero factor. */
+/** The kit part an enhanced copy adds in the default formula, scaled by the same per-hero factor. */
 const enhancedKit = (b: Base) => BRAWL_WEIGHTS.kit * b.kit * (ENHANCED_STAT_MULT - 1) * b.enhFactor;
 
-/** Score an enhanced copy of the item adds over the plain one: the enhanced part and the stat multiplier. */
-const enhancedExtra = (b: Base) => enhancedPart(b) + enhancedKit(b);
+/** The default (0.5.1) bonus: used where no enhanced-only row has `ENHANCED_MIN_PICKS` picks. */
+export const defaultEnhancedBonus = (b: Base) => enhancedPart(b) + enhancedKit(b);
+
+/** Score an enhanced copy of the item adds over the plain one. */
+const enhancedExtra = (b: Base) => b.enhBonus;
 
 /** Items that can appear on a draft card. */
 const draftable = (i: Item) => !i.disabled && i.item_tier >= 1 && !/^upgrade_|Disabled/.test(i.name);
@@ -150,13 +172,57 @@ export function baseScores(input: BrawlInput, enemies: number[] = []): Map<numbe
     return med ? Math.min(2, kitVal(it) / med) / 2 : 0.5;
   };
 
+  const es = analytics.enhanced_stats;
+  const rowMap = (rows: { item_id: number; wins: number; matches: number }[] | undefined) =>
+    new Map((rows ?? []).map((r) => [r.item_id, r]));
+  // no rows at all (the `only` call failed or came back empty): the default formula for every item
+  const split =
+    es && (es.only?.length || es.pooled_only?.length)
+      ? {
+          only: rowMap(es.only),
+          plain: rowMap(es.plain),
+          pooledOnly: rowMap(es.pooled_only),
+          pooledPlain: rowMap(es.pooled_plain),
+        }
+      : null;
+  let pooledEnh = 0,
+    pooledAll = 0;
+  if (split) {
+    for (const r of split.pooledOnly.values()) pooledEnh += r.matches;
+    for (const r of split.pooledPlain.values()) pooledAll += r.matches;
+    pooledAll += pooledEnh;
+  }
+  const soughtOf = (id: number) => {
+    const e = split?.pooledOnly.get(id),
+      p = split?.pooledPlain.get(id);
+    if (!e || !p || e.matches < ENHANCED_MIN_PICKS || !pooledEnh) return false;
+    return e.matches / (e.matches + p.matches) >= ENHANCED_SOUGHT * (pooledEnh / pooledAll);
+  };
+  const measuredOf = new Map<number, number>();
   const out = new Map<number, Base>();
   for (const it of catalog.values()) {
     const stat = stats.get(it.id);
     const tm = tierMax[it.item_tier] ?? 0;
     const pop = stat && tm ? stat.matches / tm : 0;
     const K = Math.max(200, WIN_SHRINK_FRAC * tm);
-    const winLift = stat ? (shrink(stat.wins, stat.matches, K, meanWR) - meanWR) * 10 * pop : 0;
+    // win-rate lift in the score's unit (10 = one win-rate point in ten), shrunk toward the hero's mean
+    const liftOf = (wins: number, matches: number) => (shrink(wins, matches, K, meanWR) - meanWR) * 10;
+    const winLift = stat ? liftOf(stat.wins, stat.matches) * pop : 0;
+    // measured enhanced bonus: lift of the enhanced-only win rate minus lift of the plain-only rate, from the hero's
+    // own rows at ENHANCED_MIN_PICKS enhanced picks or more, else the rows pooled over all heroes. Not scaled by the
+    // item's pick share: both rows are the same item on the same hero, and that scaling was 0.6.0's rule P1.
+    let measured: number | undefined;
+    if (stat && split)
+      for (const [only, plain] of [
+        [split.only, split.plain],
+        [split.pooledOnly, split.pooledPlain],
+      ]) {
+        const e = only.get(it.id),
+          p = plain.get(it.id);
+        if (!e || !p || e.matches < ENHANCED_MIN_PICKS || p.matches <= 0) continue;
+        measured = liftOf(e.wins, e.matches) - liftOf(p.wins, p.matches);
+        break;
+      }
     // counter: how much better the item does against the known enemies than against the field
     let counter = 0,
       n = 0;
@@ -193,7 +259,11 @@ export function baseScores(input: BrawlInput, enemies: number[] = []): Map<numbe
       enhFactor: ef.factor,
       enhNote: ef.note,
       topGrade: false,
+      sought: soughtOf(it.id),
+      enhBonus: 0,
+      enhSource: 'default',
     });
+    if (measured !== undefined) measuredOf.set(it.id, measured);
   }
   // grade each tier's items for this hero as the tier list does (S is the top slice); only S matters here
   const byTierRows = new Map<number, { subject: Base; wins: number; matches: number }[]>();
@@ -204,7 +274,10 @@ export function baseScores(input: BrawlInput, enemies: number[] = []): Map<numbe
     byTierRows.set(b.item.item_tier, xs);
   }
   for (const rows of byTierRows.values())
-    for (const r of rank(rows, Math.max(1, totalM))) if (r.grade === 'S') r.subject.topGrade = true;
+    for (const r of rank(rows, Math.max(1, totalM))) {
+      r.subject.grade = r.grade;
+      if (r.grade === 'S') r.subject.topGrade = true;
+    }
   // every item an item builds into, directly or through another upgrade
   const upgrades = new Map<string, Base[]>();
   for (const b of out.values())
@@ -226,6 +299,35 @@ export function baseScores(input: BrawlInput, enemies: number[] = []): Map<numbe
           b.carry = v;
           b.carryInto = u.item;
         }
+      }
+    }
+  }
+  // enhanced bonus (after carry, which the default formula uses): measured where a row is large enough, else the
+  // default; never below 0; an item graded S, A or B, or one players seek enhanced, is lifted to ENHANCED_FLOOR_MARGIN
+  // above the best plain item of its tier, so a decent enhanced card beats every plain card of the tier before the
+  // draft-state terms. Any other C-graded item keeps its measured bonus only.
+  const bestPlain: Record<number, number> = {};
+  const worstPlain: Record<number, number> = {};
+  for (const b of out.values()) {
+    if (!b.stat) continue;
+    const t = b.item.item_tier;
+    bestPlain[t] = Math.max(bestPlain[t] ?? -Infinity, b.base);
+    worstPlain[t] = Math.min(worstPlain[t] ?? Infinity, b.base);
+  }
+  for (const b of out.values()) {
+    const m = measuredOf.get(b.item.id);
+    b.enhSource = m !== undefined ? 'measured' : 'default';
+    b.enhBonus = Math.max(0, m !== undefined ? m : defaultEnhancedBonus(b));
+    if ((b.grade && b.grade !== 'C') || (b.stat && b.sought)) {
+      const t = b.item.item_tier;
+      const best = bestPlain[t] ?? b.base;
+      const spread = best - (worstPlain[t] ?? best);
+      // two floored cards in one set must not tie: the better plain item keeps up to ENHANCED_FLOOR_ORDER more
+      const order = spread > 0 ? (ENHANCED_FLOOR_ORDER * (b.base - worstPlain[t]!)) / spread : 0;
+      const floor = best + ENHANCED_FLOOR_MARGIN + order - b.base;
+      if (floor > b.enhBonus) {
+        b.enhBonus = floor;
+        b.enhSource = 'floor';
       }
     }
   }
@@ -283,13 +385,13 @@ export function scoreOffer(
   const parts: ScoreParts = {
     pop: b ? BRAWL_WEIGHTS.popularity * Math.sqrt(b.pop) : 0,
     winLift: b ? BRAWL_WEIGHTS.winLift * b.winLift : 0,
-    kit: b ? BRAWL_WEIGHTS.kit * b.kit * (enhanced ? 1 + (ENHANCED_STAT_MULT - 1) * b.enhFactor : 1) : 0,
+    kit: b ? BRAWL_WEIGHTS.kit * b.kit : 0,
     tier: BRAWL_WEIGHTS.tier * (item.item_tier - 1),
     counter: b ? BRAWL_WEIGHTS.counter * b.counter : 0,
     synergy: BRAWL_WEIGHTS.synergy * synergy,
     active: (item.is_active_item ? BRAWL_WEIGHTS.active : 0) + activePenalty,
     upgrade: upgradesOwned ? BRAWL_WEIGHTS.upgrade : 0,
-    enhanced: enhanced ? (b ? enhancedPart(b) : BRAWL_WEIGHTS.enhanced) : 0,
+    enhanced: enhanced ? (b ? b.enhBonus : BRAWL_WEIGHTS.enhanced) : 0,
     dup: dup ? -BRAWL_WEIGHTS.dup : 0,
   };
   const score = Object.values(parts).reduce((a, x) => a + x, 0);
@@ -323,8 +425,14 @@ export function scoreOffer(
     item,
     enhanced,
     score,
-    enhancedBonus: enhanced ? parts.enhanced + (b ? enhancedKit(b) : 0) : 0,
-    enhancedNote: enhanced && b && b.enhFactor < 0.95 ? b.enhNote : '',
+    enhancedBonus: enhanced ? parts.enhanced : 0,
+    enhancedNote: !enhanced
+      ? ''
+      : !b
+        ? 'default'
+        : b.enhSource === 'default' && b.enhFactor < 0.95 && b.enhNote
+          ? `default, ${b.enhNote}`
+          : b.enhSource,
     parts,
     why,
     usage: b?.pop ?? 0,
@@ -561,10 +669,13 @@ export function adviseDraft(input: BrawlInput, state: DraftState): DraftAdvice {
   // The state-dependent terms (synergy, counter, upgrade) are stripped from the current best so it is on the pool's scale.
   let reroll: RerollAdvice | null = null;
   const considered: NonNullable<DraftAdvice['considered']> = [];
-  const rerolls =
+  // Never call a re-roll without a token: the count is the caption's own read (0 once used, null when unread or the
+  // reader is down), and the mode's per-round allowance still has to be above 0.
+  const allowed =
     input.config.item_draft_rerolls_per_round[
       Math.min(state.round, input.config.item_draft_rerolls_per_round.length) - 1
     ] ?? 0;
+  const rerolls = allowed > 0 ? (state.rerollsLeft ?? 0) : 0;
   if (rerolls > 0) {
     const actives = state.owned
       .map((id) => input.items.find((i) => i.id === id))

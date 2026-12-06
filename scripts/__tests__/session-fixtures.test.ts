@@ -45,6 +45,7 @@ describe('session fixtures', () => {
         owned: got.inventory ?? [],
         enemies: got.enemies,
         sets,
+        rerollsLeft: 1,
       });
       if (want.best !== undefined) expect(advice.sets[got.choice - 1]?.[0]?.item.name).toBe(want.best);
       if (want.reroll !== undefined) expect(advice.reroll !== null).toBe(want.reroll);

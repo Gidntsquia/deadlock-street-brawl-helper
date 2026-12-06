@@ -61,4 +61,46 @@ describe('SessionReport', () => {
     expect(sessionMark).toHaveBeenCalledWith('m1', 1, true);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Marked wrong' })).toBeTruthy());
   });
+
+  it('shows Agreed N of M over the drafts with a read pick, and each disagreement with cards, scores, advised and picked', async () => {
+    const base = row(false);
+    const plates = [
+      { itemId: 7, tier: 1, score: 3 },
+      { itemId: 8, tier: 1, score: 2.5 },
+      { itemId: 9, tier: 1, score: 1 },
+    ];
+    const draft = (n: number, picked: { id: number; name: string } | null) => ({
+      ...base,
+      n,
+      choice: n,
+      shown: { plates, takeId: 7, reroll: false },
+      picked,
+    });
+    (window as unknown as { brawlAPI: unknown }).brawlAPI = {
+      sessionList: () =>
+        Promise.resolve([
+          {
+            id: 'm1',
+            drafts: [
+              draft(1, { id: 7, name: 'Quick Silver' }),
+              draft(2, { id: 8, name: 'Other Card' }),
+              draft(3, null),
+            ],
+          },
+        ] as SessionSummary[]),
+      sessionMark: vi.fn(),
+    };
+    render(
+      <SessionReport items={[...items, { id: 8, name: 'Other Card' }, { id: 9, name: 'Third Card' }] as Item[]} />,
+    );
+    await screen.findByText('Agreed 1 of 2');
+    const line = document.querySelector('.session-disagreement')!.textContent!;
+    expect(line).toContain('R2 C2');
+    expect(line).toContain('Quick Silver 3.00, Other Card 2.50, Third Card 1.00');
+    expect(line).toContain('Advised Quick Silver');
+    expect(line).toContain('picked Other Card');
+    expect(document.querySelectorAll('.session-disagreement').length).toBe(1);
+    expect(screen.getAllByText('Picked: pick not read').length).toBe(1);
+    expect(screen.getByText('Picked: Other Card')).toBeTruthy();
+  });
 });

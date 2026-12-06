@@ -4,7 +4,7 @@ import type { OverlayState } from '../src/brawl/draw';
 import { CHANNELS, DEV_CHANNELS } from './channels';
 import type { TestVideo, TestVideoAction } from '../src/brawl/testVideo';
 import type { ReaderState } from './nameReader';
-import type { DraftRecord, FrameShot, SessionSummary } from './sessionStore';
+import type { DraftPick, DraftRecord, FrameShot, SessionSummary } from './sessionStore';
 import type { Env, Problem } from '../src/brawl/problems';
 
 export interface TestModeState {
@@ -28,6 +28,7 @@ const devApi = {
   setDebugState: (on: boolean) => ipcRenderer.send(DEV_CHANNELS.debugState, on),
   sessionFrame: (frame: FrameShot) => ipcRenderer.send(DEV_CHANNELS.sessionFrame, frame),
   sessionDraft: (rec: DraftRecord) => ipcRenderer.send(DEV_CHANNELS.sessionDraft, rec),
+  sessionPick: (pick: DraftPick) => ipcRenderer.send(DEV_CHANNELS.sessionPick, pick),
   sessionList: (): Promise<SessionSummary[]> => ipcRenderer.invoke(DEV_CHANNELS.sessionList),
   sessionMark: (matchId: string, n: number, wrong: boolean): Promise<void> =>
     ipcRenderer.invoke(DEV_CHANNELS.sessionMark, matchId, n, wrong),

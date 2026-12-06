@@ -201,8 +201,11 @@ export async function readHeroName(crop: RGBImage): Promise<string> {
 
 /** The "N Re-Roll Remaining" caption's count: 0 when the caption shows no glyph (no re-rolls left, or it is hidden),
  *  else the digit the reader finds. Street Brawl gives 0 or 1 re-roll, so only a lone 0 or 1 at the start of the text
- *  is believed; any other read, and every read while the reader is down, falls back to the glyph's shape (a thin
- *  upright bar is a 1, any other glyph a 0). */
+ *  is believed; any other answer falls back to the glyph's shape (a thin upright bar is a 1, any other glyph a 0).
+ *  With the reader down the caption counts as unread: -1, and no re-roll is called on it (0.7.0). */
+/** `readRerollsRemaining`'s answer when the caption could not be read. */
+export const REROLLS_UNREAD = -1;
+
 export async function readRerollsRemaining(img: RGBImage): Promise<number> {
   const crop = prepareCaption(img);
   if (!crop) return 0;
@@ -210,7 +213,7 @@ export async function readRerollsRemaining(img: RGBImage): Promise<number> {
   try {
     text = (await read(crop, 'caption')).text;
   } catch {
-    // reader down: the shape rule alone
+    return REROLLS_UNREAD; // reader down: the shape alone is not a read
   }
   const digit = text.trim().match(/^([01])(?![0-9])/);
   if (digit) return Number(digit[1]);

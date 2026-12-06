@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { SessionSummary } from '../../electron/sessionStore';
+import { agreement } from '../brawl/sessionStats';
 import type { Item } from '../types';
 
 /** The Debug panel's session report: one row per draft of the recorded matches, with a Mark wrong button. */
@@ -24,6 +25,7 @@ export function SessionReport({ items }: { items: Item[] }) {
       {sessions?.map((s) => (
         <div key={s.id} className="session">
           <div className="muted">{s.id}</div>
+          <Agreement drafts={s.drafts} name={name} />
           {s.drafts.map((d) => {
             const flags = [
               d.changes ? `changed ${d.changes}x within set` : '',
@@ -59,6 +61,7 @@ export function SessionReport({ items }: { items: Item[] }) {
                     Reads per slot: {d.reads.join('/')}, resyncs {d.resyncs ?? 0}, pick {d.pickSource ?? 'none'}
                   </span>
                 )}
+                <span>Picked: {d.picked ? d.picked.name : 'pick not read'}</span>
                 {flags.length > 0 && <span className="session-flags">{flags.join(', ')}</span>}
                 <button className="btn" aria-pressed={d.wrong} onClick={() => mark(s.id, d.n, !d.wrong)}>
                   {d.wrong ? 'Marked wrong' : 'Mark wrong'}
@@ -66,6 +69,28 @@ export function SessionReport({ items }: { items: Item[] }) {
               </div>
             );
           })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** `Agreed N of M` over the drafts whose pick was read, then one line per draft where the player took another card. */
+function Agreement({ drafts, name }: { drafts: SessionSummary['drafts']; name: (id: number) => string }) {
+  const { agreed, of } = agreement(drafts);
+  const differs = drafts.filter((d) => d.picked && d.picked.id !== d.shown.takeId);
+  const score = (n: number | null) => (n === null ? 'no score' : n.toFixed(2));
+  return (
+    <div className="session-agreement">
+      <b>
+        Agreed {agreed} of {of}
+      </b>
+      {differs.map((d) => (
+        <div key={d.n} className="session-disagreement">
+          R{d.round} C{d.choice}: cards {d.shown.plates.map((p) => `${name(p.itemId)} ${score(p.score)}`).join(', ')}.
+          Advised{' '}
+          {d.shown.reroll || d.shown.takeId === null ? (d.shown.reroll ? 're-roll' : 'nothing') : name(d.shown.takeId)},
+          picked {d.picked!.name}.
         </div>
       ))}
     </div>

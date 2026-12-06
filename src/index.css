@@ -1770,3 +1770,12 @@ body:not(.overlay-window) #root {
   width: 12rem;
   accent-color: var(--teal, #2ec4b6);
 }
+
+.session-agreement {
+  margin: 8px 0 4px;
+  font-size: 13px;
+}
+.session-disagreement {
+  margin: 2px 0;
+  color: var(--weapon-deep);
+}

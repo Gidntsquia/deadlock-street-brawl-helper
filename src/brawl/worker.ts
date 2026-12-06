@@ -573,11 +573,13 @@ const readRerolls = (img: Parameters<typeof readRerollsRemaining>[0], set: strin
   track(readRerollsRemaining(img))
     .then((v) => {
       if (gen !== rrGen) return;
-      if (rr.value === null) {
+      if (rr.value === null || (rr.value < 0 && v >= 0)) {
+        // first answer for this set, or a real count after an unread one (-1: reader down)
         rr.value = v;
-        tracker.feed({ type: 'caption', rerollsLeft: v });
-        if (acceptedKey) onChange(v); // read after the accept (a match's first set): the page assumed one re-roll
-      } else if (v === rr.value) rr.next = null;
+        rr.next = null;
+        if (v >= 0) tracker.feed({ type: 'caption', rerollsLeft: v });
+        if (acceptedKey) onChange(v); // read after the accept (a match's first set): the page had it as unread
+      } else if (v === rr.value || v < 0) rr.next = null;
       else if (rr.next === v) {
         if (v < rr.value) rerollAt = performance.now(); // a re-roll was spent: the cards are being replaced
         rr.value = v;
@@ -1265,8 +1267,9 @@ function draftFrame(msg: Extract<WorkerIn, { type: 'frame' }>, t0: number, idx: 
     earlyMeta = null;
     // the hero bar is constant while the draft screen stays up; keep it until the screen closes (nonShopResult)
     knownHero = meta.self ? { bar: meta.bar, self: meta.self } : null;
-    // A match starts with its one re-roll: advised on that, and the caption read (started now) corrects it if it is wrong.
-    meta.rerollsRemaining = rr.value ?? (fresh && meta.rerollsRemaining !== 0 ? 1 : meta.rerollsRemaining);
+    // A match's first set is accepted before its caption read (started now) lands: -1 (unread) until the `rerolls`
+    // message brings the count. No re-roll is called on an unread count.
+    meta.rerollsRemaining = rr.value ?? meta.rerollsRemaining;
   }
   // The owned list changes the scores, so it reaches the page with the accepted set and not again while that set is up
   // (the player cannot gain an item without leaving it): a grid read that wobbles never re-ranks the cards on screen.

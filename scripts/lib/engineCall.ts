@@ -33,6 +33,6 @@ export function engineCall(
   };
   const sets: Offer[][] = [[], [], []];
   sets[choice - 1] = offers;
-  const advice = adviseDraft(input, { round, owned, enemies, sets });
+  const advice = adviseDraft(input, { round, owned, enemies, sets, rerollsLeft: 1 }); // the call with a re-roll in hand
   return { reroll: advice.reroll !== null, best: advice.sets[choice - 1]?.[0]?.item.name ?? '' };
 }

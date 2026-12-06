@@ -30,7 +30,7 @@ import { probeIsBlack, probeLoadingName, probeRound, probeShopScreen, type GrabR
 import { initialBlack, stepBlack, BLACK_MS } from '../src/brawl/blackProbe';
 import { PROBLEM_TEXT, problemFor, type Env, type Problem } from '../src/brawl/problems';
 import { CHANNELS, DEV_CHANNELS } from './channels';
-import { SessionStore, type DraftRecord, type FrameShot, type RegionShot } from './sessionStore';
+import { SessionStore, type DraftPick, type DraftRecord, type FrameShot, type RegionShot } from './sessionStore';
 import { debugDefault } from '../src/brawl/debugMode';
 import { MIN_HEIGHT, MIN_WIDTH, isBounds, validBounds } from './windowBounds';
 import { overlayHasContent } from '../src/brawl/overlayContent';
@@ -1351,6 +1351,11 @@ function setupIpc() {
     ipcMain.on(DEV_CHANNELS.sessionDraft, (_e, rec: DraftRecord) => {
       sessions()
         .finishDraft(rec)
+        .catch((e) => log('electron-main', 'warn', 'session.write.failed', { message: String(e) }));
+    });
+    ipcMain.on(DEV_CHANNELS.sessionPick, (_e, pick: DraftPick) => {
+      sessions()
+        .setPick(pick)
         .catch((e) => log('electron-main', 'warn', 'session.write.failed', { message: String(e) }));
     });
     ipcMain.handle(DEV_CHANNELS.sessionList, () => sessions().list());

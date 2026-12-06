@@ -17,6 +17,9 @@ export interface BrawlAnalytics {
   ability_order_stats?: AbilityOrderStat[];
   /** enemy hero id -> this hero's item stats in matches where that enemy was on the other team */
   vs: Record<string, VsStat[]>;
+  /** 0.7.0: picks and wins of enhanced-only and plain-only picks, this hero and pooled over all heroes; null or
+   *  absent when the API's `enhanced_items` split was not available at fetch time */
+  enhanced_stats?: { only: VsStat[]; plain: VsStat[]; pooled_only: VsStat[]; pooled_plain: VsStat[] } | null;
   /** item stats under each of the hero's top full ability orders (`order` = ability ids in upgrade order) */
 }
 
@@ -56,6 +59,9 @@ export interface DraftState {
   enemies: number[]; // enemy hero ids (0..4 known)
   /** the active ability order as ability ids in upgrade order (custom or default); omitted: no Order term */
   sets: Offer[][]; // 1..3 sets of up to 3 cards
+  /** Re-rolls left this round as read from the caption: 0 once used; null or omitted when the caption was not read
+   *  (or the reader is down). A re-roll is called only on a read count of 1 or more. */
+  rerollsLeft?: number | null;
 }
 
 export interface ScoreParts {
@@ -77,7 +83,9 @@ export interface RankedOffer {
   score: number;
   /** Points enhanced adds to this card's score (score minus the same card's score not enhanced); 0 when not enhanced. */
   enhancedBonus: number;
-  /** Why the enhanced bonus is reduced for this hero (`weapon stats, little use for Infernus`); '' when it is not. */
+  /** Where the enhanced bonus comes from: `measured` (enhanced-only against plain-only win rate), `floor` (lifted to
+   *  just above the hero's best plain item of the tier) or `default` (the formula), plus why the default is reduced for
+   *  this hero (`default, weapon stats, little use for Infernus`); '' when not enhanced. */
   enhancedNote?: string;
   parts: ScoreParts;
   why: string[];

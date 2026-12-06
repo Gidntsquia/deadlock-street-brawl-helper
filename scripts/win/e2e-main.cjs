@@ -901,6 +901,54 @@ async function main() {
       );
     }
 
+    // --- pick recording (0.7.0): choice1 advised, then choice2, whose inventory grid shows Extended Magazine (a choice1
+    // card): the choice1 draft's draft.json gains that pick and the session report says `Agreed N of M` ---
+    {
+      const cardsOf = async () => (await readOverlay()).cards;
+      const one = await waitFor(async () => /Extended Magazine/.test(await cardsOf()), 6_000 * SLOW, 100);
+      await setFrame('choice2');
+      const two = await waitFor(async () => /Swift Striker/.test(await cardsOf()), 6_000 * SLOW, 100);
+      const rec = await waitFor(
+        async () => {
+          const list = (await js(control, 'window.brawlAPI.sessionList()')) || [];
+          for (const m of list)
+            for (const d of m.drafts) if (d.round === 1 && d.choice === 1 && d.picked) return { match: m, d };
+          return null;
+        },
+        5_000 * SLOW,
+        200,
+      );
+      const line = rec
+        ? await waitFor(
+            () =>
+              js(
+                control,
+                `(async () => {
+                  [...document.querySelectorAll('.session-report button')].find((b) => b.textContent === 'Refresh')?.click();
+                  await new Promise((r) => setTimeout(r, 150));
+                  const t = [...document.querySelectorAll('.session-agreement b')].map((b) => b.textContent)[0] ?? null;
+                  return t && !/ of 0$/.test(t) ? t : null; // the report reloads a beat after the pick is stored
+                })()`,
+              ),
+            4_000 * SLOW,
+            200,
+          )
+        : null;
+      const took = rec ? rec.d.shown.plates.find((p) => p.itemId === rec.d.shown.takeId) : null;
+      check(
+        'pick-recorded',
+        !!one &&
+          !!two &&
+          !!rec &&
+          rec.d.picked.name === 'Extended Magazine' &&
+          /^Agreed \d+ of [1-9]\d*$/.test(line || ''),
+        `choice1=${!!one} choice2=${!!two} picked=${JSON.stringify(rec?.d.picked ?? null)} advisedId=${took?.itemId ?? null} report=${JSON.stringify(line)}`,
+      );
+      // choice1 is spent now (picked from), so it is not advised again: no wait for plates here
+      await setFrame('choice1');
+      await sleep(300);
+    }
+
     // --- the name reader killed twice: restarted once, then down; the status says so, a new draft shows grey `?`, no crash ---
     {
       const exits0 = uncaughtCount;

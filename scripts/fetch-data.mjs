@@ -16,7 +16,7 @@
 //   --catalog                   refresh items, heroes, abilities and their images only (no analytics)
 //   --brawl-tierlist            rebuild analytics/brawl/tier-list.json only (one request + the files already on disk)
 //   --brawl-abilities           refresh ability_order_stats in every analytics/brawl/<id>.json only
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -56,7 +56,9 @@ const MIN_HERO_MATCHES = mmArg > 0 ? Number(process.argv[mmArg + 1]) : 2000;
 // in_development hero is also disabled or not player_selectable (checked 2026-10-15).
 const keepHero = (h) => h.player_selectable && !h.disabled;
 // Longest retry-after honoured on a 429; a longer one throws instead of stalling the run.
-const MAX_WAIT_MS = 60_000;
+// --wait-limits waits out the API's hourly quota (retry-after up to an hour) instead of stopping.
+const WAIT_LIMITS = process.argv.includes('--wait-limits');
+const MAX_WAIT_MS = WAIT_LIMITS ? 3_700_000 : 60_000;
 // Street Brawl analytics: the API has no rank filter for this mode (400 "Cannot filter by average badge"),
 // so there is one all-rank population. Enemy-filtered item-stats are fetched for every hero as the counter term.
 const BRAWL_GAME_MODE = 'street_brawl';
@@ -72,7 +74,9 @@ const SLEEP_MS = 350;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function getJson(url, tries = 5) {
+// With --wait-limits a short 429 (the per-second limit, shared with any other fetch on this address) is retried
+// 40 times at 3 s or more apart instead of 5 times a second apart.
+async function getJson(url, tries = WAIT_LIMITS ? 40 : 5) {
   for (let i = 0; i < tries; i++) {
     try {
       const res = await fetch(url, { redirect: 'follow' });
@@ -80,7 +84,7 @@ async function getJson(url, tries = 5) {
         const asked = Number(res.headers.get('retry-after') || 0) * 1000 || 2000 * (i + 1);
         if (res.status === 429 && asked > MAX_WAIT_MS)
           throw new Error(`429 retry-after ${Math.round(asked / 1000)}s for ${url}`);
-        const wait = Math.min(MAX_WAIT_MS, asked);
+        const wait = Math.min(MAX_WAIT_MS, WAIT_LIMITS ? Math.max(3000, asked) : asked);
         console.warn(`  ${res.status} on ${url} – waiting ${wait}ms`);
         await sleep(wait);
         continue;
@@ -203,6 +207,23 @@ async function fetchBrawlAbilityOrder(q) {
   return [...rows].sort((a, b) => b.matches - a.matches).slice(0, 200);
 }
 
+// Enhanced-only and plain-only item rows (0.7.0): `enhanced_items=only|exclude` on item-stats, Street Brawl only.
+// A failed call or an empty answer gives null, and the engine then uses its default enhanced formula.
+async function fetchEnhancedSplit(q) {
+  try {
+    const only = (await getJson(`${API}/v1/analytics/item-stats?${q}&enhanced_items=only`)).map(slimStat);
+    const plain = (await getJson(`${API}/v1/analytics/item-stats?${q}&enhanced_items=exclude`)).map(slimStat);
+    if (!only.length || !plain.length) {
+      console.warn(`  enhanced split empty for ${q}`);
+      return null;
+    }
+    return { only, plain };
+  } catch (err) {
+    console.warn(`  enhanced split failed: ${err.message}`);
+    return null;
+  }
+}
+
 async function fetchBrawl(heroes, manifest) {
   // Pin the window for a brawl run reached from the full pipeline too, and take both ends from the clock here:
   // the earlier steps can run for hours, so the module-load MIN_TS would make the span wider than WINDOW_DAYS.
@@ -221,11 +242,15 @@ async function fetchBrawl(heroes, manifest) {
     for (const h of thin) console.error(`Too few matches: ${h.id} ${h.name} ${matchesOf(h.id)} < ${MIN_HERO_MATCHES}`);
     process.exit(1);
   }
+  const pooledSplit = await fetchEnhancedSplit(`game_mode=${BRAWL_GAME_MODE}&${windowQ()}`);
+  console.log(`   enhanced split, all heroes: ${pooledSplit ? `${pooledSplit.only.length} items` : 'none'}`);
+  let splitHeroes = 0;
   for (const h of heroes) {
     if (RESUME && PIN_MAX_TS) {
       const old = path.join(OUT, `analytics/brawl/${h.id}.json`);
       if (existsSync(old) && statSync(old).mtimeMs / 1000 > PIN_MAX_TS) {
         console.log(`   ${h.name}: kept from the earlier run`);
+        if (JSON.parse(readFileSync(old, 'utf8')).enhanced_stats?.only?.length) splitHeroes++;
         continue;
       }
     }
@@ -234,13 +259,27 @@ async function fetchBrawl(heroes, manifest) {
     const perm = await getJson(`${API}/v1/analytics/item-permutation-stats?${q}&comb_size=2`);
     const permutation_stats = [...perm].sort((a, b) => b.matches - a.matches).slice(0, 600);
     const ability_order_stats = await fetchBrawlAbilityOrder(q);
+    const split = pooledSplit ? await fetchEnhancedSplit(q) : null;
+    if (split) splitHeroes++;
+    // per hero and item: picks and wins of enhanced-only and plain-only picks, and the same pooled over all heroes
+    const enhanced_stats = pooledSplit
+      ? {
+          only: split?.only ?? [],
+          plain: split?.plain ?? [],
+          pooled_only: pooledSplit.only,
+          pooled_plain: pooledSplit.plain,
+        }
+      : null;
     const vs = {};
     for (const e of heroes) {
       if (e.id === h.id) continue;
       try {
         vs[e.id] = (await getJson(`${API}/v1/analytics/item-stats?${q}&enemy_hero_ids=${e.id}`)).map(slimStat);
       } catch (err) {
-        console.warn(`  vs ${e.name} failed: ${err.message}`);
+        // A failed call is not a missing pairing (that answers with an empty list): stop here so no hero file
+        // is written with enemies left out.
+        console.error(`  vs ${e.name} failed: ${err.message}`);
+        throw err;
       }
     }
     const maxM = Math.max(0, ...item_stats.map((s) => s.matches));
@@ -254,6 +293,7 @@ async function fetchBrawl(heroes, manifest) {
       item_stats,
       permutation_stats,
       ability_order_stats,
+      enhanced_stats,
       vs,
     });
   }
@@ -265,6 +305,7 @@ async function fetchBrawl(heroes, manifest) {
     max_unix_timestamp: MAX_TS,
     window_days: Math.round((MAX_TS - MIN_TS) / 86400),
     ...(SINCE ? { since: `Patch ${SINCE}` } : {}),
+    enhanced_split: pooledSplit ? { pooled_items: pooledSplit.only.length, heroes: splitHeroes } : null,
     matches_per_hero: Object.fromEntries(heroes.map((h) => [h.id, matchesOf(h.id)])),
   };
   console.log('Street Brawl matches per hero:');
@@ -355,7 +396,7 @@ async function main() {
     const heroes = JSON.parse(await readFile(path.join(OUT, 'heroes.json'), 'utf8'));
     // A brawl refresh takes a fresh window rather than inheriting the one the last full run froze into the
     // manifest, which otherwise widened on every run while every label still said WINDOW_DAYS.
-    MAX_TS = Math.floor(Date.now() / 1000);
+    MAX_TS = PIN_MAX_TS ?? Math.floor(Date.now() / 1000);
     MIN_TS = SINCE_TS ?? MAX_TS - WINDOW_DAYS * 86400;
     await fetchBrawl(heroes, manifest);
     await save('manifest.json', manifest);

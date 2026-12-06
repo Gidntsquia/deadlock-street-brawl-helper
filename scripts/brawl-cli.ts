@@ -2,6 +2,7 @@
 //   npm run brawl -- --hero 1 --round 2 --owned "Extra Charge,Mystic Burst" --enemies "Lash,Seven" \
 //       --set "Boundless Spirit,Titanic Magazine,Shrink Ray" --set "Improved Spirit+,Bullet Resilience,Restorative Locket"
 //   Items by name (case-insensitive) or id; a trailing "+" marks an enhanced card. Up to three --set arguments.
+//   --rerolls 0|1|unread     re-rolls left as read from the caption (default 1); no re-roll is called on 0 or unread
 //   npm run brawl -- --hero 1 --pool           top items per tier for the hero (sanity check of the base scores)
 import { readFileSync } from 'node:fs';
 import { adviseDraft, baseScores, roundTiers, type BrawlInput, type Offer } from '../src/brawl';
@@ -77,7 +78,10 @@ const enemies = list(opt('enemies')).map((e) => {
 });
 const sets = opts('set').map((s) => list(s).map(parseOffer));
 if (!sets.length) throw new Error('give at least one --set "A,B,C" (or --pool)');
-const advice = adviseDraft(input, { round, owned, enemies, sets });
+// --rerolls N: re-rolls left this round as the caption would read (default 1; 0 = used, "unread" = caption not read)
+const rr = opt('rerolls');
+const rerollsLeft = rr === undefined ? 1 : rr === 'unread' ? null : Number(rr);
+const advice = adviseDraft(input, { round, owned, enemies, sets, rerollsLeft });
 if (asJson) {
   console.log(
     JSON.stringify({

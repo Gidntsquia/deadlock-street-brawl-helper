@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyseDraft, type StatFrame } from '../sessionStats';
+import { agreement, analyseDraft, pickFrom, type StatFrame } from '../sessionStats';
 
 const f = (t: number, o: Partial<StatFrame> = {}): StatFrame => ({
   t,
@@ -47,5 +47,24 @@ describe('analyseDraft', () => {
     expect(s.fallback).toBe(true);
     expect(s.unsure).toBe(1);
     expect(s.changes).toBe(0);
+  });
+});
+
+describe('pickFrom / agreement (0.7.0 pick recording)', () => {
+  it('the pick is the newly owned item that was one of the cards', () => {
+    expect(pickFrom([5, 6, 7], [6])).toBe(6);
+    expect(pickFrom([5, 6, 7], [9, 7])).toBe(7);
+    expect(pickFrom([5, 6, 7], [9])).toBe(0);
+    expect(pickFrom([5, 6, 7], [])).toBe(0);
+  });
+  it('one unread card and one new item that is no read card: that item', () => {
+    expect(pickFrom([5, 0, 7], [9])).toBe(9);
+    expect(pickFrom([0, 0, 7], [9])).toBe(0);
+    expect(pickFrom([5, 0, 7], [9, 10])).toBe(0);
+  });
+  it('counts only drafts with a read pick', () => {
+    const d = (takeId: number | null, id: number | null) => ({ shown: { takeId }, picked: id ? { id } : null });
+    expect(agreement([d(1, 1), d(2, 3), d(4, null), d(null, 5)])).toEqual({ agreed: 1, of: 3 });
+    expect(agreement([])).toEqual({ agreed: 0, of: 0 });
   });
 });

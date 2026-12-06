@@ -48,7 +48,7 @@ for (const [frame, label] of Object.entries<{
     itemId: byName(n),
     enhanced: false,
   }));
-  const advice = adviseDraft(input, { round: label.round, owned: [], enemies: [], sets: [set] });
+  const advice = adviseDraft(input, { round: label.round, owned: [], enemies: [], sets: [set], rerollsLeft: 1 });
   const reroll = advice.reroll && advice.reroll.set === 0 ? advice.reroll : null;
   const pick = advice.picks[0] ?? null;
   out[frame] = {

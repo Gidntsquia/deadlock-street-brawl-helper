@@ -65,3 +65,22 @@ export function analyseDraft(frames: StatFrame[]): DraftStats {
   }
   return out;
 }
+
+/** The card taken from a draft: the newly owned item that was one of its cards. With one unread (`?`) card and exactly
+ *  one new item that is no read card, the pick is that item. 0: no pick readable from these. */
+export function pickFrom(items: number[], gained: number[]): number {
+  const hit = gained.find((id) => id > 0 && items.includes(id));
+  if (hit) return hit;
+  return items.filter((id) => id === 0).length === 1 && gained.length === 1 ? gained[0]! : 0;
+}
+
+/** What the session report needs of a recorded draft. */
+export interface PickedDraft {
+  shown: { takeId: number | null };
+  picked?: { id: number } | null;
+}
+/** Drafts with a read pick (`of`) and how many of them took the advised card. A re-roll call that was not followed counts as a disagreement. */
+export function agreement(drafts: PickedDraft[]): { agreed: number; of: number } {
+  const read = drafts.filter((d) => d.picked);
+  return { agreed: read.filter((d) => d.picked!.id === d.shown.takeId).length, of: read.length };
+}

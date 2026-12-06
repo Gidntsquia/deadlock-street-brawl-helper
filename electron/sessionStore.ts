@@ -4,7 +4,7 @@
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-export const KEEP_MATCHES = 3;
+export const KEEP_MATCHES = 20;
 export const CAP_BYTES = 300 * 1024 * 1024;
 
 export interface RegionShot {
@@ -43,6 +43,12 @@ export interface DraftRecord {
   rerolls?: number;
   resyncs?: number;
   pickSource?: 'read' | 'assumed' | 'grid' | null;
+  /** The card the player took (0.7.0): the item new in the owned list at the next accepted set. null: not read. */
+  picked?: DraftPick | null;
+}
+export interface DraftPick {
+  id: number;
+  name: string;
 }
 export interface DraftRow extends DraftRecord {
   n: number;
@@ -81,6 +87,7 @@ export class SessionStore {
   private pending: FrameShot[] = [];
   private current: { id: string; drafts: number; lastStep: number } | null = null;
   private chain: Promise<unknown> = Promise.resolve();
+  private last: { id: string; n: number } | null = null;
 
   readonly dir: string;
   private readonly encode: Encode;
@@ -115,6 +122,21 @@ export class SessionStore {
     return run;
   }
 
+  /** The pick read after the draft was written (the owned list changes a set later): stored in the last written draft. */
+  setPick(pick: DraftPick): Promise<boolean> {
+    if (!this.enabled) return Promise.resolve(false);
+    const run = this.chain.then(async () => {
+      if (!this.last) return false;
+      const file = path.join(this.dir, this.last.id, `d${pad(this.last.n)}`, 'draft.json');
+      const rec = await readJson<DraftRecord | null>(file, null);
+      if (!rec || rec.picked) return false;
+      await writeFile(file, JSON.stringify({ ...rec, picked: pick }));
+      return true;
+    });
+    this.chain = run.catch(() => undefined);
+    return run;
+  }
+
   private async write(rec: DraftRecord, frames: FrameShot[]) {
     const fresh = !this.current || (rec.round === 1 && rec.choice === 1 && this.current.lastStep > 1);
     if (fresh) {
@@ -143,7 +165,8 @@ export class SessionStore {
       index.push({ t: f.t, regions });
     }
     await writeFile(path.join(dd, 'frames.json'), JSON.stringify(index));
-    await writeFile(path.join(dd, 'draft.json'), JSON.stringify(rec));
+    await writeFile(path.join(dd, 'draft.json'), JSON.stringify({ ...rec, picked: rec.picked ?? null }));
+    this.last = { id: cur.id, n };
     if (fresh) await this.prune();
     return { matchId: cur.id, n };
   }

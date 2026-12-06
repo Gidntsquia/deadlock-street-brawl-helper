@@ -2,7 +2,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { SessionStore, type DraftRecord, type FrameShot } from '../sessionStore';
+import { CAP_BYTES, KEEP_MATCHES, SessionStore, type DraftRecord, type FrameShot } from '../sessionStore';
 
 let dir: string;
 beforeEach(async () => (dir = await mkdtemp(path.join(os.tmpdir(), 'sessions-'))));
@@ -55,19 +55,36 @@ describe('SessionStore', () => {
     expect(await readFile(path.join(dir, matchId, 'marks.json'), 'utf8')).toBe('{"1":true}');
   });
 
-  it('starts a match at round 1 choice 1 and keeps only the last three; a fourth removes the first', async () => {
+  it('starts a match at round 1 choice 1 and keeps only the last 20; a 21st removes the first', async () => {
+    expect(KEEP_MATCHES).toBe(20);
+    expect(CAP_BYTES).toBe(300 * 1024 * 1024);
     const s = store();
     const firsts: string[] = [];
-    for (let m = 0; m < 4; m++) {
+    for (let m = 0; m < 21; m++) {
       s.addFrame(frame(0));
       firsts.push((await s.finishDraft({ ...rec(1, 1), startedAt: 1_700_000_000_000 + m * 60_000 }))!.matchId);
       s.addFrame(frame(0));
       expect((await s.finishDraft(rec(1, 2)))!.matchId).toBe(firsts[m]);
     }
-    expect(new Set(firsts).size).toBe(4);
+    expect(new Set(firsts).size).toBe(21);
     const left = await s.ids();
-    expect(left).toHaveLength(3);
+    expect(left).toHaveLength(20);
     expect(left).not.toContain(firsts[0]);
+  });
+
+  it('stores null for the pick until it is read, then the picked item in the last written draft, once', async () => {
+    const s = store();
+    const { matchId } = (await s.finishDraft(rec(1, 1)))!;
+    const file = path.join(dir, matchId, 'd001', 'draft.json');
+    expect(JSON.parse(await readFile(file, 'utf8')).picked).toBeNull();
+    expect(await s.setPick({ id: 2, name: 'Two' })).toBe(true);
+    expect(JSON.parse(await readFile(file, 'utf8')).picked).toEqual({ id: 2, name: 'Two' });
+    expect(await s.setPick({ id: 3, name: 'Three' })).toBe(false);
+    // a draft that ends with its pick already read carries it
+    await s.finishDraft({ ...rec(1, 2), picked: { id: 1, name: 'One' } });
+    const second = JSON.parse(await readFile(path.join(dir, matchId, 'd002', 'draft.json'), 'utf8'));
+    expect(second.picked).toEqual({ id: 1, name: 'One' });
+    expect((await s.list())[0]!.drafts.map((d) => d.picked?.id)).toEqual([2, 1]);
   });
 
   it('starts a new match when the game window is lost and found', async () => {

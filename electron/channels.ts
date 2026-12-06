@@ -68,6 +68,7 @@ const DEV_CHANNEL_NAMES = {
   debugState: 'debug-state',
   sessionFrame: 'session-frame',
   sessionDraft: 'session-draft',
+  sessionPick: 'session-pick',
   sessionList: 'session-list',
   sessionMark: 'session-mark',
   saveDebugFrame: 'save-debug-frame',

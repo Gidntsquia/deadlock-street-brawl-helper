@@ -4,7 +4,7 @@
   <img alt="One real Street Brawl draft at normal speed: it shows the Reading sign, then score plates on the cards with the advised one marked in teal" src="docs/brawl-overlay.gif">
 </p>
 
-A draft advisor for [Deadlock](https://store.steampowered.com/app/1422450/Deadlock/)'s Street Brawl mode. It reads the draft screen while you play, ranks the three cards you're offered, and says whether the set is worth a re-roll. The advice is drawn over the draft screen. Scores are built from Street Brawl matches since the 2026-10-30 patch from [deadlock-api.com](https://deadlock-api.com), for all 44 heroes.
+A draft advisor for [Deadlock](https://store.steampowered.com/app/1422450/Deadlock/)'s Street Brawl mode. It reads the draft screen while you play, ranks the three cards you're offered, and says whether the set is worth a re-roll. The advice is drawn over the draft screen. Scores are built from Street Brawl matches since the 2026-11-26 patch from [deadlock-api.com](https://deadlock-api.com), for all 44 heroes.
 
 ## Quickstart 🚀
 
@@ -24,7 +24,7 @@ To work on it (needs [Node.js](https://nodejs.org) 20 or newer):
 npm install
 npm run dev                                # Browser version, for development only
 npm run brawl -- --hero 1 --round 2 --set "Improved Spirit,Enchanter's Emblem,Swift Striker"   # Advice without the screen reader
-npm run fetch-data -- --since 2026-10-30   # Refreshes the Street Brawl snapshot (~1400 requests, ~9 min)
+npm run fetch-data -- --since 2026-11-26   # Refreshes the Street Brawl snapshot (~1500 requests, about an hour)
 npm run win:dev                            # From WSL: runs the Windows app from a synced copy
 npm run check                              # Lint, typecheck, formatting and tests
 ```
@@ -33,7 +33,7 @@ npm run check                              # Lint, typecheck, formatting and tes
 
 - Reads the three cards, the round, the enemy team and the items you've already picked from the screen. Nothing is sent to the game.
 - Ranks the cards for your hero using pick rate, win rate and how well each item scales that hero's abilities, and shifts the ranking toward items that do well against the enemy heroes.
-- Says when a re-roll is the better call and moves the box to the Use Re-Roll button.
+- Says when a re-roll is the better call and moves the box to the Use Re-Roll button. It never calls one unless the game's own caption shows a re-roll left.
 - Reads your hero from the loading screen and keeps it for the whole match. If the app starts mid-match it guesses from the scoreboard, marks the guess, and lets you pick the hero by hand.
 - Shows a picture of the ability points panel for about 15 seconds after the draft closes, with this round's points highlighted.
 - Lets you set your own ability upgrade order per hero by clicking a copy of that panel, with the abilities labelled 1 to 4.

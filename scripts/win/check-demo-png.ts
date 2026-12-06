@@ -60,7 +60,7 @@ const set = ([label.cards.left, label.cards.top, label.cards.right] as const).ma
   itemId: byName(n),
   enhanced: false,
 }));
-const advice = adviseDraft(input, { round: label.round, owned: [], enemies: [], sets: [set] });
+const advice = adviseDraft(input, { round: label.round, owned: [], enemies: [], sets: [set], rerollsLeft: 1 });
 const pick = advice.picks[0] ?? null;
 if (!pick) {
   console.error(`engine verdict for "${frameName}" is RE-ROLL; check-demo-png.ts only checks a TAKE verdict`);
