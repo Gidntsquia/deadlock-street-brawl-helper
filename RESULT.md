@@ -66,7 +66,7 @@ handler cannot be taken off a card again. For the advice mod: no click handler o
 | 00:52     | live match, round 1 choice 1 | `v8.dll+0x409821`, read of 0                | main thread: mouse input, Panorama event dispatch, a `client.dll` handler, a second dispatch, a call into a script |
 | 01:15     | live match, round 1 choice 1 | `v8.dll+0x409821`, read of 0                | the same stack, frame for frame                                                                                    |
 
-### Cause (proven from the dumps and the game's own code)
+### Cause (read from the dumps and the game's own code; not yet confirmed by a match)
 
 Picking a card sends the event `CitadelPurchaseModItem`. Its one argument is the item as a `CUtlStringToken`. The game
 function that builds the script arguments for that event type (`client.dll+0x1ca1630`) makes two slots, fills the
@@ -84,14 +84,25 @@ What shows it:
   `CitadelItemDraftEnterState` fired many times with no harm.
 - `CitadelShopModIconClickedInPurchasePanel` (`CUtlStringToken`, mouse button) has the same hole: its builder fills
   only the mouse button.
-- The `Activated` listeners of the 00:52 build were not the cause: they ran and printed three times, and the crash
-  came after them, in the purchase event.
+- The `Activated` listeners of the 00:52 build ran and printed before that crash, which came about 10 s later in
+  the purchase event. That run used a different listener setup (a cover, one listener added per draft), so it shows
+  only that an `Activated` listener can fire without a fault, not that the new one is safe.
+
+What is not shown:
+
+- The event's name is not in the dumps. The link is through the code: the function on the stack that makes the event
+  (`client.dll+0x1c97c30`) reads its number from the global that `client.dll` registers as `CitadelPurchaseModItem`.
+- The second slot is set to zero and left that way, not left unset.
+- `CitadelShopModIconClickedInPurchasePanel` was never seen crashing; it is left out because its builder
+  (`client.dll+0x1c175b0`) leaves the item slot zero in the same way.
+- Whether returning `false` from the card's `Activated` listener leaves the pick alone is untested.
+- Only a match with a card pick and no crash confirms the cause.
 
 `scripts/crash/` holds the scripts used: `objs.py <dump> 0x1400` names the C++ objects on the crashing stack,
 `regs.py <dump>` prints the registers, `evtypes.py` and `xref.py` read event names and argument types out of a copy
 of `client.dll` in `bin/` (copy `client.dll` there first; nothing under the game folder is written).
 
-### Fix (build 2026-12-07 10:41 ET)
+### Fix (build 2026-12-07 10:49 ET)
 
 - The probe never registers a handler for `CitadelPurchaseModItem` or `CitadelShopModIconClickedInPurchasePanel`
   (`CRASH_EVENTS` in `src/scripts/sb_probe.js`); their lines read `never registered`. Every other event is registered
@@ -99,6 +110,9 @@ of `client.dll` in `bin/` (copy `client.dll` there first; nothing under the game
 - In their place each card gets one read-only `Activated` listener, set once per card panel, with no cover: it prints
   `click.listener ... card <n> "<name>" clicked`. That is the pick the purchase event would have reported.
 - The advice mod must follow the same rule: no script handler on an event that carries a `CUtlStringToken`.
+
+The once-only mark is a panel attribute; the 00:46 log shows such marks stay on the card panels from draft to draft.
+If the mark does not stay, no listener is set and a `click.setup` line says so.
 
 Not run in the game yet.
 
@@ -410,7 +424,7 @@ pass, close Deadlock, run `npm run report`. A replay cannot answer two things: t
 5. Start OBS and start recording, as for the earlier matches.
 6. Start Deadlock. Press F7 to open the console, type `dump_panorama_events`, press Enter once, press F7 again.
 7. On the queue screen (the main menu with the Play button), top left, read the teal line. It must say
-   `SB probe 0.2.0 loaded, build 2026-12-07 10:41 ET` and then `, 15 MB script ran in <n> ms`. A line without `build` is
+   `SB probe 0.2.0 loaded, build 2026-12-07 10:49 ET` and then `, 15 MB script ran in <n> ms`. A line without `build` is
    the old build: close Deadlock and do steps 2 and 3 again. If the line is missing or the menu is broken: disable
    `SB probe` in Mod Manager and report that.
 8. Optional cheap test first: watch a Street Brawl replay through one draft and check that the panel shows.

@@ -584,12 +584,18 @@ var SBP2_CLICK_TESTS = typeof SBP2_CLICK_TESTS === 'boolean' ? SBP2_CLICK_TESTS 
    * so the attribute keeps a second listener off). No cover, nothing in the way of the click. It prints which card was
    * clicked, which is what CitadelPurchaseModItem would have told.
    */
+  var listenNoted = {};
   function listenCards(cards) {
     if (draftNo < 1 || !fnOf($, 'RegisterEventHandler')) return;
     for (var i = 0; i < cards.length; i++) (function (card, slot) {
       if (tryGet(function () { return card.GetAttributeInt('sbp2act', 0); }) === 1) return;
-      try { card.SetAttributeInt('sbp2act', 1); } catch (e) { return; }
-      if (tryGet(function () { return card.GetAttributeInt('sbp2act', 0); }) !== 1) return;
+      var kept = false;
+      try { card.SetAttributeInt('sbp2act', 1); kept = card.GetAttributeInt('sbp2act', 0) === 1; } catch (e) { kept = false; }
+      if (!kept) {
+        // No mark, no listener: without the mark a listener would be added on every tick.
+        if (listenNoted[slot] !== draftNo) { listenNoted[slot] = draftNo; emit('click.setup', 'd' + draftNo + ' card ' + slot + ': no listener set, the once-only mark did not stay on the card'); }
+        return;
+      }
       var r;
       try {
         r = 'handle ' + str($.RegisterEventHandler('Activated', card, function () {
