@@ -46,6 +46,8 @@ async function playMatch(): Promise<{ w: World; h: ReturnType<typeof makeHud> }>
   w.step(100);
   h.cards[2].classes.add('selected');
   h.grid.FindChildTraverse('ModIconsContainer')!.add(new P('Panel', '', ['ModIconColumn']).add(new P('CitadelModIcon', '', ['baseWeaponry'])));
+  // The pick also shows in the player's own top-bar entry (own.change, own.pick).
+  h.root.FindChildTraverse('TeamFriendly')!.FindChildTraverse('PlayersContainer')!.GetChild(1)!.FindChildTraverse('ModIconsContainer')!.add(new P('CitadelModIcon', '', ['baseWeaponry']));
   w.step(1500);
   w.emitUnhandled('CitadelItemDraftEnterState', 2, 'reveal');
   // Choice 2, then a re-roll of it.
@@ -55,6 +57,8 @@ async function playMatch(): Promise<{ w: World; h: ReturnType<typeof makeHud> }>
   h.rerolls.text = '0 Remaining';
   deal(h, ['Extra Health', 'Extra Regen', 'Extra Stamina']);
   w.step(2000);
+  // A point is spent on the second ability pip (pipwatch).
+  h.root.FindChildTraverse('AbilityUnlock2')!.classes.add('hasAbilityUpgrade');
   // Round 2: nothing may sit on the right card any more.
   h.round.text = 'ROUND 2';
   h.count.text = 'CHOICE 1 OF 3';
@@ -108,7 +112,7 @@ test('the reads carry what the HUD holds', async () => {
   assert.match(last('hero.enemy.0'), /hero=65 /);
   assert.match(last('hero.shopheader'), /Infernus's Recommended Mods/);
   assert.match(last('hero.levelimage'), /: 1 \(heroid/);
-  assert.match(last('owned.grid.top.F1'), /1 icons/);
+  assert.match(last('owned.grid.top.F1'), /2 icons/);
   assert.match(last('id.card1'), /"Mystic Burst"; CitadelItemDraftOption#DraftOption1\.DraftOption\.reveal; itemname=- .*tier=ModTier2 rarity=plain/);
   assert.match(last('id.localize.game'), /"Extended Magazine", .*label text "Extended Magazine"/);
   assert.match(last('draw.card3'), /in draft panel=1260,280 300x500/);

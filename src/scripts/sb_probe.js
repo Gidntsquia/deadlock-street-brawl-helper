@@ -15,6 +15,7 @@ var SBP2_CLICK_TESTS = typeof SBP2_CLICK_TESTS === 'boolean' ? SBP2_CLICK_TESTS 
   var LOG_TESTS = /*GEN:LOG_TESTS*/[]/*END*/;
   var EVENTS = /*GEN:EVENTS*/[]/*END*/;
   var ICON_CLASSES = /*GEN:ICON_CLASSES*/[]/*END*/;
+  var ICON_ITEMS = /*GEN:ICON_ITEMS*/{}/*END*/;
   var CLS = /*GEN:CLASSES*/{}/*END*/;
   var ROWS = /*GEN:ROWS*/34/*END*/;
   var COLS = 38;
@@ -1119,6 +1120,8 @@ var SBP2_CLICK_TESTS = typeof SBP2_CLICK_TESTS === 'boolean' ? SBP2_CLICK_TESTS 
     var own = [], other = [];
     for (var j = 0; j < w.pips.length; j++) (underTop(w.pips[j]) ? other : own).push(w.pips[j]);
     emit('pips.count', w.pips.length + ' AbilityUnlock containers, ' + own.length + ' outside the top bar');
+    if (watch.pips.length !== own.length) watch.pipSig = {};
+    watch.pips = own;
     var list = own.concat(other);
     for (var m = 0; m < list.length && m < 24; m++) emit('pips.' + m, pipLine(list[m]));
   }
@@ -1198,6 +1201,94 @@ var SBP2_CLICK_TESTS = typeof SBP2_CLICK_TESTS === 'boolean' ? SBP2_CLICK_TESTS 
     var n = tryGet(function () { return h.GetAttributeInt('sbp2loads', 0); }) || 0;
     try { h.SetAttributeInt('sbp2loads', n + 1); } catch (e) { /* printed as unchanged */ }
     emit('mem.loads', 'script load ' + (n + 1) + ' on this HUD (attribute read back ' + str(tryGet(function () { return h.GetAttributeInt('sbp2loads', 0); })) + ')');
+  }
+
+  // ---- watch: what changes during and between drafts, read only (no listener, nothing set on a game panel) ------------
+  var watch = { stateAt: 0, sig: '', ownAt: 0, ownI: 0, entries: [], entriesAt: 0, own: {}, pips: [], pipSig: {}, pipAt: 0, aliveAt: 0, lastJob: '', crumb: '' };
+  var lastNames = '';
+  function itemOf(cls) {
+    return (ICON_ITEMS[cls] || '?') + ' [' + cls + ']';
+  }
+  function iconClass(icon) {
+    var lv = [tryGet(function () { return icon.FindChildTraverse('modIconContainer'); }), icon];
+    for (var i = 0; i < lv.length; i++) {
+      if (!lv[i]) continue;
+      for (var k = 0; k < ICON_CLASSES.length; k++) if (has(lv[i], ICON_CLASSES[k])) return ICON_CLASSES[k];
+    }
+    return '';
+  }
+  /** One line whenever a label, the draft panel's classes or a card's name or state changes. */
+  function stateTick(t) {
+    if (t - watch.stateAt < 200) return;
+    watch.stateAt = t;
+    var cards = cardPanels(), names = [];
+    for (var i = 0; i < cards.length && i < 3; i++) {
+      var st = classesOf(cards[i], WATCH.concat(['isEnhanced', 'isRare']));
+      names.push((cardName(cards[i]) || '-') + (st.length ? ' (' + st.join(',') + ')' : ''));
+    }
+    var sig = (roundText() || 'no round label') + '; ' + (countText() || 'no count label') + '; ' + (rerollText() || 'no re-roll label') + '; draft panel ' +
+      (classesOf(ctx, CLS.card || []).join('.') || 'no class') + ' visible=' + str(tryGet(function () { return ctx.visible; })) + '; ' + (names.join(' | ') || 'no cards');
+    if (sig === watch.sig) return;
+    watch.sig = sig;
+    emit('state', '+' + (t - T0) + ' ms d' + draftNo + '; ' + sig);
+  }
+  /** One top-bar player per call: the item pictures in the entry, a line when they change. */
+  function ownTick(t) {
+    if (t - watch.ownAt < 125) return;
+    watch.ownAt = t;
+    var n = watch.entries.length, i;
+    if (!n || (watch.ownI % n === 0 && t - watch.entriesAt > 30000)) {
+      watch.entriesAt = t;
+      watch.entries = [];
+      var f = playersOf('TeamFriendly'), en = playersOf('TeamEnemy');
+      for (i = 0; f && i < f.length; i++) watch.entries.push({ tag: 'F' + i, panel: f[i] });
+      for (i = 0; en && i < en.length; i++) watch.entries.push({ tag: 'E' + i, panel: en[i] });
+      n = watch.entries.length;
+      if (!n) { watch.ownAt = t + 2000; return; }
+    }
+    var e = watch.entries[watch.ownI % n];
+    watch.ownI++;
+    var icons = iconsOf(tryGet(function () { return e.panel.FindChildTraverse('mod_universal'); })), cl = [];
+    for (i = 0; i < icons.length && i < 40; i++) { var c = iconClass(icons[i]); if (c) cl.push(c); }
+    var prev = watch.own[e.tag], sig = cl.join(',');
+    if (prev && prev.sig === sig) return;
+    watch.own[e.tag] = { sig: sig, list: cl };
+    if (!prev && !cl.length) return;
+    var old = prev ? prev.list.slice() : [], added = [];
+    for (i = 0; i < cl.length; i++) { var at = old.indexOf(cl[i]); if (at < 0) added.push(cl[i]); else old.splice(at, 1); }
+    var local = has(e.panel, 'LocalPlayer') ? ' (local)' : has(e.panel, 'SpectatorTarget') ? ' (watched)' : '';
+    emit('own.change', e.tag + local + ' hero ' + short(heroOf(e.panel) || 'not read', 30) + ' +' + (t - T0) + ' ms ' + where() + ': ' +
+      (added.length ? 'added ' + added.map(itemOf).join(', ') + '; ' : '') + (old.length ? 'gone ' + old.map(itemOf).join(', ') + '; ' : '') +
+      'now ' + cl.length + ' of ' + icons.length + ' icons with a picture: ' + (cl.map(itemOf).join(', ') || 'none'));
+    if (local && added.length && lastPick && t - lastPick.t < 30000) {
+      var hit = false;
+      for (i = 0; i < added.length; i++) if (str(ICON_ITEMS[added[i]]).toLowerCase() === str(lastPick.name).toLowerCase()) hit = true;
+      emit('own.pick', 'picked "' + lastPick.name + '" (slot ' + lastPick.slot + '), ' + (t - lastPick.t) + ' ms later the entry gained ' + added.map(itemOf).join(', ') + ': ' +
+        (hit ? 'the table names the picked item' : 'the table does not name the picked item'));
+    }
+  }
+  function pipSigOf(p) {
+    var s = classesOf(p, CLS.pip || []).join('.');
+    var pip = findByClass(p, 'abilityLevelPip', 20);
+    return s + (pip.length ? '/' + classesOf(pip[0], CLS.pip || []).join('.') : '');
+  }
+  /** The player's own ability pips (found by the HUD walk), a line when a class on one changes. */
+  function pipsTick(t) {
+    if (t - watch.pipAt < 1000 || !watch.pips.length) return;
+    watch.pipAt = t;
+    var ch = [];
+    for (var i = 0; i < watch.pips.length; i++) {
+      var s = pipSigOf(watch.pips[i]), was = watch.pipSig[i];
+      if (was !== undefined && was !== s) ch.push('[' + i + '] ' + pid(watch.pips[i]) + ' in ' + chain(watch.pips[i], 2) + ': ' + (was || 'none') + ' -> ' + (s || 'none'));
+      watch.pipSig[i] = s;
+    }
+    if (ch.length) emit('pipwatch', '+' + (t - T0) + ' ms ' + where() + ': ' + ch.join(' | '));
+  }
+  /** Printed only: after a crash the log's last lines say what the probe was doing. */
+  function aliveTick(t) {
+    if (t - watch.aliveAt < 10000) return;
+    watch.aliveAt = t;
+    put('alive', '+' + (t - T0) + ' ms ' + where() + ', ' + jobs.length + ' jobs waiting, last job ' + (watch.lastJob || 'none'));
   }
 
   // ---- the panel -----------------------------------------------------------------------------------------------
@@ -1330,6 +1421,8 @@ var SBP2_CLICK_TESTS = typeof SBP2_CLICK_TESTS === 'boolean' ? SBP2_CLICK_TESTS 
     var names = [];
     for (var i = 0; i < cards.length; i++) names.push(cardName(cards[i]) || '?');
     emit('draft', '#' + draftNo + ' +' + (t - T0) + ' ms; ' + (roundText() || 'round label not read') + '; ' + (count || 'count label not read') + '; ' + (reroll || 're-roll label not read') + (rerolled ? '; re-rolled' : '') + '; cards ' + names.join(' | '));
+    if (rerolled) emit('reroll', 'd' + draftNo + ' +' + (t - T0) + ' ms: ' + (lastNames || '?') + ' -> ' + names.join(', ') + '; re-roll label ' + reroll + '; ' + where());
+    lastNames = names.join(', ');
     tagCards(cards, rerolled);
     queue('memory', memoryJob);
     queue('cards', function () { cardsJob(cards); });
@@ -1363,11 +1456,17 @@ var SBP2_CLICK_TESTS = typeof SBP2_CLICK_TESTS === 'boolean' ? SBP2_CLICK_TESTS 
       lateTick(cards, t);
       gridPoll(t);
       lazyTick(t);
+      stateTick(t);
+      ownTick(t);
+      pipsTick(t);
+      aliveTick(t);
     } catch (e) {
       emit('error.tick', err(e));
     }
     var job = jobs.shift();
     if (job) {
+      watch.lastJob = job.name;
+      if (watch.crumb !== job.name + draftNo) { watch.crumb = job.name + draftNo; put('job', job.name + ' d' + draftNo + ' starts'); }
       try { job.fn(); } catch (e2) { emit('error.' + job.name, err(e2)); }
     }
     try { snapTick(t); } catch (e6) { snap.want = 0; snap.list = null; emit('error.snap', err(e6)); }

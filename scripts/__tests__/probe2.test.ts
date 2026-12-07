@@ -59,7 +59,8 @@ test('each draft prints a snapshot of every test, in the line format, and the re
   for (const l of w.lines) {
     const t = l.split(' ')[1];
     if (t === 'snap.d2') break;
-    if (!snapOf(t)) before.add(t);
+    // alive and job are printed only (crash breadcrumbs): they are not values and not in a snapshot.
+    if (!snapOf(t) && t !== 'alive' && t !== 'job') before.add(t);
   }
   assert.deepEqual([...before].filter((t) => !d2.includes(t)), []);
   assert.match(w.values('snap.d1')[0], /^\d+ tests at \d\d:\d\d:\d\d, \+\d+ ms after the draft line$/);
@@ -371,4 +372,42 @@ test('the shipped probe puts no listener and no cover on a card: the click tests
   assert.equal(w.values('click.setup').length, 1);
   assert.match(w.values('click.setup')[0], /^off in this build: no cover and no listener on any card/);
   for (const t of ['click.over', 'click.activate', 'click.listener', 'click.result', 'click.removed', 'click.place']) assert.deepEqual(w.values(t), []);
+});
+
+test('the watch lines: state changes, a pick landing in the local entry by item name, a re-roll, a pip change, heartbeat and job lines', () => {
+  const w = new World();
+  w.clickTests = false;
+  const h = makeHud(ROWS);
+  deal(h, ['Extended Magazine', 'Close Quarters', 'Headshot Booster']);
+  w.run(probeScript({ ...LISTS, iconItems: { clipSize: 'Extended Magazine', titanicMagazine: 'Titanic Magazine' } }), h.draft);
+  w.step(12000);
+  assert.match(last(w, 'state'), /ROUND 1; CHOICE 1 OF 3; 1 Remaining; .*Extended Magazine \(reveal\) \| Close Quarters/);
+  assert.match(w.values('own.change').find((l) => l.startsWith('F1 (local)')) ?? '', /now 1 of 1 icons with a picture: Extended Magazine \[clipSize\]/);
+  assert.equal(w.values('own.change').length, 4);
+  // The player picks card 1 and the item shows up in the local top-bar entry; nothing changes for the others.
+  h.cards[0].classes.add('selected');
+  w.step(500);
+  const local = h.root.FindChildTraverse('TeamFriendly')!.FindChildTraverse('PlayersContainer')!.GetChild(1)!;
+  local.FindChildTraverse('ModIconsContainer')!.add(new P('CitadelModIcon', '').add(new P('Panel', 'modIconContainer', ['titanicMagazine'])), new P('CitadelModIcon', '').add(new P('Panel', 'modIconContainer', ['baseWeaponry'])));
+  w.step(2000);
+  assert.match(last(w, 'own.change'), /^F1 \(local\) .*added Titanic Magazine \[titanicMagazine\], \? \[baseWeaponry\]; now 3 of 3/);
+  assert.match(last(w, 'own.pick'), /picked "Extended Magazine" \(slot 1\), \d+ ms later the entry gained .*the table does not name the picked item/);
+  assert.equal(w.values('own.change').length, 5);
+  // A re-roll: same choice label, new cards, the count drops.
+  h.rerolls.text = '0 Remaining';
+  deal(h, ['Monster Rounds', 'Rapid Rounds', 'Restorative Shot']);
+  w.step(3000);
+  assert.match(last(w, 'reroll'), /^d2 .*Extended Magazine, Close Quarters, Headshot Booster -> Monster Rounds, Rapid Rounds, Restorative Shot; re-roll label 0 Remaining/);
+  // A point spent on the second pip.
+  h.root.FindChildTraverse('AbilityUnlock2')!.classes.add('hasAbilityUpgrade');
+  w.step(12000);
+  assert.match(last(w, 'pipwatch'), /\[1\] AbilityUnlock2 in .*: \/abilityLevelPip -> hasAbilityUpgrade\/abilityLevelPip/);
+  assert.ok(w.values('alive').length >= 2, 'heartbeat');
+  assert.match(last(w, 'alive'), /jobs waiting, last job \w+/);
+  assert.ok(w.values('job').some((l) => /^walk d1 starts/.test(l)));
+  assert.equal(w.values('job').filter((l) => /^walk d1 /.test(l)).length, 1);
+  assert.deepEqual(w.lines.filter((l) => l.startsWith('SBP2 error.')), []);
+  // Read only: no listener and no cover on any game panel.
+  assert.equal(w.handlers.filter((x) => h.cards.includes(x.panel)).length, 0);
+  for (const c of h.cards) assert.equal(c.events.size, 0);
 });

@@ -58,6 +58,20 @@ reached the card, the three `Activated` handlers the probe had added to it with 
 the game crashed at once (`v8.dll+0x409821`, read of address 0). There is no `$.UnregisterEventHandler`, so such a
 handler cannot be taken off a card again. For the advice mod: no click handler on a game card, and no panel over one.
 
+## Watch lines (build 2026-12-07 01:05 ET)
+
+Read only: nothing is set on a game panel, no listener, no cover. They print all match, not just when a draft opens.
+
+- `state`: one line whenever the round, choice or re-roll label, the draft panel's classes or a card's name or state changes.
+  Shows what a stale draft looks like (match 2 showed the replay's cards under `ROUND 1` for 6 s) and every later round.
+- `own.change`: per top-bar player (F0-F3, E0-E3, `(local)` on your own), the item pictures gained and lost, by item name
+  where the built-in table knows the picture class (about 90 of 221 classes, matched on picture file names), else `? [class]`.
+- `own.pick`: after your pick, the picture class your entry gained and whether the table names the picked item. Each line
+  is one sure class-to-item pair for the table.
+- `reroll`: cards before and after a re-roll.
+- `pipwatch`: an ability pip of yours whose classes changed (a point spent, a point available).
+- `alive` every 10 s and `job` before each read: after a crash the last lines of `logs/sbp2-live-raw.log` say what ran last.
+
 ## What could go wrong in the game
 
 - The 15 MB script could slow the menu or stop it loading. If the menu is broken: disable the mod in Mod Manager. That is itself the answer to "does 15 MB fit".
@@ -352,7 +366,7 @@ pass, close Deadlock, run `npm run report`. A replay cannot answer two things: t
 5. Start OBS and start recording, as for the earlier matches.
 6. Start Deadlock. Press F7 to open the console, type `dump_panorama_events`, press Enter once, press F7 again.
 7. On the queue screen (the main menu with the Play button), top left, read the teal line. It must say
-   `SB probe 0.2.0 loaded, build 2026-12-07 00:55 ET` and then `, 15 MB script ran in <n> ms`. A line without `build` is
+   `SB probe 0.2.0 loaded, build 2026-12-07 01:05 ET` and then `, 15 MB script ran in <n> ms`. A line without `build` is
    the old build: close Deadlock and do steps 2 and 3 again. If the line is missing or the menu is broken: disable
    `SB probe` in Mod Manager and report that.
 8. Optional cheap test first: watch a Street Brawl replay through one draft and check that the panel shows.

@@ -9,6 +9,8 @@ export interface ClassLists {
   iconClasses: string[];
   /** Candidate class names per kind of panel (BHasClass is the only class read there is). */
   classes: Record<'icon' | 'grid' | 'player' | 'card' | 'pip', string[]>;
+  /** Icon class -> item name, matched on the picture's file name (`warp_stone`). Classes with no match are left out. */
+  iconItems?: Record<string, string>;
 }
 
 const uniq = (a: string[]): string[] => [...new Set(a)].sort();
@@ -27,11 +29,33 @@ export function iconClassesOf(css: string): string[] {
   return uniq(out);
 }
 
+/** Icon class -> item name: the class's picture file in the game's stylesheet against the picture file of each item in the app's data. */
+export function iconItemsOf(css: string, items: { name: string; class_name?: string; remote_shop_image?: string; disabled?: boolean }[]): Record<string, string> {
+  const byFile = new Map<string, string>();
+  for (const i of items) {
+    const m = /([^/]+)\.\w+$/.exec(i.remote_shop_image ?? '');
+    if (m && i.name !== i.class_name && !/^[a-z0-9_]+$/.test(i.name) && (!byFile.has(m[1]) || !i.disabled)) byFile.set(m[1], i.name);
+  }
+  const out: Record<string, string> = {};
+  for (const m of css.replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const file = /background-image:[^;]*\/([^/"]+?)_psd\.vtex/.exec(m[2]);
+    if (!file) continue;
+    const name = byFile.get(file[1]);
+    if (!name) continue;
+    for (const sel of m[1].split(',')) {
+      const first = /^\s*\.([A-Za-z_][\w-]*)/.exec(sel);
+      if (first && !['mod_icon', 'ability_icon'].includes(first[1])) out[first[1]] = name;
+    }
+  }
+  return out;
+}
+
 /** Lists made from the user's own extracted stylesheets (nothing of the game's is stored in the repo). */
 export function classLists(stylesDir: string): ClassLists {
   const css = (...names: string[]): string => names.map((n) => readFileSync(join(stylesDir, n + '.css'), 'utf8')).join('\n');
   return {
     iconClasses: iconClassesOf(css('ability_icons')),
+    iconItems: iconItemsOf(css('ability_icons'), JSON.parse(readFileSync(join(APP, 'public', 'data', 'items.json'), 'utf8'))),
     classes: {
       icon: classNames(css('citadel_shop_mod_icon', 'citadel_mods_purchased_panel')),
       grid: classNames(css('citadel_mods_purchased_panel')),
@@ -48,6 +72,7 @@ export function probeScript(lists: ClassLists): string {
     LOG_TESTS,
     EVENTS,
     ICON_CLASSES: lists.iconClasses,
+    ICON_ITEMS: lists.iconItems ?? {},
     CLASSES: lists.classes,
     ROWS,
   };

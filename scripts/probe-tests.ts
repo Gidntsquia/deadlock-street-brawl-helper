@@ -62,12 +62,13 @@ export const GROUPS: Group[] = [
     req: 'R11',
     tests: ['click.setup', 'click.place', 'click.over', 'click.activate', 'click.listener', 'click.result', 'click.removed'],
   },
+  { id: 'watch', title: 'watch: changes', req: 'match 3', tests: ['state', 'own.change', 'own.pick', 'reroll', 'pipwatch', 'alive', 'job'] },
   { id: 'timing', title: 'rebuild and timing', req: 'R12', tests: ['tag.set', 'tag.card1', 'tag.card2', 'tag.card3', 'tag.reroll', 'time.card1', 'time.card2', 'time.card3'] },
   { id: 'memory', title: 'points, memory', req: 'R13', tests: ['pips.*', 'pips.count', 'mem.top', 'mem.hud', 'mem.loads', 'miss'] },
 ];
 
 /** Tests that print a line every time something happens (the report lists all of them, not just the last value). */
-export const LOG_TESTS = ['draft', 'sync', 'pick', 'engine.run', 'event.*', 'click.over', 'click.activate', 'click.listener', 'click.result', 'click.removed', 'time.card1', 'time.card2', 'time.card3', 'tag.reroll', 'error.*'];
+export const LOG_TESTS = ['state', 'own.change', 'own.pick', 'reroll', 'pipwatch', 'alive', 'job', 'draft', 'sync', 'pick', 'engine.run', 'event.*', 'click.over', 'click.activate', 'click.listener', 'click.result', 'click.removed', 'time.card1', 'time.card2', 'time.card3', 'tag.reroll', 'error.*'];
 
 export function matches(pattern: string, test: string): boolean {
   return pattern.endsWith('*') ? test.startsWith(pattern.slice(0, -1)) : pattern === test;
