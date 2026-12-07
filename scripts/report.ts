@@ -150,7 +150,7 @@ export function analyse(lines: Line[], engine: AppCall = appEngine, lookup: Imbu
       if (firstOfLoad && !v.redraw && (v.round > 1 || v.choice > 1 || a.drafts.length > 0)) a.seen.restart = true;
       firstOfLoad = false;
       if (v.hero) hero = v.hero;
-      const reads: Reads = { hero: v.hero, enemies: v.enemies ?? [], cards: v.cards ?? [], round: v.round, choice: v.choice, rerolls: v.rerolls ?? null, owned: v.owned ?? [] };
+      const reads: Reads = { hero: v.hero, enemies: v.enemies ?? [], cards: v.cards ?? [], round: v.round, choice: v.choice, rerolls: v.rerolls ?? null, owned: v.owned ?? [], ownedEnhanced: v.ownedEnhanced ?? [] };
       const modHasCall = !/^none/.test(String(v.call));
       const app = modHasCall || reads.hero ? engine(reads) : null;
       a.drafts.push({

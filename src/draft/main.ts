@@ -2,7 +2,7 @@
 // it and draws the plates, the re-roll call, the imbue suggestion and the pip marks. It adds no listener and no panel to a card, never
 // listens to a purchase event and never takes focus: everything it draws sits in its own panel beside the cards.
 import slim from '@slim';
-import { callFor, choiceOf, gradesOf, imbueStats, imbueText, itemByName, nameSlots, pillsFor, plateWidth, platesTouch, suggestImbue, rerollsOf, roundOf, scoreText, enhancedText, unnamedLine, type Call, type Reads, type SlotName, type SlotRead } from './core.ts';
+import { bonusText, callFor, choiceOf, gradesOf, imbueStats, imbueText, itemByName, nameSlots, pillsFor, plateWidth, platesTouch, suggestImbue, rerollsOf, roundOf, scoreText, enhancedText, unnamedLine, type BonusRead, type Call, type Reads, type SlotName, type SlotRead } from './core.ts';
 import { inputFor, tierData, type SlimData } from './data.ts';
 
 declare const $: any;
@@ -325,6 +325,22 @@ function bonusOf(card: Panel): Record<string, unknown>[] | undefined {
   }
   return out.length ? out : undefined;
 }
+/**
+ * A card's bonus items for the advice: one entry per `hasBonusN` class. The name is kept only when the game hands a
+ * script one that is an item's name (none has been seen: the bonus is a picture); the score then uses the average of
+ * the items the bonus can be.
+ */
+function bonusRead(card: Panel): BonusRead[] | undefined {
+  const out: BonusRead[] = [];
+  for (const n of [1, 2]) {
+    if (!has(card, `hasBonus${n}`)) continue;
+    const img = find(card, `BonusItem${n}`);
+    const loc = tryGet(() => $.Localize(`{s:bonus_mod_name_${n}}`, card));
+    const name = typeof loc === 'string' && !/[{}#]/.test(loc) && itemByName(data.items as any, loc.trim()) ? loc.trim() : '';
+    out.push({ name, active: has(img, 'isActiveItem') });
+  }
+  return out.length ? out : undefined;
+}
 
 // ---- the mod's own panels -------------------------------------------------------------------------------------
 const ui = {
@@ -335,6 +351,7 @@ const ui = {
   score: [1, 2, 3].map((i) => find(ctx, `SbhScore${i}`)),
   enh: [1, 2, 3].map((i) => find(ctx, `SbhEnh${i}`)),
   imb: [1, 2, 3].map((i) => find(ctx, `SbhImb${i}`)),
+  bon: [1, 2, 3].map((i) => find(ctx, `SbhBon${i}`)),
   pip: Array.from({ length: 12 }, (_, i) => find(ctx, `SbhPip${i}`)),
   pipCost: Array.from({ length: 12 }, (_, i) => find(ctx, `SbhPipCost${i}`)),
   veil: [1, 2, 3].map((i) => find(ctx, `SbhVeil${i}`)),
@@ -343,7 +360,7 @@ const ui = {
   rerollRing: find(ctx, 'SbhRerollRing'),
   line: find(ctx, 'SbhLine'),
   tip: find(ctx, 'SbhTip'),
-  tipRows: Array.from({ length: 11 }, (_, i) => find(ctx, `SbhTipRow${i}`)),
+  tipRows: Array.from({ length: 15 }, (_, i) => find(ctx, `SbhTipRow${i}`)),
 };
 
 interface Shown {
@@ -382,6 +399,8 @@ let shown: Shown | null = null;
 let hovered = 0;
 /** How the shown tip was raised: the plate's own mouse event, its hover style seen on a tick, or the mouse inside its box. */
 let hoverVia = '';
+/** Width of the shown tip in layout px. */
+let tipW = 300;
 const hoverLogged = new Set<string>();
 
 function origin(): { x: number; y: number } {
@@ -424,7 +443,7 @@ function layout(cards: Panel[]): void {
     place(ui.veil[i], { x: Math.round(cx), y: Math.round(cy), w: d, h: d });
     place(ui.ring[i], { x: Math.round(cx) - 3, y: Math.round(cy) - 3, w: d + 6, h: d + 6 });
     bottom = Math.max(bottom, b.y + b.h - o.y);
-    if (hovered === i + 1) place(ui.tip, { x: b.x - o.x + Math.round((b.w - 300) / 2), y: Math.round(cy), w: 300, h: 26 * (1 + (shown.call?.plates[i].rows.length ?? 0)) + 12 });
+    if (hovered === i + 1) place(ui.tip, { x: b.x - o.x + Math.round((b.w - tipW) / 2), y: Math.round(cy), w: tipW, h: 26 * (1 + (shown.call?.plates[i].rows.length ?? 0)) + 12 });
   }
   const btn = relPos(find(ctx, 'ReRollButton'));
   if (btn) {
@@ -443,7 +462,7 @@ function draw(cards: Panel[]): void {
   const cells = [0, 1, 2].map((i) => {
     const p = call ? call.plates[i] : null;
     const im = shown!.imbue[i];
-    return p ? [p.grade, scoreText(p.score), p.enhanced && p.score !== null ? enhancedText(p.enhancedBonus) : '', im ? imbueText(im.bar, im.ability, false) : ''] : [];
+    return p ? [p.grade, scoreText(p.score), p.enhanced && p.score !== null ? enhancedText(p.enhancedBonus) : '', p.bonus !== null && p.score !== null ? bonusText(p.bonus, p.bonusCounted) : '', im ? imbueText(im.bar, im.ability, false) : ''] : [];
   });
   const short = platesTouch(
     [0, 1, 2].map((i) => {
@@ -459,6 +478,7 @@ function draw(cards: Panel[]): void {
     setClass(ui.imb[i], 'SbhOn', !!im);
     setClass(ui.slot[i], 'SbhOn', !!p);
     if (!p) {
+      setClass(ui.bon[i], 'SbhOn', false);
       setClass(ui.veil[i], 'SbhOn', false);
       setClass(ui.ring[i], 'SbhOn', false);
       continue;
@@ -467,6 +487,9 @@ function draw(cards: Panel[]): void {
     setText(ui.score[i], scoreText(p.score));
     setText(ui.enh[i], p.enhanced && p.score !== null ? enhancedText(p.enhancedBonus) : '');
     setClass(ui.enh[i], 'SbhOn', p.enhanced && p.score !== null);
+    // a card with a bonus item: what the bonus adds net of the owned item the card uses up (the tooltip names both)
+    setText(ui.bon[i], p.bonus !== null && p.score !== null ? bonusText(p.bonus, p.bonusCounted) : '');
+    setClass(ui.bon[i], 'SbhOn', p.bonus !== null && p.score !== null);
     setClass(ui.plate[i], 'SbhTake', p.look === 'take');
     setClass(ui.plate[i], 'SbhDim', p.look === 'other');
     setClass(ui.veil[i], 'SbhOn', p.look === 'other');
@@ -482,6 +505,8 @@ function showTip(slot: number, via = 'event'): void {
   hovered = slot;
   hoverVia = via;
   const rows = p.score === null ? ['Name not matched to an item'] : [`${p.name}  ${scoreText(p.score)}`, ...p.rows];
+  // wide enough for its longest row (18 px text): the bonus rows are longer than the 300 px the other rows fit in
+  tipW = Math.min(640, Math.max(300, Math.round(26 + 9.5 * Math.max(...rows.map((x) => x.length)))));
   ui.tipRows.forEach((l, k) => {
     setText(l, rows[k] ?? '');
     setClass(l, 'SbhOn', k < rows.length);
@@ -1020,7 +1045,7 @@ function step(): void {
   const countText = text(find(ctx, 'CountLabel'));
   const rerollText = text(find(ctx, 'ReRollCount'));
   const depleted = has(find(ctx, 'ReRollPanel'), 'depleted');
-  const enh = cards.map((c) => (has(c, 'isEnhanced') ? '+' : '-')).join('');
+  const enh = cards.map((c) => (has(c, 'isEnhanced') ? '+' : '-') + (has(c, 'hasBonus1') ? 'b' : '') + (has(c, 'hasBonus2') ? 'B' : '')).join('');
   if (!shown || Date.now() - slotsAt >= 250) {
     slotsCache = ownedSlots();
     slotsAt = Date.now();
@@ -1028,7 +1053,7 @@ function step(): void {
   const slots = slotsCache;
   const seen = seenNames();
   const picked = pickedNames();
-  const sig = [key, enh, countText, rerollText, depleted, rt, hero, slots.map((s) => `${s.i}${s.cls}${s.type}${s.tier}${s.active}${s.localized}`).join(','), seen.join(','), picked.join(',')].join('~');
+  const sig = [key, enh, countText, rerollText, depleted, rt, hero, slots.map((s) => `${s.i}${s.cls}${s.type}${s.tier}${s.active}${s.enhanced}${s.localized}`).join(','), seen.join(','), picked.join(',')].join('~');
   if (shown && shown.sig === sig) {
     layout(cards);
     pollHover();
@@ -1092,11 +1117,12 @@ function step(): void {
   const reads: Reads = {
     hero,
     enemies: enemyHeroes(),
-    cards: cards.map((c, i) => ({ name: names[i], enhanced: has(c, 'isEnhanced') })),
+    cards: cards.map((c, i) => ({ name: names[i], enhanced: has(c, 'isEnhanced'), bonus: bonusRead(c) })),
     round,
     choice,
     rerolls: rerollsOf(rerollText, depleted),
     owned: named.filter((s) => s.id !== null).map((s) => s.id as number),
+    ownedEnhanced: named.filter((s) => s.id !== null && s.enhanced).map((s) => s.id as number),
   };
   const input = hero ? inputFor(data, hero) : null;
   let line = !hero ? 'Hero not read' : !input ? 'No Street Brawl data for this hero' : '';
@@ -1131,6 +1157,8 @@ function step(): void {
     note: call && line ? line : undefined,
     scores: call ? call.plates.map((p) => (p.score === null ? null : Math.round(p.score * 100) / 100)) : [],
     grades: call ? call.plates.map((p) => p.grade) : [],
+    // per card with a bonus item: its net points and the tooltip rows that explain them
+    bonus: call && call.plates.some((p) => p.bonus !== null) ? call.plates.map((p) => (p.bonus === null ? null : { net: p.bonus, rows: p.rows.filter((x) => /^(Bonus|Replaces|Second bonus)/.test(x)) })) : undefined,
     ms: now - keyAt,
     revealMs: revealAt ? now - revealAt : null,
     // each card's own landing, ms before the plates

@@ -318,7 +318,9 @@ panorama/layout/post_game/citadel_db_post_game_progress_ranked.xml: s2r://panora
    card lands, and one card is teal.
 8. During the match: use the re-roll once; hover a plate once and read the box; after each draft hold Tab and look
    for the teal ability points; when a plate ends with `Imbue: <n> <ability>`, take that item once and look for the
-   teal option in the ability picker.
+   teal option in the ability picker. When a card shows a bonus item picture (it uses up an item you own), its plate
+   has a cell `Bonus +n` or `Bonus -n`: hover the plate and read the rows `Bonus ...` and `Replaces <item>`, and note
+   whether `Replaces` names the item that then left your grid.
 9. Restart Deadlock after round 2 and rejoin. Do not skip. Check that the plates still show on the next draft. If a
    line `Owned item not identified` shows instead, hover that item in the item grid and note it.
 10. After the match run:

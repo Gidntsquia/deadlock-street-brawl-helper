@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { plateGeometry } from '@app/src/brawl/draw';
 import { cardSquares, rerollButtonRect } from '@app/src/brawl/recognise';
-import { callFor, enhancedText, gradesOf, scoreText, type Call, type Reads } from '../src/draft/core.ts';
+import { bonusText, callFor, enhancedText, gradesOf, scoreText, type Call, type Reads } from '../src/draft/core.ts';
 import { CITADEL, ROOT } from './lib.ts';
 import { chooseLog, parseLog, type Line } from './report.ts';
 import { fullData, fullInput, type FullData } from './slim.ts';
@@ -118,7 +118,7 @@ export function appFilter(call: Call, w: number, h: number): string {
     const p = call.plates[i];
     if (!p) return;
     const take = p.look === 'take';
-    const label = scoreText(p.score) + (p.enhanced && p.score !== null ? ' ' + enhancedText(p.enhancedBonus) : '');
+    const label = scoreText(p.score) + (p.enhanced && p.score !== null ? ' ' + enhancedText(p.enhancedBonus) : '') + (p.bonus !== null && p.score !== null ? ' ' + bonusText(p.bonus, p.bonusCounted) : '');
     const font = Math.max(14, Math.round(sq.edge * 0.2));
     const g = plateGeometry(sq.edge, sq.x + sq.edge / 2, sq.y, 1, 1, label.length * font * 0.62);
     if (p.look !== 'take' && p.look !== 'plain') f.push(`drawbox=x=${Math.round(sq.x)}:y=${Math.round(sq.y)}:w=${Math.round(sq.edge)}:h=${Math.round(sq.edge)}:color=black@0.35:t=fill`);

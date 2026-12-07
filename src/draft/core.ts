@@ -6,9 +6,19 @@ import { itemTiers } from '@app/src/brawl/tierlist';
 import type { BrawlInput, Offer } from '@app/src/brawl/types';
 import type { ClassRow } from './data.ts';
 
+/** One bonus item pictured on a card (the game gives it with the pick, in place of an owned item the card is built from). */
+export interface BonusRead {
+  /** The bonus item's name; '' when the game gives a script none (the item is a picture only). */
+  name: string;
+  /** True when the picture carries the game's active-item class. */
+  active: boolean;
+}
+
 export interface CardRead {
   name: string;
   enhanced: boolean;
+  /** One entry per bonus picture on the card; absent or empty: no bonus. */
+  bonus?: BonusRead[];
 }
 
 /** What the mod read for one draft: the engine's inputs. */
@@ -21,6 +31,8 @@ export interface Reads {
   /** Re-rolls left as the label says; null when it did not read. */
   rerolls: number | null;
   owned: number[];
+  /** Owned item ids whose grid icon shows enhanced; absent: none. */
+  ownedEnhanced?: number[];
 }
 
 export interface Plate {
@@ -33,6 +45,10 @@ export interface Plate {
   score: number | null;
   enhanced: boolean;
   enhancedBonus: number;
+  /** Points the card's bonus items add net of the owned items the card uses up; null: the card shows no bonus. */
+  bonus: number | null;
+  /** False when the card shows a bonus that could not be counted (the owned item it replaces has no name). */
+  bonusCounted: boolean;
   /** Tooltip lines, summing to the score. */
   rows: string[];
   /** take: teal plate and circle; other: grey and veiled; plain: grey, no veil (nothing to take and no re-roll). */
@@ -83,6 +99,77 @@ export function gradesOf(tiers: unknown, items: AnyItem[]): Map<number, string> 
 
 export const scoreText = (score: number | null): string => (score === null ? '?' : `Score: ${score.toFixed(2)}`);
 export const enhancedText = (bonus: number): string => `Enhanced +${(Math.round(bonus * 100) / 100).toFixed(2)}`;
+/** The plate's cell on a card with a bonus item: what the bonus adds net of the owned item the card uses up. */
+export const bonusText = (net: number, counted = true): string => (counted ? `Bonus ${formatSigned(Math.round(net * 100))}` : 'Bonus ?');
+
+/** Class names of every item `item` is built from, directly or through another item. */
+export function componentsOf(items: AnyItem[], item: AnyItem): Set<string> {
+  const out = new Set<string>();
+  const stack = [...(item.component_items ?? [])];
+  while (stack.length && out.size < 20) {
+    const c = stack.pop()!;
+    if (out.has(c)) continue;
+    out.add(c);
+    const it = items.find((i) => i.class_name === c);
+    if (it) for (const k of it.component_items ?? []) stack.push(k);
+  }
+  return out;
+}
+
+interface BonusAdjust {
+  /** Tooltip rows, in hundredths of a point. */
+  rows: { label: string; cents: number }[];
+  cents: number;
+}
+
+/**
+ * What a card's bonus is worth. Seen in the 16:06 match of 2026-12-07: a card whose item is built from an owned item
+ * (Leech from Spirit Lifesteal, Boundless Spirit from Extra Spirit two steps down) uses that item up and the game gives
+ * one item of the used-up item's tier in its place, pictured on the card. So the card is worth its own score, plus
+ * the bonus item's score, minus the score of the item it uses up, each scored as a card against the rest of the owned
+ * list. The picture has no name a script can read: an unnamed bonus counts as the average of the items it can be
+ * (the used-up item's tier, not owned; active items only when the picture has the active class).
+ */
+function bonusAdjust(input: BrawlInput, r: Reads, at: number, item: AnyItem, bonus: BonusRead[]): BonusAdjust {
+  const comps = componentsOf(input.items, item);
+  const ownedItems = r.owned.map((id) => input.items.find((i) => i.id === id)).filter((i): i is AnyItem => !!i);
+  // the highest tier first: with fewer bonus pictures than owned parts, the part nearest the card is the one used up
+  const lost = ownedItems.filter((i) => comps.has(i.class_name)).sort((a, b) => b.item_tier - a.item_tier).slice(0, bonus.length);
+  const rows: { label: string; cents: number }[] = [];
+  if (!lost.length) {
+    rows.push({ label: 'Bonus not counted, replaced item not identified', cents: 0 });
+    return { rows, cents: 0 };
+  }
+  const owned = r.owned.filter((id) => !lost.some((l) => l.id === id));
+  const named = bonus.map((b) => (b.name ? itemByName(input.items, b.name) : null));
+  const free = (i: AnyItem): boolean => draftable(i) && i.id !== item.id && owned.indexOf(i.id) < 0 && !lost.some((l) => l.id === i.id);
+  const pools = lost.map((l, k) => {
+    if (named[k]) return [];
+    const tier = input.items.filter((i) => free(i) && i.item_tier === l.item_tier);
+    const active = bonus[k].active ? tier.filter((i) => i.is_active_item) : [];
+    return active.length ? active : tier;
+  });
+  const enh = new Set(r.ownedEnhanced ?? []);
+  const offers: Offer[] = [];
+  lost.forEach((l) => offers.push({ itemId: l.id, enhanced: enh.has(l.id) }));
+  named.forEach((n) => n && offers.push({ itemId: n.id, enhanced: false }));
+  for (const pool of pools) for (const i of pool) if (!offers.some((o) => o.itemId === i.id)) offers.push({ itemId: i.id, enhanced: false });
+  const sets: Offer[][] = [[], [], []];
+  sets[at] = offers;
+  const scored = adviseDraft(input, { round: r.round, owned, enemies: r.enemies, sets, rerollsLeft: 0 }).sets[at] ?? [];
+  const scoreOf = (id: number): number => scored.find((x) => x.item.id === id)?.score ?? 0;
+  lost.forEach((l, k) => {
+    const n = named[k];
+    if (n) rows.push({ label: `Bonus ${n.name}`, cents: Math.round(scoreOf(n.id) * 100) });
+    else if (pools[k].length) {
+      const mean = pools[k].reduce((a, i) => a + scoreOf(i.id), 0) / pools[k].length;
+      rows.push({ label: `Bonus, average of ${pools[k].length} tier ${l.item_tier}${bonus[k].active && pools[k].every((i) => i.is_active_item) ? ' active' : ''} items`, cents: Math.round(mean * 100) });
+    }
+    rows.push({ label: `Replaces ${l.name}${enh.has(l.id) ? ' (enhanced)' : ''}`, cents: -Math.round(scoreOf(l.id) * 100) });
+  });
+  for (let k = lost.length; k < bonus.length; k++) rows.push({ label: 'Second bonus not counted, replaced item not identified', cents: 0 });
+  return { rows, cents: rows.reduce((a, x) => a + x.cents, 0) };
+}
 
 /** The app's call for one draft, as BrawlView makes it: the cards go in as the set of this choice. */
 export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads): Call {
@@ -100,6 +187,8 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
     score: null,
     enhanced: c.enhanced,
     enhancedBonus: 0,
+    bonus: null,
+    bonusCounted: false,
     rows: [],
     look: 'plain',
   }));
@@ -110,19 +199,46 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
   const state = { round: r.round, owned: r.owned, enemies: r.enemies, sets };
   const advice = adviseDraft(input, { ...state, rerollsLeft: r.rerolls });
   const ranked = advice.sets[at] ?? [];
-  // no re-roll call on a set with an unread card
-  const reroll = !unsure && !!advice.reroll;
-  const top = ranked[0];
-  const takeOk = !unsure || (top ? top.score > unknownCeiling(input, state, at) : false);
-  let take = 0;
+  let best: Plate | null = null;
+  let bestRank = 0;
+  /** The set's best card on the scale the engine's re-roll gain uses (no synergy, counter or upgrade part), bonus included. */
+  let poolBest = -Infinity;
+  let moved = false;
   for (const p of plates) {
     const ro = ranked.find((x) => x.item.id === p.itemId && x.enhanced === p.enhanced) ?? ranked.find((x) => x.item.id === p.itemId);
     if (!ro) continue;
     p.score = ro.score;
     p.enhancedBonus = ro.enhancedBonus;
     p.rows = breakdownRows(ro.parts, ro.score, ro.known, ro.enhancedBonus, ro.enhancedNote).map((row) => `${row.label} ${formatSigned(row.cents)}${row.note ? ` (${row.note})` : ''}`);
-    if (!reroll && takeOk && top && ro === top && !take) take = p.slot;
+    const bonus = r.cards[p.slot - 1].bonus;
+    if (bonus && bonus.length) {
+      // the plate's score is the rows' sum, so the tooltip still adds up to it
+      const adj = bonusAdjust(input, r, at, ro.item, bonus);
+      p.bonus = adj.cents / 100;
+      p.bonusCounted = adj.rows.some((row) => !/not counted/.test(row.label));
+      if (adj.cents) moved = true;
+      p.score = (Math.round(ro.score * 100) + adj.cents) / 100;
+      for (const row of adj.rows) p.rows.push(/not counted/.test(row.label) ? row.label : `${row.label} ${formatSigned(row.cents)}`);
+    }
+    // the card to take is the best by plate score; the engine's order breaks a tie
+    poolBest = Math.max(poolBest, ro.score - ro.parts.synergy - ro.parts.counter - ro.parts.upgrade + (p.bonus ?? 0));
+    const rank = ranked.indexOf(ro);
+    if (!best || p.score > (best.score as number) || (p.score === best.score && rank < bestRank)) {
+      best = p;
+      bestRank = rank;
+    }
   }
+  // No re-roll call on a set with an unread card. A counted bonus moves the set's best card, and the engine's gain
+  // from a re-roll (a fresh draw's expected best minus this set's best) is worked out again from the moved best, under
+  // the engine's own rule: above 0 and above the worth of keeping the re-roll.
+  let reroll = !unsure && !!advice.reroll;
+  const cons = advice.considered?.find((c) => c.set === at);
+  if (!unsure && moved && cons) {
+    const gain = cons.expectedBest - poolBest;
+    reroll = gain > 0 && gain > cons.holdValue;
+  }
+  const takeOk = !unsure || (best ? (best.score as number) > unknownCeiling(input, state, at) : false);
+  const take = !reroll && takeOk && best ? best.slot : 0;
   for (const p of plates) p.look = reroll ? 'other' : take ? (p.slot === take ? 'take' : 'other') : 'plain';
   return { plates, take, reroll, call: reroll ? 're-roll' : take ? `take ${plates[take - 1].name}` : 'none' };
 }
