@@ -27,7 +27,7 @@ One `.vpk` (18.4 MB, 2.8 MB zipped), Panorama files only. No program, no `gamein
 ## What the panel shows
 
 A charcoal panel with a teal border at the right screen edge, bottom, 352 px wide, 16 px text. Row 1 reads
-`d<draft> <HH:MM:SS> <page>/13 <group>`: the draft number and the PC's clock, the same clock the game stamps on
+`d<draft> <HH:MM:SS> <page>/14 <group>`: the draft number and the PC's clock, the same clock the game stamps on
 `console.log` lines, so a moment in the recording can be found in the log. The probe prints the same text once per
 draft as `SBP2 sync`. The clock ticks every second. It shows one test group per page and turns the page every 4 s. If row 1 reads
 `SB probe 0.2.0: script did not run`, the layout loaded but the script did not.
@@ -371,8 +371,8 @@ pass, close Deadlock, run `npm run report`. A replay cannot answer two things: t
    `SB probe` in Mod Manager and report that.
 8. Optional cheap test first: watch a Street Brawl replay through one draft and check that the panel shows.
 9. Play one Street Brawl match. On each draft look at the panel at the right edge: row 1 reads
-   `d<draft> <HH:MM:SS> <page>/13 <group>`, the clock ticks every second and the page turns every 4 s. Pick as you
-   normally would; all three cards pick normally in this build.
+   `d<draft> <HH:MM:SS> <page>/14 <group>`, the clock ticks every second and the page turns every 4 s. Pick as you
+   normally would; all three cards pick normally in this build. Use the re-roll at least once and spend ability points as usual: both are logged.
 10. After the match, before starting Deadlock again, run in a second WSL terminal:
     `cd /home/jaxon/files/deadlock-street-brawl-mod && npm run report`
     It copies the raw log to `logs/console-<date>-<time>.log` and writes `PROBE2.md`. Then stop the watcher with Ctrl+C.
