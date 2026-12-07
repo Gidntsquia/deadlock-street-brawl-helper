@@ -15,7 +15,9 @@ export const ADDONS = join(CITADEL, 'addons');
 export const INSTALL_NAME = 'pak06_dir.vpk';
 /** Reduced CSDK 13 (community compiler kit), unpacked outside the repo. Override with CSDK_DIR. */
 export const CSDK = process.env.CSDK_DIR ?? '/mnt/d/sb-proof-tools/Reduced_CSDK_13';
-export const ADDON = 'sb_proof';
+export const ADDON = 'sb_probe';
+/** The app repo (read only): the engine and its data are bundled from it. Override with APP_DIR. */
+export const APP = process.env.APP_DIR ?? resolve(ROOT, '..', 'deadlock-street-brawl-helper');
 
 export const S2V = join(ROOT, 'tools', 'Source2Viewer-CLI');
 export const EXTRACTED = join(ROOT, 'extracted');

@@ -39,16 +39,19 @@ test('strips the decompiler banner', () => {
   assert.ok(stripBanner(layout).startsWith('<root>'));
 });
 
-test('the mod sources hold the lines the plan names and no forbidden characters', () => {
+test('patchLayout adds several scripts in order', () => {
+  const xml = '<root>\n\t<styles>\n\t\t<include src="a" />\n\t</styles>\n\t<Top>\n\t</Top>\n</root>\n';
+  const out = patchLayout(xml, { rootTag: 'Top', style: 'sb.vcss_c', scripts: ['one', 'two'], snippet: '<Label />' });
+  assert.ok(out.indexOf('<include src="one" />') > 0 && out.indexOf('<include src="one" />') < out.indexOf('<include src="two" />'));
+  assert.equal(out.match(/<scripts>/g)?.length, 1);
+});
+
+test('the mod sources carry no forbidden characters and the panel has its rows', () => {
   const draft = readFileSync(join(ROOT, 'src/snippets/draft.xml'), 'utf8');
-  const lines = [...draft.matchAll(/text="([^"]*)"/g)].map((m) => m[1]);
-  assert.equal(lines[0], 'script: did not run');
-  assert.ok(lines[1].startsWith('draw on card'));
-  for (const id of ['hero', 'cards', 'enhanced', 'enemies', 'owned', 'round', 'rerolls', 'http', 'ms']) {
-    assert.ok(lines.includes(`${id}: not tested (no script)`), id);
-  }
-  assert.equal(lines.at(-1), 'Real mod: no go (app stays the product)');
-  for (const f of ['src/snippets/draft.xml', 'src/snippets/menu.xml', 'src/snippets/option.xml', 'src/scripts/sb_proof.js']) {
+  assert.match(draft, /id="SbProbeRow0" hittest="false" text="SB probe \{VERSION\}: script did not run"/);
+  assert.match(draft, /id="SbProbePanel" hittest="false" hittestchildren="false"/);
+  assert.match(readFileSync(join(ROOT, 'src/snippets/menu.xml'), 'utf8'), /text="SB probe \{VERSION\} loaded"/);
+  for (const f of ['draft.xml', 'menu.xml', 'option.xml', 'lazy.xml'].map((n) => 'src/snippets/' + n).concat(['sb_probe.js', 'sb_probe_pre.js', 'sb_probe_lazy.js'].map((n) => 'src/scripts/' + n), ['src/engine/entry.ts', 'scripts/probe-build.ts'])) {
     assert.deepEqual(badUiStrings(readFileSync(join(ROOT, f), 'utf8')), [], f);
   }
 });

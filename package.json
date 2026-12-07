@@ -1,13 +1,14 @@
 {
   "name": "deadlock-street-brawl-mod",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Proof mod: what a Deadlock Mod Manager mod can show and read on the Street Brawl draft screen",
+  "description": "Probe mod 2: one match that settles every read and limit the Street Brawl advice mod depends on",
   "scripts": {
     "setup": "tsx scripts/setup.ts",
     "extract": "tsx scripts/extract.ts",
     "build": "tsx scripts/build.ts",
+    "report": "tsx scripts/report.ts",
     "hooks": "tsx scripts/hooks.ts",
     "hashes": "tsx scripts/hashes.ts",
     "install:direct": "tsx scripts/install.ts",
@@ -17,6 +18,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "esbuild": "^0.28.2",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0"
   }

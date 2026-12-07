@@ -1,66 +1,81 @@
-# SB proof 0.1.0: result
+# SB probe 0.2.0: result
 
-A test mod that shows what a Deadlock Mod Manager mod can draw and read on the Street Brawl draft screen. It is one
-`.vpk` of Panorama files (three changed layouts, one stylesheet, one script). No program, no `gameinfo.gi` change.
+The second probe mod. It gives no advice. In one Street Brawl match it tries every way to read owned items, the hero
+and everything else the advice mod will depend on, prints each result to the game's `console.log` as `SBP2` lines and
+shows them on a panel at the right screen edge of the draft screen. `npm run report` turns the log into `PROBE2.md`.
 
-**State on 2026-12-06: built and checked offline. Not yet seen in the game.** The two things only the game can answer
-(does the menu line show; does the script run and what can it read) are yours to check with the steps at the end.
+**State on 2026-12-06: built and checked offline (33 tests, a mock HUD). Not yet seen in the game.** Everything the
+probe is for is answered only by your match: follow "Your steps" at the end.
 
 ## What is in the mod
 
+One `.vpk` (18.4 MB, 2.8 MB zipped), Panorama files only. No program, no `gameinfo.gi` change.
+
 | File in the vpk | What it is |
 | --- | --- |
-| `panorama/layout/dashboard.vxml_c` | The main menu layout (the one with the Play button, `id="matchmakePartyPlay"`), plus one teal label `SB proof 0.1.0 loaded` top left |
-| `panorama/layout/citadel_item_draft_panel.vxml_c` | The draft layout, plus the probe panel at the left screen edge and a script include |
-| `panorama/layout/citadel_item_draft_option.vxml_c` | The card layout, plus a teal 20 px square and a plate (`A`, `Score: 0.00`) per card; the stylesheet shows the plate on the middle card only |
-| `panorama/styles/sb_proof.vcss_c` | The mod's stylesheet |
-| `panorama/scripts/sb_proof.vjs_c` | The mod's script (the probes) |
+| `panorama/layout/dashboard.vxml_c` | The menu layout plus the teal line `SB probe 0.2.0 loaded` top left, and two scripts: `sb_probe_pre` (notes the time) and `sb_probe_big` |
+| `panorama/scripts/sb_probe_big.vjs_c` | A 15 MB script (15,728,640 bytes, the app's data plus padding) that prints ms at its first and last line: can the game load a script the size of the full advice data |
+| `panorama/layout/citadel_item_draft_panel.vxml_c` | The draft layout plus the probe panel (34 rows), the right-card cover, and two scripts: `sb_probe_engine`, `sb_probe` |
+| `panorama/scripts/sb_probe_engine.vjs_c` | The app's `adviseDraft`, bundled unchanged by esbuild with Infernus data (2.6 MB). Runs once per draft on a fixed input. Offline it answers `Disarming Hex+` 3.58, the same as the app |
+| `panorama/scripts/sb_probe.vjs_c` | The probe itself: 13 test groups |
+| `panorama/layout/citadel_item_draft_option.vxml_c` | The card layout plus one sample plate (`A`, `Score: 0.00`), shown above the middle card only, not clickable |
+| `panorama/layout/sb_probe_lazy.vxml_c`, `panorama/scripts/sb_probe_lazy.vjs_c` | A second layout the probe loads at run time; its script prints `lazy: ran` |
+| `panorama/styles/sb_probe.vcss_c` | The stylesheet |
+| `resource/localization/sb_probe/sb_probe_english.txt` | One text token, to see whether a mod can ship its own texts |
 
-Everything the layouts show without the script is the "no script" answer: `script: did not run`, each probe line
-`not tested (no script)`, last line `Real mod: no go (app stays the product)`. The script overwrites them when it runs.
+## What the panel shows
 
-Two lines are extra to the plan: `plate` (says what to look for above the middle card) and `api` (which script
-objects exist: `GameUI`, `Players`, `Entities` and so on).
+A charcoal panel with a teal border at the right screen edge, bottom, 352 px wide, 16 px text. Row 1 reads
+`SB probe <page>/13 <group>`. It shows one test group per page and turns the page every 4 s. If row 1 reads
+`SB probe 0.2.0: script did not run`, the layout loaded but the script did not.
 
-## How it was compiled (R3)
+| Page | Group | Plan |
+| --- | --- | --- |
+| 1 | run | R14 |
+| 2 | owned: grid | R1 |
+| 3 | owned: icon classes | R2 |
+| 4 | owned: shop | R3 |
+| 5 | owned: pick log | R4 |
+| 6 | owned: events | R5 |
+| 7 | hero | R6 |
+| 8 | item identity | R7 |
+| 9 | engine fit | R8, R9 |
+| 10 | drawing | R10 |
+| 11 | right card, round 1 | R11 |
+| 12 | rebuild and timing | R12 |
+| 13 | ability points, memory | R13 |
 
-Valve's resource compiler from the CSDK was downloaded but not run: the session's permission check refused to start
-that downloaded program, twice. So the plan's second route is used. `scripts/kv3.ts`, `scripts/resource.ts` and
-`scripts/compile.ts` read a copy of the game's own compiled layout, add our nodes to its layout tree, and write it
-back; the stylesheet and the script are wrapped in the same container.
+Every value is also printed as `SBP2 <test> <n>/<of>: <value>`, at most 500 characters a line; a long value is split
+over several lines and the report joins them.
 
-Checks done on this:
+The right card, round 1 only: while the round label reads round 1, a see-through panel sits over the right card and
+the probe listens for a click on that card. A click on the cover is passed on to the card; if the pick does not go
+through within a second the cover is taken off, so a second click picks. Both are removed when round 1 ends. Nothing
+is ever put on the left or middle card.
 
-- Re-encoding the game's own files (4 layouts, a script, 2 stylesheets) and an existing mod's 3 files gives identical data blocks.
-- Source 2 Viewer decompiles the built vpk to exactly the patched layouts, the stylesheet and the script (`npm run build` fails otherwise).
-- 16 unit tests (`npm run check`).
+## What could go wrong in the game
 
-What that does not prove: that the game accepts the files. Open risks, most likely first: the game may want the
-stylesheet's dependency block or CRC field as its own compiler writes them; the layouts include our files under their
-`_c` names (as a working mod on this PC does), the game's own layouts use names without `_c`.
+- The 15 MB script could slow the menu or stop it loading. If the menu is broken: disable the mod in Mod Manager. That is itself the answer to "does 15 MB fit".
+- The probe listens for the game's own draft events (re-roll, skip, purchase and 8 more). If the re-roll or skip button stops working, say so; that tells us listening takes the event away from the game.
+- The panel covers the bottom right corner (the minimap area) while a draft is up.
+- The icon class test tries 221 class names from the game's `ability_icons.css` (the plan counted 223).
+
+## How it was compiled
+
+As in 0.1.0: Valve's resource compiler is never run. `scripts/kv3.ts`, `scripts/resource.ts` and `scripts/compile.ts`
+patch copies of the game's own compiled layouts and wrap the stylesheet and scripts in the same container; the new
+lazy layout is made from the game's smallest layout. `npm run build` decompiles the built vpk with Source 2 Viewer and
+fails unless every layout, script, stylesheet and the text file come back as written.
 
 ## Install
 
-Mod Manager 2.3.0 has a local import. Clicks:
-
-1. Open Deadlock Mod Manager. Go to `Mods Library` (the installed mods page).
-2. Click `Add Local Mod`.
-3. Drop or select `dist\sb-proof-0.1.0.zip` (in WSL: `/home/jaxon/files/deadlock-street-brawl-mod/dist/sb-proof-0.1.0.zip`; from Windows: `\\wsl$\Ubuntu\home\jaxon\files\deadlock-street-brawl-mod\dist\sb-proof-0.1.0.zip`). The `.vpk` inside works too.
-4. Name it `SB proof`, confirm, then enable it in the list.
+Mod Manager: see "Your steps". The zip is `dist/sb-probe-0.2.0.zip`; from Windows:
+`\\wsl.localhost\Ubuntu\home\jaxon\files\deadlock-street-brawl-mod\dist\sb-probe-0.2.0.zip`.
 
 Without the manager: `npm run install:direct` copies the vpk to `game\citadel\addons\pak06_dir.vpk` and logs the
-folder's hashes before and after.
+folder's hashes before and after. `npm run uninstall` removes exactly that file, and only if it is this mod's.
 
-Remove: in the manager, the mod's Remove button. After a direct install, `npm run uninstall` (removes exactly
-`pak06_dir.vpk`, and only if it is this mod's file).
-
-Checked on 2026-12-06: direct install then uninstall changed only `pak06_dir.vpk`; `pak01` to `pak05` and `.dmm.json`
-are byte-identical to the baseline (`logs/addons-*.json`, `npm run hashes` prints `identical to the baseline`). The
-mod is not installed right now.
-
-No installed mod (`pak01` to `pak05`) holds any of the three layouts, so nothing overrides or is overridden.
-
-## What the game's draft files expose (R12)
+## What the game's draft files expose (first probe, R12)
 
 Made by `npm run hooks` from the extracted game files (game build of 2026-12-06).
 
@@ -288,35 +303,28 @@ panorama/layout/post_game/citadel_db_post_game_progress_ranked.xml: s2r://panora
 - With script: the card's name label text, its classes and the image source are the things to read. Enemies, owned items, round and re-roll count are not in the draft files at all; the script looks for them elsewhere in the HUD tree (scoreboard, inventory, `#CountLabel`, `#ReRollCount`). Whether those reads work is what the draft screenshots show.
 - The game ships only 6 scripts and none on the draft screen, so "does a mod's script run there" is not answered by the files. A mod on this PC already ships a script for the HUD (`panorama/scripts/rejuvnbufftimer.vjs_c`), which is a good sign.
 
-## For the next plan
+## The report
 
-Carried over from the app, in the user's words, as must-haves for the real mod:
+`npm run report` reads `D:\SteamLibrary\steamapps\common\Deadlock\game\citadel\console.log` and writes `PROBE2.md`
+in this folder: one section per group, one row per test with its value or `not seen`, a line saying whether every
+right-card line was in round 1, any `dump_panorama_events` lines that name a draft event, and at the end the answers
+carried to the advice-mod plan. With no `SBP2` line in the log it reads
+`no probe lines in console.log; read the recording`. Another log or output file: `npm run report -- <console.log> <out.md>`.
 
-- "Score number": every plate shows `Score: <n>` with the tier letter, as the proof plate does. Needs the card's item id and the hero (probe lines `cards`, `hero`).
-- "Re-roll rule of thumb": a re-roll call only when the count is read and is 1 or more (the app's 0.7.0 rule). Needs `rerolls`. A fixed rule of thumb per round can be baked into the data file if the count cannot be read.
-- "Enhanced value": the enhanced bonus is part of the score and shown on the plate (`Enhanced +n`). Needs `enhanced` (the `.isEnhanced` class is on the card, so this one is likely).
-- Enemy and owned-item adjustments ("They are a must-have"): need `enemies` and `owned`. These two plus `cards` decide go or no go.
-- "Same advice as the app": the mod must give the app's call for the same hero, round, cards, enemies and owned list. Route: port `src/brawl/engine.ts` to the mod's script unchanged in its math, ship the app's `public/data` as one generated script file, and run the app's own test vectors (`npm run brawl -- --explain` output for the labelled sets) against the port in this repo's tests.
-- "As fast as the app": line `ms` shows the cost of the reads; the engine itself is arithmetic on a few hundred rows.
-- `http`: if a mod script can reach deadlock-api.com, data could refresh without a new upload. If not, data ships inside the vpk and each data refresh is a new mod version.
+The game writes `console.log` afresh at every start. Run the report before starting Deadlock again.
 
-GameBanana upload package ("Local first, upload package ready"). Nothing was uploaded. For the real mod the package is:
+## Your steps (R17)
 
-- `dist/sb-<name>-<version>.zip` holding the one `.vpk` (the manager installs the vpk from the zip and numbers it itself, so the name inside does not matter).
-- Title, one-paragraph description, the category Deadlock > Mods > HUD (or the closest), 2 or more screenshots of the draft screen with plates, version and changelog, a credit line for deadlock-api.com data.
-- A note that it changes only Panorama layout, style and script files.
-- Not verified: GameBanana's submission rules (the page needs JavaScript). Read them in a browser before the upload.
+Do these with Deadlock closed until step 4.
 
-Where the user repo keeps this: build with `npm run build`, the zip is the upload.
-
-## Your steps (R13)
-
-1. Install with the clicks above, with Deadlock closed.
-2. Start Deadlock. On the main menu look top left for the teal line `SB proof 0.1.0 loaded`. If it is there, the mod loads and layouts and styles work. If the menu is broken or the game will not start: remove the mod (Remove in the manager) and report that; nothing else was changed.
-3. Make the folder `C:\Users\Jaxon\Pictures\sb-proof`.
-4. Play one Street Brawl match. On every draft screen take one screenshot while the three cards are up (F12 in Steam, or Win+Shift+S) and save it to `C:\Users\Jaxon\Pictures\sb-proof`. On each look for:
-   - the charcoal panel at the left edge, and its last line: `Real mod: go` or `Real mod: no go (app stays the product)`
-   - line 1: `script: ran` or `script: did not run`
-   - a small teal square above each card, and a plate `A` `Score: 0.00` above the middle card
-   - whether the panel covers a card or the re-roll button (it should not)
-5. Remove the mod when done, or leave it: it changes nothing but those labels.
+1. Open Deadlock Mod Manager. In `Mods Library` find `SB proof` and click `Remove`.
+2. Still in `Mods Library`, click `Add Local Mod`. In the file box paste this path and confirm:
+   `\\wsl.localhost\Ubuntu\home\jaxon\files\deadlock-street-brawl-mod\dist\sb-probe-0.2.0.zip`
+   Name it `SB probe`, confirm, then switch it on (enable) in the list.
+3. Start OBS and start recording, as for the earlier matches.
+4. Start Deadlock. In `Settings`, `Options`, switch the console on. Press F7 to open it, type `dump_panorama_events`, press Enter once, press F7 again to close it.
+5. Look at the queue screen (the main menu with the Play button), top left, for the teal line `SB probe 0.2.0 loaded`. That is where the loaded line shows. If it is missing or the menu is broken: disable `SB probe` in Mod Manager and report that.
+6. Play one Street Brawl match. On each draft look at the panel at the right edge: row 1 counts `1/13` to `13/13`, a new page every 4 s. Pick as you normally would. In round 1, pick the right card at least once if it is worth taking, and move the mouse over it either way.
+7. After the match, before starting Deadlock again, run in WSL: `cd /home/jaxon/files/deadlock-street-brawl-mod && npm run report`. It writes `PROBE2.md`.
+8. Stop OBS. Report: did the panel page on the drafts, did picking work on all three cards, did re-roll work.
+9. Leave the mod on or disable it in Mod Manager; it changes nothing but those labels.

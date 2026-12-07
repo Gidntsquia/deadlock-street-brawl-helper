@@ -5,10 +5,12 @@ import { block, crc32, panoramaData, readResource, writeResource, type Resource 
 
 export interface AstPatch {
   /** Resource name of the stylesheet to include, e.g. panorama/styles/sb_proof.vcss_c. */
-  style: string;
+  style?: string;
   script?: string;
+  /** More scripts, included in this order after `script`. */
+  scripts?: string[];
   /** XML appended as the last children of the layout's top panel. */
-  snippet: string;
+  snippet?: string;
 }
 
 interface XmlEl {
@@ -129,15 +131,17 @@ export function patchAst(doc: Node, p: AstPatch): void {
   const top = subNodes(root);
   const styles = top.find((n) => typeOf(n) === 'STYLES');
   if (!styles) throw new Error('layout: no styles node');
-  if (subNodes(styles).some((n) => get(get(n, 'child') ?? obj([]), 'name')?.v === p.style)) throw new Error('layout is already patched');
-  add(styles, include(p.style));
-  if (p.script) {
-    const scripts = top.find((n) => typeOf(n) === 'SCRIPTS');
-    if (scripts) add(scripts, include(p.script));
+  if (p.style) {
+    if (subNodes(styles).some((n) => get(get(n, 'child') ?? obj([]), 'name')?.v === p.style)) throw new Error('layout is already patched');
+    add(styles, include(p.style));
+  }
+  for (const script of [...(p.script ? [p.script] : []), ...(p.scripts ?? [])]) {
+    const scripts = subNodes(root).find((n) => typeOf(n) === 'SCRIPTS');
+    if (scripts) add(scripts, include(script));
     else {
       const node = obj([
         ['eType', str('SCRIPTS')],
-        ['child', include(p.script)],
+        ['child', include(script)],
         ['sourceLineColumn', lineCol(3)],
       ]);
       add(root, node, subNodes(root).indexOf(styles) + 1);
@@ -145,7 +149,50 @@ export function patchAst(doc: Node, p: AstPatch): void {
   }
   const panels = subNodes(root).filter((n) => typeOf(n) === 'PANEL');
   if (panels.length !== 1) throw new Error(`layout: expected one top panel, found ${panels.length}`);
-  for (const el of parseXml(p.snippet.trim())) add(panels[0], panel(el, 1));
+  for (const el of parseXml((p.snippet ?? '').trim())) add(panels[0], panel(el, 1));
+}
+
+export interface NewLayout {
+  /** File name without extension, e.g. sb_probe_lazy. */
+  name: string;
+  /** The layout's source text (only its CRC is stored). */
+  source: string;
+  style: string;
+  scripts: string[];
+  /** Children of the top `<Panel hittest="false">`. */
+  snippet: string;
+}
+
+/**
+ * A new compiled layout made from a small compiled game layout with one style include and one top panel
+ * (hud_screen_effects_muted): its include is renamed, its top panel's child panels are dropped, ours are added.
+ */
+export function newLayoutFile(template: Buffer, n: NewLayout): Buffer {
+  const res = readResource(template);
+  const laco = res.blocks.find((b) => b.type === 'LaCo');
+  const red2 = res.blocks.find((b) => b.type === 'RED2');
+  if (!laco || !red2) throw new Error('template layout: no LaCo or RED2 block');
+  const { doc } = readKV3(laco.data);
+  const root = get(get(doc.root, 'm_AST') ?? obj([]), 'm_pRoot');
+  if (!root) throw new Error('template layout: no m_AST.m_pRoot');
+  const styles = subNodes(root).find((x) => typeOf(x) === 'STYLES');
+  const includes = styles ? subNodes(styles) : [];
+  const name = includes.length === 1 ? get(get(includes[0], 'child') ?? obj([]), 'name') : undefined;
+  if (!name) throw new Error('template layout: expected one style include');
+  name.v = n.style;
+  const tops = subNodes(root).filter((x) => typeOf(x) === 'PANEL');
+  if (tops.length !== 1) throw new Error('template layout: expected one top panel');
+  const list = get(tops[0], 'vecChildren');
+  if (!list?.items) throw new Error('template layout: the top panel has no child list');
+  list.items = list.items.filter((x) => typeOf(x) !== 'PANEL');
+  patchAst(doc.root, { scripts: n.scripts, snippet: n.snippet });
+  laco.data = writeKV3(doc);
+  red2.data = dependencies(red2.data, {
+    source: `panorama/layout/${n.name}.xml`,
+    resource: `panorama/layout/${n.name}.vxml`,
+    sourceCrc: crc32(Buffer.from(n.source, 'utf8')),
+  });
+  return writeResource(res);
 }
 
 /** A copy of a compiled layout with the patch applied to its layout tree. The other blocks stay as they were. */
@@ -190,7 +237,7 @@ interface DepNames {
   resource: string;
   sourceCrc: number;
   /** Old name of the compiler-version entry, and what it becomes. */
-  rename: [from: string, to: string, fingerprint: number];
+  rename?: [from: string, to: string, fingerprint: number];
   compiler?: [from: string, to: string];
 }
 
@@ -213,10 +260,10 @@ function dependencies(templateRed2: Buffer, d: DepNames): Buffer {
   if (!crc || crc.v === undefined) throw new Error('template: no file CRC');
   crc.v = typeof crc.v === 'bigint' ? BigInt(d.sourceCrc) : d.sourceCrc;
   inputs.items.sort((a, b) => (String(get(a, 'm_RelativeFilename')?.v) < String(get(b, 'm_RelativeFilename')?.v) ? -1 : 1));
-  let renamed = false;
+  let renamed = !d.rename;
   for (const s of specials.items) {
     const name = get(s, 'm_String');
-    if (name?.v === d.rename[0]) {
+    if (d.rename && name?.v === d.rename[0]) {
       name.v = d.rename[1];
       const fp = get(s, 'm_nFingerprint');
       if (!fp) throw new Error('template: no fingerprint');
@@ -228,7 +275,7 @@ function dependencies(templateRed2: Buffer, d: DepNames): Buffer {
     const id = get(s, 'm_CompilerIdentifier');
     if (d.compiler && id?.v === d.compiler[0]) id.v = d.compiler[1];
   }
-  if (!renamed) throw new Error(`template: no "${d.rename[0]}" entry`);
+  if (!renamed) throw new Error(`template: no "${d.rename?.[0]}" entry`);
   specials.items.sort((a, b) => (String(get(a, 'm_String')?.v) < String(get(b, 'm_String')?.v) ? -1 : 1));
   const weak = get(doc.root, 'm_WeakReferenceList');
   const none = get(doc.root, 'm_ChildResourceList');

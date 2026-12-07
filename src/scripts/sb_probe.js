@@ -1,0 +1,1036 @@
+// SB probe 2: tries every read the Street Brawl advice mod would depend on and prints each result as
+// "SBP2 <test> <n>/<of>: <value>" with $.Msg and on the probe panel (one test group per page, 4 s a page).
+// Runs in the item draft panel's context. Every read is wrapped: a failed read prints its failure, never throws.
+// The GEN blocks are filled by scripts/build.ts (lists made from the user's own extracted game files).
+var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
+(function () {
+  'use strict';
+  var VERSION = '{VERSION}';
+  var GROUPS = /*GEN:GROUPS*/[]/*END*/;
+  var LOG_TESTS = /*GEN:LOG_TESTS*/[]/*END*/;
+  var EVENTS = /*GEN:EVENTS*/[]/*END*/;
+  var ICON_CLASSES = /*GEN:ICON_CLASSES*/[]/*END*/;
+  var CLS = /*GEN:CLASSES*/{}/*END*/;
+  var ROWS = /*GEN:ROWS*/34/*END*/;
+  var COLS = 38;
+  var TICK_S = 0.05;
+  var PAGE_MS = 4000;
+  var LINE_MAX = 500;
+  var VALUE_MAX = 60000;
+  var WALK_SLICE = 500;
+  var WALK_MAX = 60000;
+  var WATCH = ['hidden', 'anticipation', 'reveal', 'selected', 'dismiss'];
+  var ATTRS4 = ['itemname', 'abilityname', 'mod_name', 'itemid'];
+  var ATTRS_MORE = ['recent_mod_name', 'item_id', 'itemID', 'abilityid', 'ability_id', 'ability_slot', 'mod_id', 'modid', 'upgrade_id', 'mod_category', 'slot', 'player_slot', 'playerslot', 'account_id', 'steamid'];
+  var HERO_PROPS = ['heroname', 'heroid', 'hero_id', 'hero_name', 'heroID', 'heroName', 'hero'];
+  var GEO = ['actuallayoutwidth', 'actuallayoutheight', 'actualxoffset', 'actualyoffset', 'actualuiscale_x', 'actualuiscale_y', 'contentwidth', 'contentheight', 'desiredlayoutwidth', 'desiredlayoutheight'];
+
+  var ctx = null;
+  try { ctx = $.GetContextPanel(); } catch (e) { ctx = null; }
+  var T0 = Date.now();
+  function now() { return Date.now(); }
+
+  // ---- small helpers -------------------------------------------------------------------------------------------
+  function tryGet(fn) {
+    try { var v = fn(); return v === undefined || v === null ? null : v; } catch (e) { return null; }
+  }
+  function str(v) {
+    if (v === null || v === undefined) return '';
+    var s;
+    try { s = String(v); } catch (e) { return ''; }
+    return s === 'undefined' || s === 'null' ? '' : s;
+  }
+  function clean(v) {
+    return str(v).replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim();
+  }
+  function short(s, n) {
+    s = clean(s);
+    return s.length > n ? s.slice(0, n - 2) + '..' : s;
+  }
+  function err(e) {
+    return short(e && e.message ? e.message : e, 120);
+  }
+  function fnOf(o, name) {
+    return o && tryGet(function () { return typeof o[name] === 'function'; }) === true;
+  }
+  function baseName(src) {
+    var s = str(src).replace(/\\/g, '/');
+    s = s.slice(s.lastIndexOf('/') + 1);
+    return s.replace(/["')]+$/, '').replace(/\.(vtex|vsvg|png|psd|svg|webp)(_c)?$/i, '').replace(/_(psd|png)$/i, '');
+  }
+
+  // ---- output: $.Msg lines and the panel's page store ----------------------------------------------------------
+  var vals = {};
+  var order = [];
+  var dirty = true;
+  function isLog(test) {
+    for (var i = 0; i < LOG_TESTS.length; i++) {
+      var p = LOG_TESTS[i];
+      if (p.charAt(p.length - 1) === '*' ? test.indexOf(p.slice(0, -1)) === 0 : p === test) return true;
+    }
+    return false;
+  }
+  function msg(line) {
+    try { $.Msg(line); } catch (e) { /* no console: the panel still shows it */ }
+  }
+  function store(test, value, log) {
+    if (!Object.prototype.hasOwnProperty.call(vals, test)) order.push(test);
+    if (log) {
+      var list = vals[test] instanceof Array ? vals[test] : [];
+      list.push(value);
+      if (list.length > 30) list.shift();
+      vals[test] = list;
+    } else vals[test] = value;
+    dirty = true;
+  }
+  /** Shows a value on the panel without printing a line (the line was printed by another script). */
+  function show(test, value) {
+    value = clean(value);
+    if (vals[test] !== value) store(test, value, false);
+  }
+  function emit(test, value) {
+    value = clean(value);
+    if (value.length > VALUE_MAX) value = value.slice(0, VALUE_MAX) + ' ..cut';
+    if (!value) value = '(empty)';
+    var log = isLog(test);
+    if (!log && vals[test] === value) return;
+    store(test, value, log);
+    var head = 'SBP2 ' + test + ' ';
+    var room = LINE_MAX - head.length - 9;
+    if (room < 40) room = 40;
+    var of = Math.max(1, Math.ceil(value.length / room));
+    for (var i = 0; i < of; i++) msg(head + (i + 1) + '/' + of + ': ' + value.substr(i * room, room));
+  }
+
+  // ---- panel tree ----------------------------------------------------------------------------------------------
+  var misses = {};
+  function find(from, id) {
+    if (!from) return null;
+    var p = tryGet(function () { return from.FindChildTraverse(id); });
+    if (!p) misses[id] = true;
+    return p;
+  }
+  function parentOf(p) {
+    return tryGet(function () { return p.GetParent(); });
+  }
+  function kids(p) {
+    var out = [];
+    if (!p) return out;
+    var n = tryGet(function () { return p.GetChildCount(); }) || 0;
+    for (var i = 0; i < n; i++) {
+      var c = tryGet(function () { return p.GetChild(i); });
+      if (c) out.push(c);
+    }
+    return out;
+  }
+  function walk(from, max, visit) {
+    var stack = [from], seen = 0;
+    while (stack.length && seen < max) {
+      var p = stack.pop();
+      seen++;
+      if (visit(p) === false) continue;
+      var ks = kids(p);
+      for (var i = ks.length - 1; i >= 0; i--) stack.push(ks[i]);
+    }
+    return seen;
+  }
+  function has(p, cls) {
+    return tryGet(function () { return p.BHasClass(cls); }) === true;
+  }
+  function ptype(p) {
+    return str(tryGet(function () { return p.paneltype; }));
+  }
+  function pid(p) {
+    return str(tryGet(function () { return p.id; }));
+  }
+  function text(p) {
+    if (!p) return '';
+    return clean(tryGet(function () { return p.text; }));
+  }
+  function classesOf(p, list) {
+    var out = [];
+    for (var i = 0; i < list.length; i++) if (has(p, list[i])) out.push(list[i]);
+    return out;
+  }
+  function describe(p, list) {
+    if (!p) return 'no panel';
+    var c = list ? classesOf(p, list) : [];
+    return (ptype(p) || '?') + '#' + (pid(p) || '-') + (c.length ? '.' + c.join('.') : '');
+  }
+  function findByClass(from, cls, max) {
+    var out = [];
+    if (!from) return out;
+    walk(from, max, function (q) { if (has(q, cls)) out.push(q); return true; });
+    return out;
+  }
+  function labelTexts(from, max, limit) {
+    var out = [];
+    walk(from, max, function (q) {
+      var t = text(q);
+      if (t && out.length < limit && out.indexOf(t) < 0) out.push(short(t, 60));
+      return true;
+    });
+    return out;
+  }
+  function attr1(p, n) {
+    var bits = [];
+    var raw = tryGet(function () { return p[n]; });
+    if (raw !== null && typeof raw !== 'function' && str(raw)) bits.push('prop ' + short(raw, 60));
+    var s = str(tryGet(function () { return p.GetAttributeString(n, ''); }));
+    if (s) bits.push('str ' + short(s, 60));
+    var i = tryGet(function () { return p.GetAttributeInt(n, -7777); });
+    if (i !== null && i !== -7777 && str(i) !== s) bits.push('int ' + i);
+    return bits.join('|');
+  }
+  /** The four attributes of R1 always (a dash when empty), the wider list only where something came back. */
+  function attrsOf(p) {
+    var out = [], i, v;
+    for (i = 0; i < ATTRS4.length; i++) out.push(ATTRS4[i] + '=' + (attr1(p, ATTRS4[i]) || '-'));
+    for (i = 0; i < ATTRS_MORE.length; i++) {
+      v = attr1(p, ATTRS_MORE[i]);
+      if (v) out.push(ATTRS_MORE[i] + '=' + v);
+    }
+    return out.join(' ');
+  }
+  function imageSrc(p) {
+    if (!p) return '';
+    var names = ['src', 'itemname', 'heroname', 'abilityname', 'defaultsrc'];
+    for (var i = 0; i < names.length; i++) {
+      var n = names[i];
+      var raw = tryGet(function () { return p[n]; });
+      var v = typeof raw === 'function' ? '' : str(raw);
+      if (v) return n + ':' + v;
+      v = str(tryGet(function () { return p.GetAttributeString(n, ''); }));
+      if (v) return n + '@' + v;
+    }
+    var bg = str(tryGet(function () { return p.style.backgroundImage; }));
+    return bg ? 'bg:' + bg : '';
+  }
+  /** Property names of a panel object with their types, and the values of the ones that are not functions. */
+  function keysOf(p) {
+    if (!p) return 'no panel';
+    var fns = [], props = [];
+    try {
+      for (var k in p) {
+        var t = 'unreadable', v = null;
+        try { v = p[k]; t = typeof v; } catch (e) { t = 'throws'; }
+        if (t === 'function') fns.push(k);
+        else props.push(k + '=' + (t === 'object' ? (v === null ? 'null' : 'object') : short(v, 40)));
+      }
+    } catch (e2) { return 'cannot list: ' + err(e2); }
+    if (!fns.length && !props.length) return 'no enumerable members';
+    return 'props: ' + (props.join(', ') || 'none') + '; functions: ' + (fns.join(' ') || 'none');
+  }
+  var hudRoot = null;
+  function hud() {
+    if (hudRoot) return hudRoot;
+    var p = ctx;
+    for (var i = 0; i < 40 && p; i++) {
+      var up = parentOf(p);
+      if (!up) break;
+      p = up;
+    }
+    hudRoot = p;
+    return p;
+  }
+  function heroOf(p) {
+    var found = '';
+    walk(p, 400, function (q) {
+      if (found) return false;
+      for (var i = 0; i < HERO_PROPS.length; i++) {
+        var n = HERO_PROPS[i], how = 'prop';
+        var raw = tryGet(function () { return q[n]; });
+        var v = typeof raw === 'function' ? '' : str(raw);
+        if (!v || v === '0' || v === '-1') { v = str(tryGet(function () { return q.GetAttributeString(n, ''); })); how = 'str'; }
+        if (!v || v === '0' || v === '-1') {
+          var num = tryGet(function () { return q.GetAttributeInt(n, 0); });
+          v = num ? String(num) : '';
+          how = 'int';
+        }
+        if (v && v !== '0' && v !== '-1') { found = v + ' (' + n + ' ' + how + ' on ' + describe(q) + ')'; return false; }
+      }
+      var src = imageSrc(q);
+      if (/heroes?\//i.test(src)) { found = baseName(src) + ' (image on ' + describe(q) + ')'; return false; }
+      return true;
+    });
+    return found;
+  }
+
+  // ---- draft screen reads --------------------------------------------------------------------------------------
+  function cardPanels() {
+    var box = tryGet(function () { return ctx.FindChildTraverse('OptionsContainer'); });
+    var out = [];
+    if (!box) return out;
+    for (var i = 1; i <= 3; i++) {
+      var c = tryGet(function () { return box.FindChildTraverse('DraftOption' + i); });
+      if (c) out.push(c);
+    }
+    return out.length ? out : kids(box);
+  }
+  function cardName(c) {
+    return text(tryGet(function () { return c.FindChildTraverse('ItemName'); }));
+  }
+  function countText() {
+    return text(tryGet(function () { return ctx.FindChildTraverse('CountLabel'); }));
+  }
+  function rerollText() {
+    var t = text(tryGet(function () { return ctx.FindChildTraverse('ReRollCount'); }));
+    var panel = tryGet(function () { return ctx.FindChildTraverse('ReRollPanel'); });
+    return t + (panel && has(panel, 'depleted') ? ' (depleted)' : '');
+  }
+  var roundBox = null;
+  function roundText() {
+    if (!roundBox) roundBox = find(find(hud(), 'TopBar') || hud(), 'StretBrawlContainer');
+    if (!roundBox) return '';
+    var t = '';
+    walk(roundBox, 60, function (p) {
+      if (t) return false;
+      var s = text(p);
+      if (/\d/.test(s) && (has(p, 'roundTitle') || /round/i.test(s))) t = s;
+      return true;
+    });
+    return t;
+  }
+  /** The round the round label reads, 0 when it does not read. */
+  function roundNo() {
+    var m = /(\d+)/.exec(roundText());
+    return m ? Number(m[1]) : 0;
+  }
+  function choiceNo() {
+    var m = /(\d+)/.exec(countText());
+    return m ? Number(m[1]) : 0;
+  }
+
+  // ---- state ---------------------------------------------------------------------------------------------------
+  var draftNo = 0;
+  var lastKey = '';
+  var lastCount = '';
+  var lastReroll = '';
+  var revealT = T0;
+  var anyReveal = false;
+  var cardState = [{}, {}, {}];
+  var lastPick = null;
+  var jobs = [];
+  var onceDone = {};
+  function queue(name, fn) {
+    jobs.push({ name: name, fn: fn });
+  }
+  function where() {
+    return 'round=' + (roundNo() || '?') + ' choice=' + (choiceNo() || '?') + ' d' + draftNo;
+  }
+
+  // ---- R12: tags and state times; R4: pick log ------------------------------------------------------------------
+  function readTag(c) {
+    return str(tryGet(function () { return c.GetAttributeString('sbp2tag', ''); }));
+  }
+  function tagCards(cards, rerolled) {
+    var before = [], i;
+    for (i = 0; i < cards.length; i++) before.push(readTag(cards[i]));
+    for (i = 0; i < cards.length; i++) {
+      emit('tag.card' + (i + 1), 'd' + draftNo + ': ' + (before[i] ? 'panel still carried tag ' + before[i] : 'no tag (new panel, or the tag did not stay)'));
+    }
+    if (rerolled) {
+      var bits = [];
+      for (i = 0; i < cards.length; i++) bits.push('slot ' + (i + 1) + ' ' + (before[i] ? 'kept ' + before[i] : 'lost its tag'));
+      emit('tag.reroll', 'd' + draftNo + ' after a re-roll: ' + bits.join(', '));
+    }
+    var res = [];
+    for (i = 0; i < cards.length; i++) {
+      var c = cards[i], want = 'd' + draftNo + 's' + (i + 1);
+      if (!fnOf(c, 'SetAttributeString')) { res.push('slot ' + (i + 1) + ' SetAttributeString missing'); continue; }
+      try { c.SetAttributeString('sbp2tag', want); } catch (e) { res.push('slot ' + (i + 1) + ' threw ' + err(e)); continue; }
+      var back = readTag(c);
+      res.push('slot ' + (i + 1) + (back === want ? ' set and read back ' + want : ' set, read back "' + back + '"'));
+    }
+    emit('tag.set', res.join('; '));
+  }
+  function watchCards(cards, t) {
+    var wave = false, i, k;
+    for (i = 0; i < cards.length && i < 3; i++) {
+      var st = cardState[i], c = cards[i];
+      for (k = 0; k < WATCH.length; k++) {
+        var cls = WATCH[k], on = has(c, cls), prev = st[cls];
+        if (on === prev) continue;
+        st[cls] = on;
+        if (cls === 'reveal' && on && !anyReveal) wave = true;
+        if (prev === undefined && !on) continue;
+        if (wave && cls === 'reveal') { revealT = t; }
+        emit('time.card' + (i + 1), '+' + (t - revealT) + ' ms ' + cls + (on ? ' on' : ' off') + ' d' + draftNo + (prev === undefined ? ' (first look)' : ''));
+        if (cls === 'selected' && on) {
+          lastPick = { slot: i + 1, name: cardName(c), t: t };
+          emit('pick', 'slot ' + (i + 1) + ' "' + lastPick.name + '" +' + (t - revealT) + ' ms after reveal; ' + where() + '; ' + countText());
+          clickPicked(i + 1, t);
+        }
+      }
+    }
+    anyReveal = false;
+    for (i = 0; i < 3; i++) if (cardState[i].reveal) anyReveal = true;
+  }
+
+  // ---- R11: right card, round 1 only ---------------------------------------------------------------------------
+  var click = { live: false, draft: 0, kind: '', cover: null, card: null, handle: null, how: '', activatedAt: 0, lastOver: 0, fired: false, noted: 0 };
+  function relPos(p) {
+    var x = 0, y = 0, q = p;
+    for (var i = 0; i < 30 && q && q !== ctx; i++) {
+      var dx = tryGet(function () { return q.actualxoffset; }), dy = tryGet(function () { return q.actualyoffset; });
+      if (typeof dx !== 'number' || typeof dy !== 'number') return null;
+      x += dx;
+      y += dy;
+      q = parentOf(q);
+    }
+    var w = tryGet(function () { return p.actuallayoutwidth; }), h = tryGet(function () { return p.actuallayoutheight; });
+    if (typeof w !== 'number' || typeof h !== 'number' || !w || !h) return null;
+    var s = tryGet(function () { return ctx.actualuiscale_x; });
+    if (typeof s !== 'number' || !s) s = 1;
+    return { x: Math.round(x / s), y: Math.round(y / s), w: Math.round(w / s), h: Math.round(h / s), scale: s };
+  }
+  function setEvent(p, name, fn) {
+    if (!fnOf(p, 'SetPanelEvent')) return 'SetPanelEvent missing';
+    try { p.SetPanelEvent(name, fn); return 'ok'; } catch (e) { return 'threw ' + err(e); }
+  }
+  function clearEvent(p, name) {
+    if (fnOf(p, 'ClearPanelEvent')) { try { p.ClearPanelEvent(name); return 'cleared'; } catch (e) { /* fall through */ } }
+    try { p.SetPanelEvent(name, function () {}); return 'replaced by an empty handler'; } catch (e2) { return 'could not clear: ' + err(e2); }
+  }
+  function onOver() {
+    if (!click.live) return;
+    var t = now();
+    if (t - click.lastOver < 500) return;
+    click.lastOver = t;
+    emit('click.over', 'round=1 ' + where() + ' mouse over the ' + click.kind + ' cover, +' + (t - revealT) + ' ms');
+  }
+  function onActivate() {
+    if (!click.live) return;
+    click.activatedAt = now();
+    click.fired = true;
+    emit('click.activate', 'round=1 ' + where() + ' activate on the ' + click.kind + ' cover, +' + (click.activatedAt - revealT) + ' ms');
+  }
+  function onCardActivated() {
+    if (!click.live) return false;
+    emit('click.listener', 'round=1 ' + where() + ' ' + click.how + ' fired on the right card, +' + (now() - revealT) + ' ms');
+    return false;
+  }
+  function removeCover(why) {
+    var c = click.cover;
+    if (!c) return;
+    click.cover = null;
+    var bits = [];
+    bits.push('mouseover ' + clearEvent(c, 'onmouseover'));
+    bits.push('activate ' + clearEvent(c, 'onactivate'));
+    if (click.kind === 'child') {
+      if (fnOf(c, 'DeleteAsync')) { try { c.DeleteAsync(0); bits.push('deleted'); } catch (e) { bits.push('delete threw ' + err(e)); } }
+      else { try { c.style.visibility = 'collapse'; c.hittest = false; bits.push('collapsed (no DeleteAsync)'); } catch (e2) { bits.push('could not hide: ' + err(e2)); } }
+    } else {
+      try { c.RemoveClass('SbProbeCoverOn'); bits.push('hidden'); } catch (e3) { bits.push('could not hide: ' + err(e3)); }
+    }
+    emit('click.removed', 'd' + draftNo + ' ' + click.kind + ' cover: ' + bits.join(', ') + ' (' + why + ')');
+  }
+  function removeClick(why) {
+    if (!click.live && !click.cover && !click.card) return;
+    removeCover(why);
+    if (click.card) {
+      var r = '';
+      if (click.how === 'RegisterEventHandler(Activated)') {
+        if (fnOf($, 'UnregisterEventHandler')) { try { $.UnregisterEventHandler('Activated', click.card, click.handle); r = 'unregistered'; } catch (e) { r = 'unregister threw ' + err(e); } }
+        else r = '$.UnregisterEventHandler missing, handler left in place and silenced';
+      } else if (click.how) r = clearEvent(click.card, 'onactivate');
+      emit('click.removed', 'd' + draftNo + ' listener: ' + (r || 'none was set') + ' (' + why + ')');
+    }
+    click.live = false;
+    click.card = null;
+    click.handle = null;
+    click.how = '';
+    click.activatedAt = 0;
+    click.fired = false;
+  }
+  function setupClick(card) {
+    removeClick('new draft');
+    click.draft = draftNo;
+    click.live = true;
+    click.card = card;
+    click.fired = false;
+    click.activatedAt = 0;
+    var bits = [], cover = null, kind = choiceNo() === 1 ? 'sibling' : 'child';
+    var pos = relPos(card);
+    if (kind === 'sibling' && !pos) { bits.push('card position not readable, child cover used'); kind = 'child'; }
+    if (kind === 'child') {
+      if (fnOf($, 'CreatePanel')) {
+        try { cover = $.CreatePanel('Panel', card, 'SbProbeCoverChild'); } catch (e) { bits.push('$.CreatePanel threw ' + err(e)); }
+        if (cover) { try { cover.AddClass('SbProbeCoverChild'); } catch (e2) { bits.push('AddClass threw ' + err(e2)); } }
+      } else bits.push('$.CreatePanel missing');
+      if (!cover && pos) kind = 'sibling';
+    }
+    if (kind === 'sibling' && !cover) {
+      cover = find(ctx, 'SbProbeCover');
+      if (cover && pos) {
+        try {
+          cover.style.marginLeft = pos.x + 'px';
+          cover.style.marginTop = pos.y + 'px';
+          cover.style.width = pos.w + 'px';
+          cover.style.height = pos.h + 'px';
+          cover.AddClass('SbProbeCoverOn');
+          bits.push('at ' + pos.x + ',' + pos.y + ' ' + pos.w + 'x' + pos.h);
+        } catch (e3) { bits.push('placing threw ' + err(e3)); cover = null; }
+      } else cover = null;
+    }
+    click.kind = kind;
+    click.cover = cover;
+    if (cover) {
+      bits.push('cover=' + kind + ' mouseover ' + setEvent(cover, 'onmouseover', onOver) + ', activate ' + setEvent(cover, 'onactivate', onActivate));
+    } else bits.push('cover not placed');
+    if (fnOf($, 'RegisterEventHandler')) {
+      try {
+        click.handle = $.RegisterEventHandler('Activated', card, onCardActivated);
+        click.how = 'RegisterEventHandler(Activated)';
+        bits.push('listener=$.RegisterEventHandler Activated, handle ' + str(click.handle));
+      } catch (e4) { bits.push('$.RegisterEventHandler threw ' + err(e4)); }
+    } else bits.push('$.RegisterEventHandler missing');
+    if (!click.how) {
+      var r = setEvent(card, 'onactivate', onCardActivated);
+      if (r === 'ok') click.how = 'SetPanelEvent(onactivate)';
+      bits.push('listener=SetPanelEvent onactivate ' + r);
+    }
+    emit('click.setup', 'round=1 ' + where() + ' ' + bits.join('; '));
+  }
+  function clickPicked(slot, t) {
+    if (!click.live || slot !== 3) return;
+    emit('click.result', 'round=1 ' + where() + ' right card picked; ' + click.kind + ' cover ' +
+      (click.cover ? (click.fired ? 'saw the click ' + (t - click.activatedAt) + ' ms before and the pick went through' : 'did not see the click, the pick went through') : 'was not in place'));
+    click.activatedAt = 0;
+  }
+  function clickTick(cards, t) {
+    var r = roundNo();
+    if (r === 1 && cards.length === 3 && draftNo > 0) {
+      if (click.draft !== draftNo) setupClick(cards[2]);
+      if (click.cover && click.activatedAt && t - click.activatedAt > 1000) {
+        emit('click.result', 'round=1 ' + where() + ' ' + click.kind + ' cover saw the click and no pick followed in 1 s: the cover blocks the card');
+        click.activatedAt = 0;
+        removeCover('it blocked the pick, click the card again');
+      }
+    } else if (click.live || click.cover) {
+      removeClick(r ? 'the round label reads ' + r : 'the round label no longer reads round 1');
+    }
+    if (r === 0 && draftNo > 0 && click.noted !== draftNo) {
+      click.noted = draftNo;
+      emit('click.setup', 'd' + draftNo + ' not set up: the round label did not read a round ("' + roundText() + '")');
+    }
+  }
+
+  // ---- R1, R2: owned grid --------------------------------------------------------------------------------------
+  function iconsOf(panel) {
+    if (!panel) return [];
+    var box = tryGet(function () { return panel.FindChildTraverse('ModIconsContainer'); }) || panel;
+    var ks = kids(box);
+    if (ks.length) return ks;
+    var out = [];
+    walk(panel, 400, function (q) { if (ptype(q) === 'CitadelModIcon') { out.push(q); return false; } return true; });
+    return out;
+  }
+  function iconLine(icon) {
+    var bits = [describe(icon, CLS.icon || []), attrsOf(icon)];
+    var img = imageSrc(tryGet(function () { return icon.FindChildTraverse('ModIconImage'); }));
+    var bg = imageSrc(tryGet(function () { return icon.FindChildTraverse('mod_icon'); }));
+    if (img) bits.push('img=' + short(baseName(img) ? img : img, 90));
+    if (bg) bits.push('icon=' + short(bg, 90));
+    var lv = text(tryGet(function () { return icon.FindChildTraverse('UpgradeLevel'); }));
+    if (lv) bits.push('level=' + lv);
+    return bits.join(' ');
+  }
+  /** Which of the icon style classes are set on the icon, on the panels down to #mod_icon, and on each ancestor up to the grid. */
+  function iconClassLine(icon, panel) {
+    var levels = [['self', icon]], names = ['modIconContainer', 'mod_icon_background', 'mod_icon'], i;
+    for (i = 0; i < names.length; i++) {
+      var d = tryGet(function () { return icon.FindChildTraverse(names[i]); });
+      if (d) levels.push([names[i], d]);
+    }
+    var q = parentOf(icon);
+    for (i = 1; i <= 6 && q; i++) {
+      levels.push(['up' + i + ' ' + (pid(q) || ptype(q) || '?'), q]);
+      if (q === panel) break;
+      q = parentOf(q);
+    }
+    var out = [];
+    for (i = 0; i < levels.length; i++) {
+      var c = classesOf(levels[i][1], ICON_CLASSES);
+      if (c.length) out.push(levels[i][0] + ': ' + c.join(','));
+    }
+    return out.length ? out.join('; ') : 'none of ' + ICON_CLASSES.length;
+  }
+  function gridJob(name, panel, withKeys) {
+    if (!panel) {
+      emit('owned.grid.' + name, 'panel not found');
+      emit('owned.classes.' + name, 'panel not found');
+      return;
+    }
+    var icons = iconsOf(panel), a = [], b = [];
+    for (var i = 0; i < icons.length && i < 40; i++) {
+      a.push('[' + i + '] ' + iconLine(icons[i]));
+      b.push('[' + i + '] ' + iconClassLine(icons[i], panel));
+    }
+    emit('owned.grid.' + name, icons.length + ' icons in ' + describe(panel, CLS.grid || []) + (a.length ? ' | ' + a.join(' | ') : ''));
+    emit('owned.classes.' + name, icons.length + ' icons' + (b.length ? ' | ' + b.join(' | ') : ''));
+    if (withKeys && icons.length && !onceDone.keysIcon) { onceDone.keysIcon = true; emit('keys.icon', keysOf(icons[0])); }
+  }
+  var selfGrid = null, lastGridCount = -1, lastGridPoll = 0;
+  function gridSelfJob() {
+    selfGrid = find(hud(), 'ModPurchasedPanelUniversal');
+    gridJob('self', selfGrid, true);
+    gridJob('locked', find(hud(), 'ModPurchasedPanelUniversalLocked'), true);
+  }
+  function gridPoll(t) {
+    if (t - lastGridPoll < 1000) return;
+    lastGridPoll = t;
+    if (!selfGrid) selfGrid = tryGet(function () { return hud().FindChildTraverse('ModPurchasedPanelUniversal'); });
+    if (!selfGrid) return;
+    var n = iconsOf(selfGrid).length;
+    if (n === lastGridCount) return;
+    lastGridCount = n;
+    emit('owned.grid.count', n + ' icons at +' + (t - T0) + ' ms' + (lastPick ? ', ' + (t - lastPick.t) + ' ms after the pick of "' + lastPick.name + '"' : ''));
+    queue('grid', gridSelfJob);
+  }
+
+  // ---- R6: hero ------------------------------------------------------------------------------------------------
+  function playersOf(teamId) {
+    var team = find(find(hud(), 'TopBar') || hud(), teamId);
+    if (!team) return null;
+    return kids(find(team, 'PlayersContainer') || team);
+  }
+  function playerLine(p) {
+    var bits = [describe(p, CLS.player || [])];
+    bits.push('hero=' + (heroOf(p) || 'not read'));
+    var names = findByClass(p, 'HeroName', 300);
+    if (names.length) bits.push('HeroName label "' + text(names[0]) + '"');
+    var badge = tryGet(function () { return p.FindChildTraverse('HeroBadge'); });
+    if (badge) {
+      var a = [];
+      for (var i = 0; i < HERO_PROPS.length; i++) { var v = attr1(badge, HERO_PROPS[i]); if (v) a.push(HERO_PROPS[i] + '=' + v); }
+      var src = imageSrc(badge);
+      bits.push('badge ' + describe(badge) + (a.length ? ' ' + a.join(' ') : '') + (src ? ' ' + short(src, 80) : ''));
+    }
+    return bits.join('; ');
+  }
+  function heroJob() {
+    var friendly = playersOf('TeamFriendly'), enemy = playersOf('TeamEnemy'), i, local = -1;
+    if (!friendly) emit('hero.local', 'TeamFriendly not found');
+    else {
+      for (i = 0; i < friendly.length; i++) {
+        if (has(friendly[i], 'LocalPlayer')) local = i;
+        emit('hero.friendly.' + i, playerLine(friendly[i]));
+      }
+      if (local < 0) emit('hero.local', 'no entry with class LocalPlayer among ' + friendly.length + ' friendly entries');
+      else emit('hero.local', 'friendly entry ' + local + ' of ' + friendly.length + ': ' + (heroOf(friendly[local]) || 'heroOf read nothing'));
+      if (friendly.length && !onceDone.keysPlayer) {
+        onceDone.keysPlayer = true;
+        emit('keys.player', keysOf(friendly[local < 0 ? 0 : local]));
+        emit('keys.badge', keysOf(tryGet(function () { return friendly[local < 0 ? 0 : local].FindChildTraverse('HeroBadge'); })));
+      }
+    }
+    if (!enemy) emit('hero.enemy.0', 'TeamEnemy not found');
+    else for (i = 0; i < enemy.length; i++) emit('hero.enemy.' + i, playerLine(enemy[i]));
+    var all = [];
+    if (friendly) for (i = 0; i < friendly.length; i++) all.push(['F' + i, friendly[i]]);
+    if (enemy) for (i = 0; i < enemy.length; i++) all.push(['E' + i, enemy[i]]);
+    for (i = 0; i < all.length; i++) queueTop(all[i][0], all[i][1]);
+  }
+  function queueTop(name, player) {
+    queue('top.' + name, function () {
+      var a = tryGet(function () { return player.FindChildTraverse('mod_universal'); });
+      var b = tryGet(function () { return player.FindChildTraverse('mod_universal_locked'); });
+      gridJob('top.' + name, a, false);
+      if (b && iconsOf(b).length) gridJob('top.' + name + '.locked', b, false);
+    });
+  }
+
+  // ---- R7: item identity ---------------------------------------------------------------------------------------
+  function localize(token) {
+    if (!fnOf($, 'Localize')) return '$.Localize missing';
+    var bits = [];
+    try { bits.push('"' + short($.Localize(token), 60) + '"'); } catch (e) { bits.push('threw ' + err(e)); }
+    try { bits.push('with panel "' + short($.Localize(token, ctx), 60) + '"'); } catch (e2) { bits.push('with panel threw ' + err(e2)); }
+    return bits.join(', ');
+  }
+  function cardsJob(cards) {
+    for (var i = 0; i < cards.length && i < 3; i++) {
+      var c = cards[i];
+      var bits = ['"' + cardName(c) + '"', describe(c, CLS.card || []), attrsOf(c)];
+      var tier = [];
+      for (var k = 1; k <= 5; k++) if (has(c, 'ModTier' + k)) tier.push('ModTier' + k);
+      var rar = classesOf(c, ['isEnhanced', 'isIconEnhanced', 'isRare', 'isLegendary', 'hasBonusItems', 'isBonus']);
+      bits.push('tier=' + (tier.join(',') || 'none') + ' rarity=' + (rar.join(',') || 'plain'));
+      bits.push('Item=' + (short(imageSrc(tryGet(function () { return c.FindChildTraverse('Item'); })), 110) || 'no source read'));
+      bits.push('BonusItem1=' + (short(imageSrc(tryGet(function () { return c.FindChildTraverse('BonusItem1'); })), 90) || 'none'));
+      bits.push('BonusItem2=' + (short(imageSrc(tryGet(function () { return c.FindChildTraverse('BonusItem2'); })), 90) || 'none'));
+      emit('id.card' + (i + 1), bits.join('; '));
+    }
+    if (cards.length && !onceDone.keysCard) {
+      onceDone.keysCard = true;
+      emit('keys.card', keysOf(cards[0]));
+      emit('keys.image', keysOf(tryGet(function () { return cards[0].FindChildTraverse('Item'); })));
+    }
+    emit('id.localize.mod', '#SBP2_Token: $.Localize ' + localize('#SBP2_Token') + '; label text "' + text(find(ctx, 'SbProbeLocMod')) + '"');
+    emit('id.localize.game', '#upgrade_clip_size: $.Localize ' + localize('#upgrade_clip_size') + '; label text "' + text(find(ctx, 'SbProbeLocGame')) + '"');
+  }
+
+  // ---- R8, R9: engine fit --------------------------------------------------------------------------------------
+  var lazy = { step: 0, panel: null, checkAt: 0, log: [], done: false };
+  var LAZY_PATHS = ['s2r://panorama/layout/sb_probe_lazy.vxml_c', 's2r://panorama/layout/sb_probe_lazy.vxml', 'file://{resources}/layout/sb_probe_lazy.xml'];
+  function lazyState() {
+    var l = lazy.panel ? tryGet(function () { return lazy.panel.FindChildTraverse('SbProbeLazyLabel'); }) : null;
+    if (!l) return '';
+    return /ran/.test(text(l)) && !/did not/.test(text(l)) ? 'ran' : 'layout';
+  }
+  function lazyTick(t) {
+    if (lazy.done || !lazy.step || t < lazy.checkAt) return;
+    var st = lazyState(), n = lazy.step - 1;
+    var fnName = n < LAZY_PATHS.length ? 'BLoadLayoutAsync' : 'BLoadLayout';
+    if (st) {
+      lazy.log.push('layout loaded');
+      lazy.done = true;
+      emit('lazy.load', lazy.log.join('; '));
+      if (st === 'ran') show('lazy', 'ran');
+      else emit('lazy', 'not run: the layout loaded and its script did not run');
+      return;
+    }
+    if (n >= LAZY_PATHS.length * 2) {
+      lazy.done = true;
+      emit('lazy.load', lazy.log.join('; ') || 'nothing tried');
+      emit('lazy', 'not run: no path loaded the layout');
+      return;
+    }
+    var path = LAZY_PATHS[n % LAZY_PATHS.length];
+    lazy.step++;
+    lazy.checkAt = t + 600;
+    if (!fnOf(lazy.panel, fnName)) { lazy.log.push(fnName + ' missing'); lazy.step = n < LAZY_PATHS.length ? LAZY_PATHS.length + 1 : LAZY_PATHS.length * 2 + 1; lazy.checkAt = t; return; }
+    try {
+      var r = lazy.panel[fnName](path, false, false);
+      lazy.log.push(fnName + ' ' + path + ' returned ' + str(r));
+    } catch (e) { lazy.log.push(fnName + ' ' + path + ' threw ' + err(e)); }
+  }
+  function lazyJob() {
+    if (lazy.step) return;
+    if (!fnOf($, 'CreatePanel')) {
+      emit('lazy.create', '$.CreatePanel missing');
+      emit('lazy', 'not run: $.CreatePanel missing');
+      lazy.done = true;
+      lazy.step = 1;
+      return;
+    }
+    var holder = find(ctx, 'SbProbeLazyHolder') || ctx;
+    try { lazy.panel = $.CreatePanel('Panel', holder, 'SbProbeLazy'); } catch (e) { emit('lazy.create', '$.CreatePanel threw ' + err(e)); }
+    if (!lazy.panel) {
+      if (!vals['lazy.create']) emit('lazy.create', '$.CreatePanel returned nothing');
+      emit('lazy', 'not run: no panel was made');
+      lazy.done = true;
+      lazy.step = 1;
+      return;
+    }
+    emit('lazy.create', '$.CreatePanel ok: ' + describe(lazy.panel) + ', child of ' + describe(parentOf(lazy.panel)));
+    lazy.step = 1;
+    lazy.checkAt = 0;
+  }
+  function engineJob() {
+    var t = 'undefined';
+    try { t = typeof SBP2_ENGINE; } catch (e) { t = 'throws'; }
+    var out = text(find(ctx, 'SbProbeEngineOut'));
+    var load = text(find(ctx, 'SbProbeEngineLoad'));
+    if (load) show('engine.load', load);
+    if (out) show('engine.run', out);
+    emit('engine.scope', 'typeof SBP2_ENGINE in the probe script: ' + t + (out ? '' : '; the engine script wrote no result'));
+  }
+  function typeofJob() {
+    var bits = [];
+    var g = {
+      Map: typeof Map, Set: typeof Set, JSON: typeof JSON, Promise: typeof Promise, Symbol: typeof Symbol, WeakMap: typeof WeakMap,
+      Proxy: typeof Proxy, BigInt: typeof BigInt, Intl: typeof Intl, globalThis: typeof globalThis, console: typeof console,
+      setTimeout: typeof setTimeout, performance: typeof performance, Game: typeof Game, GameUI: typeof GameUI, Players: typeof Players,
+      Entities: typeof Entities, GameEvents: typeof GameEvents, CustomNetTables: typeof CustomNetTables, Async: typeof Async,
+      SBP2_BIG_MS: typeof SBP2_BIG_MS
+    };
+    for (var k in g) bits.push(k + ':' + g[k]);
+    var ev = 'no';
+    try { ev = (0, eval)('1+1') === 2 ? 'yes' : 'no'; } catch (e) { ev = 'throws'; }
+    bits.push('eval works:' + ev);
+    var d = [];
+    try { for (var m in $) d.push(m + ':' + typeof $[m]); } catch (e2) { d.push('cannot list'); }
+    emit('engine.typeof', bits.join(' ') + ' | $: ' + d.join(' '));
+    emit('keys.dollar', d.length + ' members: ' + d.join(' '));
+    var seen = 'no';
+    try { seen = typeof SBP2_BIG_MS === 'number' ? 'yes, ' + SBP2_BIG_MS + ' ms' : 'no'; } catch (e3) { seen = 'no'; }
+    emit('size.seen', 'the dashboard script\'s result is visible from the draft script: ' + seen + '; its own lines are size.t0, size.first and size.last');
+  }
+
+  // ---- R10: drawing --------------------------------------------------------------------------------------------
+  function geo(p) {
+    if (!p) return 'no panel';
+    var bits = [];
+    for (var i = 0; i < GEO.length; i++) {
+      var v = tryGet(function () { return p[GEO[i]]; });
+      bits.push(GEO[i].replace('actual', '').replace('layout', '') + '=' + (v === null ? 'undefined' : typeof v === 'number' ? Math.round(v * 100) / 100 : short(v, 20)));
+    }
+    if (fnOf(p, 'GetPositionWithinWindow')) {
+      var w = tryGet(function () { return p.GetPositionWithinWindow(); });
+      bits.push('window=' + (w ? short(tryGet(function () { return JSON.stringify(w); }) || w, 60) : 'nothing'));
+    } else bits.push('GetPositionWithinWindow missing');
+    var r = relPos(p);
+    bits.push('in draft panel=' + (r ? r.x + ',' + r.y + ' ' + r.w + 'x' + r.h + ' (layout px)' : 'not computed'));
+    return bits.join(' ');
+  }
+  function drawJob(cards) {
+    emit('draw.hud', describe(hud()) + ' ' + geo(hud()));
+    emit('draw.root', describe(ctx) + ' ' + geo(ctx));
+    for (var i = 0; i < cards.length && i < 3; i++) emit('draw.card' + (i + 1), geo(cards[i]));
+    var plate = cards.length > 1 ? tryGet(function () { return cards[1].FindChildTraverse('SbProbePlate'); }) : null;
+    if (!plate) { emit('draw.plate', 'plate panel not found in the middle card'); return; }
+    var label = tryGet(function () { return plate.FindChildTraverse('SbProbePlateScore'); });
+    var set = 'label not found';
+    if (label) {
+      var want = 'Draft ' + draftNo;
+      try { label.text = want; set = text(label) === want ? 'label text set by script and read back' : 'label text set, read back "' + text(label) + '"'; } catch (e) { set = 'setting the label threw ' + err(e); }
+    }
+    emit('draw.plate', geo(plate) + '; ' + set);
+  }
+
+  // ---- R3, R6, R13: one walk of the whole HUD, a slice per tick -------------------------------------------------
+  var walkState = null;
+  function chain(p, n) {
+    var out = [], q = parentOf(p);
+    for (var i = 0; i < n && q; i++) { out.push(pid(q) || ptype(q) || '?'); q = parentOf(q); }
+    return out.join('<');
+  }
+  function underTop(p) {
+    var q = p;
+    for (var i = 0; i < 14 && q; i++) { if (pid(q) === 'TopBar') return true; q = parentOf(q); }
+    return false;
+  }
+  function walkStart() {
+    walkState = { stack: [hud()], seen: 0, types: {}, typed: 0, shop: 0, owned: [], ownedClass: 0, ownedClassTexts: [], recent: null, attrs: {}, samples: [], pips: [], header: [], images: [], t: now(), slices: 0 };
+  }
+  function walkVisit(p, w) {
+    var id = pid(p);
+    if (id === 'SbProbePanel') return false;
+    var ty = ptype(p);
+    if (ty) { w.typed++; w.types[ty] = (w.types[ty] || 0) + 1; }
+    var isOwned = has(p, 'owned');
+    if (ty === 'CitadelShopMod') {
+      w.shop++;
+      if (isOwned && w.owned.length < 40) w.owned.push(labelTexts(p, 40, 2).join('/') || 'no label text');
+    }
+    if (isOwned) {
+      w.ownedClass++;
+      if (w.ownedClassTexts.length < 20) w.ownedClassTexts.push((ty || '?') + '#' + (id || '-') + ' ' + (labelTexts(p, 30, 1)[0] || ''));
+    }
+    if (id === 'RecentPurchasesContainer') w.recent = labelTexts(p, 300, 30);
+    if (id === 'HeroImage' && w.images.length < 6) w.images.push(chain(p, 3) + ': ' + (heroOf(p) || 'not read') + ' ' + describe(p));
+    if (/^AbilityUnlock\d+$/.test(id) && w.pips.length < 200) w.pips.push(p);
+    if ((ty === 'Label' || !ty) && has(p, 'HeroFavoritesHeaderLabel') && w.header.length < 3) w.header.push(text(p) || 'label found, text empty');
+    for (var i = 0; i < ATTRS4.length; i++) {
+      var s = str(tryGet(function () { return p.GetAttributeString(ATTRS4[i], ''); }));
+      if (!s) continue;
+      w.attrs[ATTRS4[i]] = (w.attrs[ATTRS4[i]] || 0) + 1;
+      if (w.samples.length < 25) w.samples.push(ATTRS4[i] + '=' + short(s, 40) + ' on ' + (ty || '?') + '#' + (id || '-') + ' in ' + chain(p, 2));
+    }
+    return true;
+  }
+  function pipLine(p) {
+    var bits = [chain(p, 4), pid(p) + '.' + classesOf(p, CLS.pip || []).join('.')];
+    var pip = findByClass(p, 'abilityLevelPip', 20);
+    if (pip.length) bits.push('pip.' + classesOf(pip[0], CLS.pip || []).join('.'));
+    var cost = findByClass(p, 'abilityUpgradeCostLabel', 20);
+    bits.push('cost "' + (cost.length ? text(cost[0]) : 'label not found') + '"');
+    return bits.join(' ');
+  }
+  function walkFinish(w) {
+    var types = [];
+    for (var k in w.types) types.push([k, w.types[k]]);
+    types.sort(function (a, b) { return b[1] - a[1]; });
+    var top = [];
+    for (var i = 0; i < types.length && i < 60; i++) top.push(types[i][0] + ' ' + types[i][1]);
+    emit('walk.types', w.seen + ' panels' + (w.stack.length ? ' (stopped at the cap)' : '') + ', ' + w.typed + ' with a paneltype, ' + types.length + ' types: ' + top.join(', '));
+    emit('owned.shop', w.shop + ' CitadelShopMod panels, ' + w.owned.length + ' with class owned' + (w.owned.length ? ': ' + w.owned.join(', ') : ''));
+    emit('owned.shop.ownedclass', w.ownedClass + ' panels of any type with class owned' + (w.ownedClassTexts.length ? ': ' + w.ownedClassTexts.join(', ') : ''));
+    emit('owned.recent', w.recent === null ? 'RecentPurchasesContainer not found' : w.recent.length + ' label texts' + (w.recent.length ? ': ' + w.recent.join(', ') : ''));
+    var a = [];
+    for (var n = 0; n < ATTRS4.length; n++) a.push(ATTRS4[n] + ' on ' + (w.attrs[ATTRS4[n]] || 0));
+    emit('walk.attrs', a.join(', ') + ' panels' + (w.samples.length ? ' | ' + w.samples.join(' | ') : ''));
+    emit('hero.shopheader', w.header.length ? '"' + w.header.join('", "') + '"' : 'no label with class HeroFavoritesHeaderLabel');
+    emit('hero.levelimage', w.images.length ? w.images.join(' | ') : 'no panel with id HeroImage');
+    var own = [], other = [];
+    for (var j = 0; j < w.pips.length; j++) (underTop(w.pips[j]) ? other : own).push(w.pips[j]);
+    emit('pips.count', w.pips.length + ' AbilityUnlock containers, ' + own.length + ' outside the top bar');
+    var list = own.concat(other);
+    for (var m = 0; m < list.length && m < 24; m++) emit('pips.' + m, pipLine(list[m]));
+  }
+  function walkSlice() {
+    var w = walkState, n = 0;
+    if (!w) return;
+    while (w.stack.length && n < WALK_SLICE && w.seen < WALK_MAX) {
+      var p = w.stack.pop();
+      n++;
+      w.seen++;
+      if (walkVisit(p, w) === false) continue;
+      var ks = kids(p);
+      for (var i = ks.length - 1; i >= 0; i--) w.stack.push(ks[i]);
+    }
+    w.slices++;
+    if (w.stack.length && w.seen < WALK_MAX) queue('walk', walkSlice);
+    else { walkState = null; walkFinish(w); }
+  }
+
+  // ---- R13: memory, R5: events ---------------------------------------------------------------------------------
+  function memoryJob() {
+    SBP2_TOP++;
+    emit('mem.top', 'top-level counter ' + SBP2_TOP + ' at draft ' + draftNo + (SBP2_TOP === draftNo ? ' (kept since the script loaded)' : ' (differs from the draft count: the script was loaded again)'));
+    var h = hud();
+    var before = tryGet(function () { return h.GetAttributeInt('sbp2count', 0); });
+    var r = 'SetAttributeInt missing';
+    if (fnOf(h, 'SetAttributeInt')) { try { h.SetAttributeInt('sbp2count', (before || 0) + 1); r = 'ok'; } catch (e) { r = 'threw ' + err(e); } }
+    var after = tryGet(function () { return h.GetAttributeInt('sbp2count', 0); });
+    emit('mem.hud', 'HUD root attribute counter was ' + str(before) + ', set ' + r + ', reads ' + str(after) + ' at draft ' + draftNo);
+  }
+  function missJob() {
+    var out = [];
+    for (var k in misses) out.push(k);
+    out.sort();
+    emit('miss', out.length ? out.length + ' lookups returned nothing: ' + out.join(', ') : 'every lookup returned a panel');
+  }
+  function registerEvents() {
+    for (var i = 0; i < EVENTS.length; i++) (function (name) {
+      if (!fnOf($, 'RegisterForUnhandledEvent')) { emit('event.' + name, name + ': cannot register'); return; }
+      try {
+        var h = $.RegisterForUnhandledEvent(name, function () {
+          var a = [];
+          for (var k = 0; k < arguments.length; k++) {
+            var v = arguments[k];
+            a.push(typeof v === 'object' && v ? (pid(v) || ptype(v) ? 'panel ' + describe(v) : short(tryGet(function () { return JSON.stringify(v); }) || v, 80)) : short(v, 80));
+          }
+          emit('event.' + name, 'fired +' + (now() - T0) + ' ms, ' + (now() - revealT) + ' ms after reveal, d' + draftNo + ', args (' + a.join(', ') + ')');
+        });
+        emit('event.' + name, 'registered, handle ' + str(h));
+      } catch (e) {
+        emit('event.' + name, name + ': cannot register');
+      }
+    })(EVENTS[i]);
+  }
+  function loadsNote() {
+    var h = hud();
+    var n = tryGet(function () { return h.GetAttributeInt('sbp2loads', 0); }) || 0;
+    try { h.SetAttributeInt('sbp2loads', n + 1); } catch (e) { /* printed as unchanged */ }
+    emit('mem.loads', 'script load ' + (n + 1) + ' on this HUD (attribute read back ' + str(tryGet(function () { return h.GetAttributeInt('sbp2loads', 0); })) + ')');
+  }
+
+  // ---- the panel -----------------------------------------------------------------------------------------------
+  var rows = null;
+  var shownPage = -1, lastRender = 0;
+  function inGroup(g, test) {
+    for (var i = 0; i < g.tests.length; i++) {
+      var p = g.tests[i];
+      if (p.charAt(p.length - 1) === '*' ? test.indexOf(p.slice(0, -1)) === 0 : p === test) return true;
+    }
+    return false;
+  }
+  function wrap(s, out, maxRows) {
+    var n = 0;
+    while (s.length && n < maxRows) {
+      out.push((n ? '  ' : '') + s.slice(0, n ? COLS - 2 : COLS));
+      s = s.slice(n ? COLS - 2 : COLS);
+      n++;
+    }
+    if (s.length && out.length) out[out.length - 1] = out[out.length - 1].slice(0, COLS - 2) + '..';
+  }
+  function pageLines(page) {
+    var g = GROUPS[page];
+    var lines = [('SB probe ' + (page + 1) + '/' + GROUPS.length + ' ' + g.title).slice(0, COLS)];
+    var tests = [], i;
+    for (i = 0; i < order.length; i++) if (inGroup(g, order[i])) tests.push(order[i]);
+    if (!tests.length) { lines.push('nothing printed yet'); return lines; }
+    var per = Math.max(2, Math.floor((ROWS - 1) / tests.length));
+    for (i = 0; i < tests.length; i++) {
+      var v = vals[tests[i]];
+      if (v instanceof Array) {
+        var from = Math.max(0, v.length - Math.max(1, Math.floor(per / 2)));
+        for (var k = from; k < v.length; k++) wrap(tests[i] + ': ' + v[k], lines, 2);
+      } else wrap(tests[i] + ': ' + v, lines, per);
+    }
+    return lines;
+  }
+  function render(t) {
+    var page = GROUPS.length ? Math.floor((t - T0) / PAGE_MS) % GROUPS.length : 0;
+    if (page === shownPage && (!dirty || t - lastRender < 500)) return;
+    if (!rows) {
+      rows = [];
+      for (var i = 0; i < ROWS; i++) rows.push(tryGet(function () { return ctx.FindChildTraverse('SbProbeRow' + i); }));
+    }
+    if (!GROUPS.length) return;
+    var lines = pageLines(page);
+    if (lines.length > ROWS) { lines.length = ROWS; lines[ROWS - 1] = '(more in console.log)'; }
+    for (var r = 0; r < ROWS; r++) {
+      if (!rows[r]) continue;
+      var s = (lines[r] || '').replace(/[{}]/g, '|');
+      if (s.charAt(0) === '#') s = ' ' + s;
+      try { rows[r].text = s; } catch (e) { /* a row that cannot be written stays as it was */ }
+    }
+    shownPage = page;
+    lastRender = t;
+    dirty = false;
+  }
+
+  // ---- the loop ------------------------------------------------------------------------------------------------
+  function newDraft(cards, key, t) {
+    var count = countText(), reroll = rerollText();
+    var rerolled = draftNo > 0 && count === lastCount && reroll !== lastReroll;
+    draftNo++;
+    lastKey = key;
+    lastCount = count;
+    lastReroll = reroll;
+    if (!anyReveal) revealT = t;
+    var names = [];
+    for (var i = 0; i < cards.length; i++) names.push(cardName(cards[i]) || '?');
+    emit('draft', '#' + draftNo + ' +' + (t - T0) + ' ms; ' + (roundText() || 'round label not read') + '; ' + (count || 'count label not read') + '; ' + (reroll || 're-roll label not read') + (rerolled ? '; re-rolled' : '') + '; cards ' + names.join(' | '));
+    tagCards(cards, rerolled);
+    queue('memory', memoryJob);
+    queue('cards', function () { cardsJob(cards); });
+    queue('draw', function () { drawJob(cards); });
+    queue('engine', engineJob);
+    if (!onceDone.typeofs) { onceDone.typeofs = true; queue('typeof', typeofJob); }
+    queue('lazy', lazyJob);
+    queue('grid', gridSelfJob);
+    queue('hero', heroJob);
+    if (!walkState) queue('walk', function () { walkStart(); walkSlice(); });
+    queue('engine2', engineJob);
+    queue('miss', missJob);
+  }
+  function tick() {
+    var t = now();
+    try {
+      var cards = cardPanels();
+      if (cards.length) {
+        watchCards(cards, t);
+        var key = '', named = 0;
+        for (var i = 0; i < cards.length; i++) {
+          var n = cardName(cards[i]);
+          if (n) named++;
+          key += n + '|' + (has(cards[i], 'isEnhanced') ? 1 : 0) + ';';
+        }
+        key += countText();
+        if (named === cards.length && key !== lastKey) newDraft(cards, key, t);
+      }
+      clickTick(cards, t);
+      gridPoll(t);
+      lazyTick(t);
+    } catch (e) {
+      emit('error.tick', err(e));
+    }
+    var job = jobs.shift();
+    if (job) {
+      try { job.fn(); } catch (e2) { emit('error.' + job.name, err(e2)); }
+    }
+    try { render(t); } catch (e3) { /* the lines are in the log */ }
+    try { $.Schedule(TICK_S, tick); } catch (e4) { msg('SBP2 error.schedule 1/1: ' + err(e4)); }
+  }
+
+  if (!ctx) { msg('SBP2 script 1/1: ran, no context panel'); return; }
+  emit('script', 'ran, SB probe ' + VERSION + ', context ' + describe(ctx) + ', HUD root ' + describe(hud()));
+  try { loadsNote(); } catch (e) { emit('error.loads', err(e)); }
+  try { registerEvents(); } catch (e5) { emit('error.events', err(e5)); }
+  tick();
+})();

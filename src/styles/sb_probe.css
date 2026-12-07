@@ -1,0 +1,136 @@
+/* SB probe 2. The look matches the app's overlay: charcoal #101314, teal #2ec4b6, off-white #ece6da, 4 px corners. */
+
+#SbProbeMenu
+{
+	ignore-parent-flow: true;
+	horizontal-align: left;
+	vertical-align: top;
+	margin-left: 12px;
+	margin-top: 8px;
+	font-size: 18px;
+	font-weight: bold;
+	color: #2ec4b6;
+	text-shadow: 0px 0px 4px #000000;
+	z-index: 1000;
+}
+
+#SbProbeT0
+{
+	visibility: collapse;
+}
+
+/* Right screen edge, below the round timer, clear of the cards, the re-roll button, the CHOICE label and the left stat icons. */
+#SbProbePanel
+{
+	ignore-parent-flow: true;
+	horizontal-align: right;
+	vertical-align: bottom;
+	margin-right: 4px;
+	margin-bottom: 8px;
+	width: 352px;
+	flow-children: down;
+	padding: 6px;
+	background-color: #101314ee;
+	border: 1px solid #2ec4b6;
+	border-radius: 4px;
+	z-index: 50;
+}
+
+#SbProbePanel Label
+{
+	width: 100%;
+	height: 20px;
+	font-size: 16px;
+	color: #ece6da;
+	white-space: nowrap;
+	text-overflow: clip;
+}
+
+#SbProbePanel #SbProbeRow0
+{
+	font-weight: bold;
+	color: #2ec4b6;
+}
+
+#SbProbeHidden
+{
+	visibility: collapse;
+}
+
+#SbProbeLazyHolder
+{
+	width: 100%;
+	flow-children: down;
+}
+
+#SbProbeLazyLabel
+{
+	font-size: 16px;
+	color: #2ec4b6;
+}
+
+/* Round 1 only: a transparent panel that takes the mouse, placed over the right card by the script. */
+#SbProbeCover
+{
+	visibility: collapse;
+	ignore-parent-flow: true;
+	horizontal-align: left;
+	vertical-align: top;
+	background-color: #00000001;
+	z-index: 40;
+}
+
+#SbProbeCover.SbProbeCoverOn
+{
+	visibility: visible;
+}
+
+.SbProbeCoverChild
+{
+	ignore-parent-flow: true;
+	width: 100%;
+	height: 100%;
+	background-color: #00000001;
+	z-index: 40;
+}
+
+.SbProbePlate
+{
+	visibility: collapse;
+	horizontal-align: center;
+	vertical-align: top;
+	margin-top: 46px;
+	flow-children: right;
+	padding: 4px 10px 4px 4px;
+	background-color: #101314;
+	border: 2px solid #2ec4b6;
+	border-radius: 4px;
+	z-index: 20;
+}
+
+#DraftOption2 .SbProbePlate
+{
+	visibility: visible;
+}
+
+.SbProbeTier
+{
+	width: 28px;
+	height: 28px;
+	margin-right: 8px;
+	background-color: #2ec4b6;
+	border-radius: 3px;
+	color: #06201d;
+	font-size: 20px;
+	font-weight: bold;
+	text-align: center;
+	vertical-align: center;
+}
+
+.SbProbeScore
+{
+	color: #ece6da;
+	font-size: 20px;
+	font-weight: bold;
+	vertical-align: center;
+}

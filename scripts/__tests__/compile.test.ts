@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { inflateRawSync } from 'node:zlib';
-import { compileScript, compileStyle, minifyCss, parseXml, patchAst, patchLayoutFile } from '../compile.ts';
+import { compileScript, compileStyle, minifyCss, newLayoutFile, parseXml, patchAst, patchLayoutFile } from '../compile.ts';
 import { T, get, lz4Decode, lz4Store, obj, readKV3, str, writeKV3, type Node } from '../kv3.ts';
 import { block, crc32, readResource, writeResource } from '../resource.ts';
 import { zipOne } from '../zip.ts';
@@ -151,6 +151,34 @@ test('patchLayoutFile keeps the other blocks and writes a readable layout tree',
   const root = get(get(readKV3(block(out, 'LaCo')).doc.root, 'm_AST')!, 'm_pRoot')!;
   const panel = get(root, 'vecChildren')!.items![1];
   assert.equal(get(get(panel, 'child')!, 'name')!.v, 'Label');
+});
+
+test('patchAst includes several scripts in order and needs no style', () => {
+  const doc = layoutDoc();
+  patchAst(doc, { scripts: ['panorama/scripts/a.vjs_c', 'panorama/scripts/b.vjs_c'] });
+  const top = get(get(get(doc, 'm_AST')!, 'm_pRoot')!, 'vecChildren')!.items!;
+  assert.deepEqual(top.map((n) => get(n, 'eType')!.v), ['STYLES', 'SCRIPTS', 'PANEL']);
+  assert.deepEqual(get(top[1], 'vecChildren')!.items!.map((n) => get(get(n, 'child')!, 'name')!.v), ['panorama/scripts/a.vjs_c', 'panorama/scripts/b.vjs_c']);
+  assert.equal(get(top[0], 'vecChildren'), undefined);
+});
+
+test('newLayoutFile renames the style, drops the template panels, adds ours and describes our file', () => {
+  const doc = layoutDoc();
+  patchAst(doc, { snippet: '<Panel id="Old" /><Panel id="Old2" />' });
+  const template = file(3, deps('CompilePanorama', 'Panorama Layout Compiler Version'), [
+    { type: 'DATA', data: Buffer.from([1, 2, 3, 4, 0, 0]) },
+    { type: 'LaCo', data: writeKV3({ format: FORMAT, root: doc }) },
+  ]);
+  const out = readResource(newLayoutFile(template, { name: 'sb_lazy', source: '<root />', style: 'panorama/styles/sb.vcss_c', scripts: ['panorama/scripts/sb_lazy.vjs_c'], snippet: '<Label id="L" text="t" />' }));
+  const root = get(get(readKV3(block(out, 'LaCo')).doc.root, 'm_AST')!, 'm_pRoot')!;
+  const top = get(root, 'vecChildren')!.items!;
+  assert.deepEqual(top.map((n) => get(n, 'eType')!.v), ['STYLES', 'SCRIPTS', 'PANEL']);
+  assert.equal(get(get(get(top[0], 'child')!, 'child')!, 'name')!.v, 'panorama/styles/sb.vcss_c');
+  assert.equal(get(get(get(top[1], 'child')!, 'child')!, 'name')!.v, 'panorama/scripts/sb_lazy.vjs_c');
+  const kids = get(top[2], 'vecChildren')!.items!.filter((n) => get(n, 'eType')!.v === 'PANEL');
+  assert.deepEqual(kids.map((n) => get(n, 'name')!.v), ['Label']);
+  const d = readKV3(block(out, 'RED2')).doc.root;
+  assert.deepEqual(get(d, 'm_InputDependencies')!.items!.map((n) => get(n, 'm_RelativeFilename')!.v), ['panorama/layout/sb_lazy.vxml', 'panorama/layout/sb_lazy.xml']);
 });
 
 test('compileStyle and compileScript wrap our text and describe our files', () => {

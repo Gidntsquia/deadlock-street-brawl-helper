@@ -1,16 +1,12 @@
-<Panel id="SbProofPanel" hittest="false" hittestchildren="false">
-	<Label id="SbProof_script" text="script: did not run" />
-	<Label id="SbProof_draw" text="draw on card: a teal square above each card, seen or not" />
-	<Label id="SbProof_plate" text="plate: A and Score: 0.00 above the middle card, seen or not" />
-	<Label id="SbProof_hero" text="hero: not tested (no script)" />
-	<Label id="SbProof_cards" text="cards: not tested (no script)" />
-	<Label id="SbProof_enhanced" text="enhanced: not tested (no script)" />
-	<Label id="SbProof_enemies" text="enemies: not tested (no script)" />
-	<Label id="SbProof_owned" text="owned: not tested (no script)" />
-	<Label id="SbProof_round" text="round: not tested (no script)" />
-	<Label id="SbProof_rerolls" text="rerolls: not tested (no script)" />
-	<Label id="SbProof_http" text="http: not tested (no script)" />
-	<Label id="SbProof_api" text="api: not tested (no script)" />
-	<Label id="SbProof_ms" text="ms: not tested (no script)" />
-	<Label id="SbProof_verdict" text="Real mod: no go (app stays the product)" />
+<Panel id="SbProbeCover" />
+<Panel id="SbProbePanel" hittest="false" hittestchildren="false">
+	<Label id="SbProbeRow0" hittest="false" text="SB probe {VERSION}: script did not run" />
+{ROWS}
+	<Panel id="SbProbeLazyHolder" hittest="false" hittestchildren="false" />
+	<Panel id="SbProbeHidden" hittest="false" hittestchildren="false">
+		<Label id="SbProbeEngineLoad" hittest="false" text="" />
+		<Label id="SbProbeEngineOut" hittest="false" text="" />
+		<Label id="SbProbeLocMod" hittest="false" text="#SBP2_Token" />
+		<Label id="SbProbeLocGame" hittest="false" text="#upgrade_clip_size" />
+	</Panel>
 </Panel>

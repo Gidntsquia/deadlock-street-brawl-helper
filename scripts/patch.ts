@@ -7,6 +7,8 @@ export interface LayoutPatch {
   style: string;
   /** s2r:// path of a script to add (a <scripts> block is created when the layout has none). */
   script?: string;
+  /** More scripts, included in this order after `script`. */
+  scripts?: string[];
   /** XML placed as the last children of the top panel, so it draws over the rest. */
   snippet: string;
 }
@@ -31,14 +33,14 @@ export function patchLayout(xml: string, p: LayoutPatch): string {
   const sIndent = indentOf(xml, stylesEnd);
   let out = xml.slice(0, stylesEnd).trimEnd() + `\n${sIndent}\t<include src="${p.style}" />\n${sIndent}` + xml.slice(stylesEnd);
 
-  if (p.script) {
+  for (const script of [...(p.script ? [p.script] : []), ...(p.scripts ?? [])]) {
     const scriptsEnd = out.indexOf('</scripts>');
     if (scriptsEnd >= 0) {
       const i = indentOf(out, scriptsEnd);
-      out = out.slice(0, scriptsEnd).trimEnd() + `\n${i}\t<include src="${p.script}" />\n${i}` + out.slice(scriptsEnd);
+      out = out.slice(0, scriptsEnd).trimEnd() + `\n${i}\t<include src="${script}" />\n${i}` + out.slice(scriptsEnd);
     } else {
       const after = out.indexOf('</styles>') + '</styles>'.length;
-      out = out.slice(0, after) + `\n${sIndent}<scripts>\n${sIndent}\t<include src="${p.script}" />\n${sIndent}</scripts>` + out.slice(after);
+      out = out.slice(0, after) + `\n${sIndent}<scripts>\n${sIndent}\t<include src="${script}" />\n${sIndent}</scripts>` + out.slice(after);
     }
   }
 
