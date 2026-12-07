@@ -326,7 +326,19 @@ export function phoneShot(base: string, html: string): void {
   rmSync(`${base}.cuts.json`, { force: true });
 }
 
-const count = (file: string): number => (existsSync(file) ? parseLog(readFileSync(file, 'utf8')).length : 0);
+/**
+ * The log to read: the game's console.log, or the watcher's file when that holds more mod lines of the same sitting
+ * (lines from before a restart). A watcher file whose last line is older than console.log's first is an earlier
+ * match and is never used.
+ */
+export function chooseLog(log: string, live: string): string {
+  const lines = (file: string): Line[] => (existsSync(file) ? parseLog(readFileSync(file, 'utf8')) : []);
+  const a = lines(log);
+  const b = lines(live);
+  if (b.length <= a.length) return log;
+  if (a.length && b[b.length - 1].at < a[0].at) return log;
+  return live;
+}
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const given = process.argv[2];
@@ -338,7 +350,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const kept = keepCopy(log, logsDir);
       console.log(kept.fresh ? `raw log copied to ${kept.path}` : `raw log already kept as ${kept.path}`);
     }
-    if (count(live) > count(log)) {
+    if (chooseLog(log, live) === live) {
       console.log(`reading the watcher's ${live}: it holds more mod lines than console.log (lines from before a restart)`);
       log = live;
     }

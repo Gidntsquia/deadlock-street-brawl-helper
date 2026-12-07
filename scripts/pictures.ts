@@ -16,8 +16,8 @@ import { fileURLToPath } from 'node:url';
 import { plateGeometry } from '@app/src/brawl/draw';
 import { cardSquares, rerollButtonRect } from '@app/src/brawl/recognise';
 import { callFor, enhancedText, gradesOf, scoreText, type Call, type Reads } from '../src/draft/core.ts';
-import { ROOT } from './lib.ts';
-import { parseLog, type Line } from './report.ts';
+import { CITADEL, ROOT } from './lib.ts';
+import { chooseLog, parseLog, type Line } from './report.ts';
 import { fullData, fullInput, type FullData } from './slim.ts';
 
 export const OBS_DIR = '/mnt/d/OBS Videos';
@@ -205,7 +205,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const offset = Number(flag('--offset') ?? 1);
   const live = join(ROOT, 'logs', 'sbh-live.log');
   const kept = existsSync(join(ROOT, 'logs')) ? readdirSync(join(ROOT, 'logs')).filter((f) => /^console-.*\.log$/.test(f)).sort() : [];
-  const log = args[0] ?? (existsSync(live) ? live : kept.length ? join(ROOT, 'logs', kept[kept.length - 1]) : '');
+  // the same log npm run report reads
+  const game = join(CITADEL, 'console.log');
+  const base = existsSync(game) ? game : kept.length ? join(ROOT, 'logs', kept[kept.length - 1]) : '';
+  const log = args[0] ?? (base ? chooseLog(base, live) : existsSync(live) ? live : '');
   if (!log || !existsSync(log)) {
     console.log('No log to read. Run npm run report first, or name a log.');
     process.exit(1);

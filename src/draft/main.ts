@@ -28,8 +28,6 @@ const IMBUE_ATTR = 'sbh_imbue';
 const CHARCOAL = '#101314';
 /** Plates show this long after the third card gains `reveal` (the game's reveal animation runs 400 ms). */
 const REVEAL_WAIT_MS = 400;
-/** With no `reveal` class ever seen on the cards, plates show this long after the names landed. */
-const NO_REVEAL_MS = 3000;
 const PIP_COST = [1, 2, 5];
 const TYPE_CLASS: [string, string][] = [
   ['isWeapon', 'weapon'],
@@ -448,8 +446,15 @@ function pipBought(box: Panel): boolean {
   if (has(box, 'hasAbilityUpgrade')) return true;
   return kids(box).some((k) => has(k, 'hasAbilityUpgrade'));
 }
-/** The four `slot_signature_N` panels that hold the pips, found anew from the panel `abilities` (nothing kept from an earlier draft). */
+/** What the last pip walk met: panels walked, panels with id `abilities`, slots with pips. Logged with `SBH pips`. */
+let pipWalk = { walked: 0, roots: 0, slots: 0, outside: 0, ms: 0 };
+/**
+ * The four `slot_signature_N` panels that hold the pips, found anew each time (nothing kept from an earlier draft).
+ * The HUD holds more than one panel with id `abilities`, so every one is walked, each from its own top; only a
+ * `slot_signature_N` with an `AbilityUpgradePips` child counts (the bar has a second set with these ids and no pips).
+ */
 function pipSlots(): Panel[] {
+  const t0 = Date.now();
   const out: Panel[] = [null, null, null, null];
   let top = ctx;
   for (let i = 0; i < 40; i++) {
@@ -457,21 +462,44 @@ function pipSlots(): Panel[] {
     if (!up) break;
     top = up;
   }
-  const root = find(top, 'abilities');
-  if (!root) return out;
-  const stack: Panel[] = [root];
-  let seen = 0;
-  while (stack.length && seen++ < 800) {
-    const p = stack.pop();
-    const m = /^slot_signature_([1-4])$/.exec(String(tryGet(() => p.id) ?? ''));
-    if (m) {
-      // the bar holds a second set of slots with these ids and no pips: only one with AbilityUpgradePips counts
-      if (!out[Number(m[1]) - 1] && find(p, 'AbilityUpgradePips')) out[Number(m[1]) - 1] = p;
+  const roots: Panel[] = [];
+  let walked = 0;
+  /** Slots with pips that sit under no `abilities` panel: used only when the walk from `abilities` finds none. */
+  const stray: Panel[] = [];
+  const all: Panel[] = [top];
+  while (all.length && walked++ < 60000) {
+    const p = all.pop();
+    if (p === ctx) continue;
+    const id = tryGet(() => p.id);
+    if (id === 'abilities') {
+      roots.push(p);
+      continue;
+    }
+    if (typeof id === 'string' && /^slot_signature_[1-4]$/.test(id)) {
+      if (find(p, 'AbilityUpgradePips')) stray.push(p);
       continue;
     }
     const ks = kids(p);
-    for (let k = ks.length - 1; k >= 0; k--) stack.push(ks[k]);
+    for (let k = ks.length - 1; k >= 0; k--) all.push(ks[k]);
   }
+  for (const root of roots) {
+    const stack: Panel[] = [root];
+    let seen = 0;
+    while (stack.length && seen++ < 20000) {
+      const p = stack.pop();
+      walked++;
+      const m = /^slot_signature_([1-4])$/.exec(String(tryGet(() => p.id) ?? ''));
+      if (m) {
+        if (!out[Number(m[1]) - 1] && find(p, 'AbilityUpgradePips')) out[Number(m[1]) - 1] = p;
+        continue;
+      }
+      const ks = kids(p);
+      for (let k = ks.length - 1; k >= 0; k--) stack.push(ks[k]);
+    }
+  }
+  const under = out.filter(Boolean).length;
+  if (!under) for (const p of stray) out[Number(String(p.id).slice(-1)) - 1] ??= p;
+  pipWalk = { walked, roots: roots.length, slots: under, outside: stray.length, ms: Date.now() - t0 };
   return out;
 }
 function costLabel(box: Panel): Panel {
@@ -587,7 +615,7 @@ function markPips(hero: number, round: number, n: number): void {
   }
   for (const m of pipMarks) if (next.indexOf(m) < 0 && !want.some((w) => w.ability === m.ability && w.tier === m.tier)) unmark(m);
   pipMarks = next;
-  say('pips', { draft: n, round, want: want.map((w) => `${w.ability + 1}:${w.tier}`), outlined, bought, missing });
+  say('pips', { draft: n, round, want: want.map((w) => `${w.ability + 1}:${w.tier}`), outlined, bought, missing, walk: pipWalk });
 }
 function watchPips(rt: string): void {
   if (rt !== pipRound) {
@@ -613,7 +641,13 @@ let draftN = 0;
 let lastKey = '';
 let keyAt = 0;
 let keyTicks = 0;
-/** When the tick first saw all three cards of this set with the class `reveal`; 0 until then. */
+/**
+ * Per card, when it was first seen landed: with `reveal`, or with none of `hidden`, `anticipation`, `dismiss` (the
+ * game keeps `reveal` on a card for about 300 ms only, and deals the cards one after another, so the three never
+ * carry it together). 0 while the card is away.
+ */
+const revealOn = [0, 0, 0];
+/** When the third card landed; 0 until all three have. */
 let revealAt = 0;
 let resumeChecked = false;
 /** The set a pick or a dismiss was seen on: never advised again. */
@@ -645,10 +679,15 @@ function step(): void {
     lastKey = key;
     keyAt = Date.now();
     keyTicks = 0;
-    revealAt = 0;
+    // a new set counts from here at the earliest, even if its cards were never seen away
+    revealOn[0] = revealOn[1] = revealOn[2] = 0;
     cards.forEach((c, i) => (stale[i] = has(c, 'selected') || has(c, 'dismiss')));
   } else keyTicks++;
-  if (key && !revealAt && cards.every((c) => has(c, 'reveal'))) revealAt = Date.now();
+  cards.forEach((c, i) => {
+    if (!has(c, 'reveal') && (has(c, 'hidden') || has(c, 'anticipation') || has(c, 'dismiss'))) revealOn[i] = 0;
+    else if (!revealOn[i]) revealOn[i] = Date.now();
+  });
+  revealAt = cards.length === 3 && revealOn.every(Boolean) ? Math.max(revealOn[0], revealOn[1], revealOn[2]) : 0;
   let gone = false;
   cards.forEach((c, i) => {
     const sel = has(c, 'selected');
@@ -675,7 +714,7 @@ function step(): void {
   // the names must hold for one more tick: the game may set the three labels a frame apart
   if (keyTicks < 1) return;
   // plates wait for the cards: 400 ms after the third card gained `reveal`
-  if (!shown && (revealAt ? Date.now() - revealAt < REVEAL_WAIT_MS : Date.now() - keyAt < NO_REVEAL_MS)) return;
+  if (!shown && (!revealAt || Date.now() - revealAt < REVEAL_WAIT_MS)) return;
   const countText = text(find(ctx, 'CountLabel'));
   const rerollText = text(find(ctx, 'ReRollCount'));
   const depleted = has(find(ctx, 'ReRollPanel'), 'depleted');

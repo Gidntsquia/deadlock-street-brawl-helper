@@ -155,3 +155,20 @@ test('imbue: one screen per suggestion with each ability\'s matches and win rate
   const old = analyse(parseLog(stamp(['SBH draft 1/1: {"draft":1,"hero":1,"enemies":[],"cards":[],"round":1,"choice":1,"rerolls":1,"owned":[],"call":"none (x)","scores":[],"ms":50}'])));
   assert.equal(plateDelay(old), 'not logged');
 });
+
+test("the watcher's file from an earlier match is never read in place of console.log", async () => {
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { chooseLog } = await import('../report.ts');
+  const dir = mkdtempSync(join(tmpdir(), 'sbh-log-'));
+  const line = (at: string, n: number): string => `${at} [PanoramaScript] SBH pick 1/1: {"draft":${n}}`;
+  const game = join(dir, 'console.log');
+  const live = join(dir, 'sbh-live.log');
+  writeFileSync(game, [line('12/07 13:55:30', 1), line('12/07 13:56:30', 2)].join('\r\n'));
+  writeFileSync(live, [1, 2, 3].map((n) => line(`12/07 12:5${n}:00`, n)).join('\r\n'));
+  assert.equal(chooseLog(game, live), game);
+  // the same sitting, with lines from before a restart: the watcher's file
+  writeFileSync(live, [line('12/07 13:50:00', 1), line('12/07 13:55:30', 2), line('12/07 13:56:30', 3)].join('\r\n'));
+  assert.equal(chooseLog(game, live), live);
+});

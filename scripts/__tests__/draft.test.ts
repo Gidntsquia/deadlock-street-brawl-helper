@@ -416,3 +416,43 @@ test('the picker script fills the suggested ability\'s option teal and logs it, 
   assert.ok(options.every((o) => !o.style.backgroundColor));
   assert.equal(json(w, 'imbue').filter((l) => l.picker).length, 2);
 });
+
+test('the game\'s own deal: cards land one after another and each keeps reveal about 300 ms, plates still come 400 to 500 ms after the third', () => {
+  // match of 2026-12-07 13:46 ET: the three cards never carried `reveal` together, and every revealMs was null
+  const { w, h } = start();
+  dealHidden(h, TAKE);
+  w.step(500);
+  let third = 0;
+  let first = 0;
+  for (let t = 0; t <= 1600 && !first; t += 10) {
+    h.cards.forEach((c, i) => {
+      if (t === i * 350) {
+        c.classes.delete('hidden');
+        c.classes.add('reveal');
+        if (i === 2) third = w.clock;
+      }
+      if (t === i * 350 + 300) c.classes.delete('reveal');
+    });
+    assert.equal(h.cards.every((c) => c.classes.has('reveal')), false, 'never all three with reveal');
+    w.step(10);
+    if (platesOn(h)[0]) first = w.clock - third;
+    else assert.deepEqual(platesOn(h), [false, false, false]);
+  }
+  assert.ok(first >= 400 && first <= 500, `plates ${first} ms after the third card landed`);
+  const d = json(w, 'draft')[0];
+  assert.ok(d.revealMs >= 400 && d.revealMs <= 500, `revealMs ${d.revealMs}`);
+});
+
+test('a second panel with id abilities and no pips ahead of the real one does not hide the pips', () => {
+  const hud = makeHud(HERO, ENEMIES);
+  const decoy = new P('Panel', 'abilities').add(new P('Panel', 'AbilitiesContainer').add(new P('CitadelAbilityIcon', 'slot_signature_1')));
+  decoy.parent = hud.root;
+  hud.root.children.unshift(decoy);
+  const { w, h } = start(hud);
+  deal(h, TAKE);
+  w.step(500);
+  const line = json(w, 'pips')[0];
+  assert.deepEqual(line.missing, []);
+  assert.equal(line.outlined.length, pillsFor(slim.stats[String(HERO)].pills, 1).length);
+  assert.deepEqual([line.walk.roots, line.walk.slots], [2, 4]);
+});
