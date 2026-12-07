@@ -3,12 +3,9 @@
 // Runs in the item draft panel's context. Every read is wrapped: a failed read prints its failure, never throws.
 // The GEN blocks are filled by scripts/build.ts (lists made from the user's own extracted game files).
 var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
-// The right-card click tests are off in the shipped build: in the live match of 2026-12-07 the cover blocked the pick
-// and the game crashed (v8.dll, null read) the moment a click reached a card carrying $.RegisterEventHandler('Activated')
-// handlers. With them off the probe adds no listener to a game card and no cover. Only the unit tests turn them on.
+// The right-card cover test is off in the shipped build: in the live match of 2026-12-07 00:52 ET the cover blocked the
+// pick. Only the unit tests turn it on. The shipped build puts one read-only Activated listener on each card instead.
 var SBP2_CLICK_TESTS = typeof SBP2_CLICK_TESTS === 'boolean' ? SBP2_CLICK_TESTS : false;
-var SBP2_ALL_EVENTS = typeof SBP2_ALL_EVENTS === 'boolean' ? SBP2_ALL_EVENTS : false;
-var SAFE_EVENTS = ['CitadelItemDraftEnterState', 'CitadelExitItemDraft', 'CitadelOpenItemDraft'];
 (function () {
   'use strict';
   var VERSION = '{VERSION}';
@@ -20,6 +17,11 @@ var SAFE_EVENTS = ['CitadelItemDraftEnterState', 'CitadelExitItemDraft', 'Citade
   var ICON_ITEMS = /*GEN:ICON_ITEMS*/{}/*END*/;
   var CLS = /*GEN:CLASSES*/{}/*END*/;
   var ROWS = /*GEN:ROWS*/34/*END*/;
+  // Events no script may listen to. Picking a card sends CitadelPurchaseModItem with the item as a CUtlStringToken; the
+  // game's code that builds the script arguments for that type leaves the slot empty, and V8 crashes on the empty
+  // argument (v8.dll+0x409821, read of 0) before the handler runs. Both live-match crashes of 2026-12-07 (00:52 and
+  // 01:15 ET) were this event reaching the probe's handler. The shop icon click event carries the same type.
+  var CRASH_EVENTS = ['CitadelPurchaseModItem', 'CitadelShopModIconClickedInPurchasePanel'];
   var COLS = 38;
   var TICK_S = 0.05;
   var PAGE_MS = 4000;
@@ -577,14 +579,29 @@ var SAFE_EVENTS = ['CitadelItemDraftEnterState', 'CitadelExitItemDraft', 'Citade
       (click.cover ? (click.fired ? 'saw the click ' + (t - click.activatedAt) + ' ms before and the pick went through' : 'did not see the click, the pick went through') : 'was not in place'));
     click.activatedAt = 0;
   }
+  /**
+   * Shipped build: one Activated listener per card panel, set once (the game reuses the three panels for every draft,
+   * so the attribute keeps a second listener off). No cover, nothing in the way of the click. It prints which card was
+   * clicked, which is what CitadelPurchaseModItem would have told.
+   */
+  function listenCards(cards) {
+    if (draftNo < 1 || !fnOf($, 'RegisterEventHandler')) return;
+    for (var i = 0; i < cards.length; i++) (function (card, slot) {
+      if (tryGet(function () { return card.GetAttributeInt('sbp2act', 0); }) === 1) return;
+      try { card.SetAttributeInt('sbp2act', 1); } catch (e) { return; }
+      if (tryGet(function () { return card.GetAttributeInt('sbp2act', 0); }) !== 1) return;
+      var r;
+      try {
+        r = 'handle ' + str($.RegisterEventHandler('Activated', card, function () {
+          emit('click.listener', where() + ' card ' + slot + ' "' + cardName(card) + '" clicked, +' + (now() - revealT) + ' ms after reveal');
+          return false;
+        }));
+      } catch (e2) { r = 'threw ' + err(e2); }
+      emit('click.setup', 'd' + draftNo + ' card ' + slot + ': no cover; Activated listener set once, ' + r);
+    })(cards[i], i + 1);
+  }
   function clickTick(cards, t) {
-    if (!SBP2_CLICK_TESTS) {
-      if (draftNo > 0 && click.noted !== -1) {
-        click.noted = -1;
-        emit('click.setup', 'off in this build: no cover and no listener on any card (2026-12-07 live match: the cover blocked the pick, and a click on a card with an Activated handler crashed the game)');
-      }
-      return;
-    }
+    if (!SBP2_CLICK_TESTS) { listenCards(cards); return; }
     var r = roundNo();
     if (r === 1 && cards.length === 3 && draftNo > 0) {
       // A card still hidden has no size: wait for it (at most LATE_MS), or the sibling cover cannot be placed.
@@ -1170,12 +1187,8 @@ var SAFE_EVENTS = ['CitadelItemDraftEnterState', 'CitadelExitItemDraft', 'Citade
   function registerEvents() {
     var alt = [];
     for (var i = 0; i < EVENTS.length; i++) (function (name) {
-      // Only the three events seen firing in the game without harm get a handler. Both live-match crashes
-      // (2026-12-07 00:52 and 01:15 ET, v8.dll+0x409821, same stack) came from a mouse click whose event the game
-      // handed to a script handler; with the card listeners already off at 01:15, the handlers left on that path
-      // were these registrations (a card pick sends purchase and tooltip events that never fire in a replay).
-      if (!SBP2_ALL_EVENTS && SAFE_EVENTS.indexOf(name) < 0) {
-        emit('event.' + name, 'not registered in this build: a click that sends an event to a script handler crashed the game twice');
+      if (CRASH_EVENTS.indexOf(name) >= 0) {
+        emit('event.' + name, 'never registered: the game cannot hand this event\'s item argument to a script and crashes when a script listens to it');
         return;
       }
       var fired = function (via) {

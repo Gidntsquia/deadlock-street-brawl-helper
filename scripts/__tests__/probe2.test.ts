@@ -359,7 +359,7 @@ test('the watcher keeps probe lines across a game restart and loses none', () =>
   assert.match(report(text, dst), /\| `script` \| 12\/07 01:00:00 \| ran \|[^]*ran again[^]*third/);
 });
 
-test('the shipped probe puts no listener and no cover on a card: the click tests are off unless a test turns them on', () => {
+test('the shipped probe: no cover, one Activated listener per card set once, and no handler on the two events that crash the game', () => {
   const w = new World();
   w.clickTests = false;
   const h = makeHud(ROWS);
@@ -367,20 +367,28 @@ test('the shipped probe puts no listener and no cover on a card: the click tests
   w.run(probeScript(LISTS), h.draft);
   w.step(3000);
   assert.equal(w.values('draft').length, 1, 'the draft was seen in round 1');
-  assert.deepEqual(w.handlers.filter((x) => x.event === 'Activated'), [], 'no Activated handler on any panel');
+  const acts = w.handlers.filter((x) => x.event === 'Activated');
+  assert.deepEqual(acts.map((x) => x.panel), h.cards, 'one Activated handler on each card');
   for (const c of h.cards) assert.equal(c.events.has('onactivate'), false, 'no onactivate set on a card');
-  assert.equal(w.values('click.setup').length, 1);
-  assert.match(w.values('click.setup')[0], /^off in this build: no cover and no listener on any card/);
-  for (const t of ['click.over', 'click.activate', 'click.listener', 'click.result', 'click.removed', 'click.place']) assert.deepEqual(w.values(t), []);
-  // Only the three events seen firing safely have a handler; the rest say why not (crashes of 00:52 and 01:15 ET).
-  const safe = ['CitadelItemDraftEnterState', 'CitadelExitItemDraft', 'CitadelOpenItemDraft'];
+  assert.equal(w.values('click.setup').length, 3);
+  assert.match(w.values('click.setup')[1], /^d1 card 2: no cover; Activated listener set once, handle \d+$/);
+  for (const t of ['click.over', 'click.activate', 'click.result', 'click.removed', 'click.place']) assert.deepEqual(w.values(t), []);
+  // A click on card 2 prints which card; the handler lets the game's own pick go on (returns false).
+  assert.equal(acts[1].fn(), false);
+  assert.match(last(w, 'click.listener'), /^round=1 choice=1 d1 card 2 "B" clicked, \+\d+ ms after reveal$/);
+  // The game reuses the card panels: a later draft adds no second listener.
+  w.step(8000);
+  assert.equal(w.handlers.filter((x) => x.event === 'Activated').length, 3);
+  // Every event has a handler except the two whose item argument the game cannot hand to a script
+  // (crashes of 2026-12-07 00:52 and 01:15 ET) and the one name the game does not know.
+  const crash = ['CitadelPurchaseModItem', 'CitadelShopModIconClickedInPurchasePanel'];
   for (const e of EVENTS) {
     const v = w.values(`event.${e}`)[0];
-    if (safe.includes(e)) assert.match(v, /^registered/, e);
-    else assert.match(v, /^not registered in this build/, e);
+    if (crash.includes(e)) assert.match(v, /^never registered: the game cannot hand/, e);
+    else assert.match(v, /^registered|cannot register/, e);
   }
-  assert.deepEqual([...w.unhandled.keys()].sort(), [...safe].sort(), 'no other event has a script handler');
-  assert.deepEqual(w.handlers, [], 'no panel handler either');
+  for (const e of crash) assert.equal(w.unhandled.has(e), false, e);
+  assert.ok(w.unhandled.has('CitadelItemDraftReroll') && w.unhandled.has('CitadelItemDraftSkip') && w.unhandled.has('CitadelHeroSelected'));
 });
 
 test('the watch lines: state changes, a pick landing in the local entry by item name, a re-roll, a pip change, heartbeat and job lines', () => {
@@ -416,7 +424,7 @@ test('the watch lines: state changes, a pick landing in the local entry by item 
   assert.ok(w.values('job').some((l) => /^walk d1 starts/.test(l)));
   assert.equal(w.values('job').filter((l) => /^walk d1 /.test(l)).length, 1);
   assert.deepEqual(w.lines.filter((l) => l.startsWith('SBP2 error.')), []);
-  // Read only: no listener and no cover on any game panel.
-  assert.equal(w.handlers.filter((x) => h.cards.includes(x.panel)).length, 0);
+  // No cover on any game panel, and exactly one Activated listener per card however many ticks ran.
+  assert.equal(w.handlers.filter((x) => h.cards.includes(x.panel)).length, 3);
   for (const c of h.cards) assert.equal(c.events.size, 0);
 });

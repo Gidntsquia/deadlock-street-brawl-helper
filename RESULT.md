@@ -66,25 +66,45 @@ handler cannot be taken off a card again. For the advice mod: no click handler o
 | 00:52     | live match, round 1 choice 1 | `v8.dll+0x409821`, read of 0                | main thread: mouse input, Panorama event dispatch, a `client.dll` handler, a second dispatch, a call into a script |
 | 01:15     | live match, round 1 choice 1 | `v8.dll+0x409821`, read of 0                | the same stack, frame for frame                                                                                    |
 
-The 00:52 crash was first put down to the `Activated` listeners on the right card. The 01:15 build had no listener and
-no cover (`click.setup: off in this build`) and crashed at the same address on the same stack, about a second after the
-first card was picked, so the listeners were not the whole cause. What both builds still had on a click's path were the
-probe's `$.RegisterForUnhandledEvent` handlers for events a pick sends and a replay never does
-(`CitadelPurchaseModItem`, `CitadelItemDraftOptionEnableTooltip`, `CitadelShopModIconClickedInPurchasePanel`,
-`CitadelItemDraftSkip`, `CitadelItemDraftReroll`, `CitadelQuickbuyItemsChanged`, `CitadelHeroSelected`). None of them
-ever printed a `fired` line: the game died before the handler ran. The 01:15 log has no `pick` and no `own.pick` line for the local player (F0, Shiv): the click crashed the game before the pick landed. This is the likely cause, not a proven one: the dump
-names the path (click, event, script), not the event.
+### Cause (proven from the dumps and the game's own code)
 
-Build 2026-12-07 01:53 ET registers only the three events seen firing many times without harm
-(`CitadelItemDraftEnterState`, `CitadelExitItemDraft`, `CitadelOpenItemDraft`); the others print `not registered in
-this build`. Not run in the game yet. If a pick still crashes with this build, the probe's remaining suspects are the
-script it adds to the draft layout itself and the sample plate in the card layout.
+Picking a card sends the event `CitadelPurchaseModItem`. Its one argument is the item as a `CUtlStringToken`. The game
+function that builds the script arguments for that event type (`client.dll+0x1ca1630`) makes two slots, fills the
+first with the panel and never fills the second. Panorama then calls the script handler with that empty slot and V8
+reads through it: `v8.dll+0x409821`, `push [r10]` with `r10` 0, while pushing argument 2 of 2. So the game crashes
+whenever any script listens to this event and a card is picked. The probe did: `$.RegisterForUnhandledEvent('CitadelPurchaseModItem', ...)`.
 
-`python3 -I scripts/dump-stack.py <dump.mdmp>...` prints the crashing thread and the modules on its stack.
+What shows it:
+
+- Both dumps hold, on the main thread's stack, the `Activated` event on a `CCitadelItemDraftOption` (the card), then a
+  `CUIEvent<CUtlStringToken>` whose event number is the one `client.dll` registers under the name
+  `CitadelPurchaseModItem`, then the call into the script. The item name (`upgrade_mystic_regeneration`) is on the stack.
+- The argument list V8 was given: slot 1 a live value, slot 2 zero.
+- The same builder for `CitadelItemDraftEnterState` (an enum) and `CitadelHeroSelected` (a hero id) fills every slot;
+  `CitadelItemDraftEnterState` fired many times with no harm.
+- `CitadelShopModIconClickedInPurchasePanel` (`CUtlStringToken`, mouse button) has the same hole: its builder fills
+  only the mouse button.
+- The `Activated` listeners of the 00:52 build were not the cause: they ran and printed three times, and the crash
+  came after them, in the purchase event.
+
+`scripts/crash/` holds the scripts used: `objs.py <dump> 0x1400` names the C++ objects on the crashing stack,
+`regs.py <dump>` prints the registers, `evtypes.py` and `xref.py` read event names and argument types out of a copy
+of `client.dll` in `bin/` (copy `client.dll` there first; nothing under the game folder is written).
+
+### Fix (build 2026-12-07 10:41 ET)
+
+- The probe never registers a handler for `CitadelPurchaseModItem` or `CitadelShopModIconClickedInPurchasePanel`
+  (`CRASH_EVENTS` in `src/scripts/sb_probe.js`); their lines read `never registered`. Every other event is registered
+  again, as before 01:53.
+- In their place each card gets one read-only `Activated` listener, set once per card panel, with no cover: it prints
+  `click.listener ... card <n> "<name>" clicked`. That is the pick the purchase event would have reported.
+- The advice mod must follow the same rule: no script handler on an event that carries a `CUtlStringToken`.
+
+Not run in the game yet.
 
 ## Watch lines (build 2026-12-07 01:05 ET)
 
-Read only: nothing is set on a game panel, no listener, no cover. They print all match, not just when a draft opens.
+Read only: nothing is set on a game panel by these lines. They print all match, not just when a draft opens.
 
 - `state`: one line whenever the round, choice or re-roll label, the draft panel's classes or a card's name or state changes.
   Shows what a stale draft looks like (match 2 showed the replay's cards under `ROUND 1` for 6 s) and every later round.
@@ -390,7 +410,7 @@ pass, close Deadlock, run `npm run report`. A replay cannot answer two things: t
 5. Start OBS and start recording, as for the earlier matches.
 6. Start Deadlock. Press F7 to open the console, type `dump_panorama_events`, press Enter once, press F7 again.
 7. On the queue screen (the main menu with the Play button), top left, read the teal line. It must say
-   `SB probe 0.2.0 loaded, build 2026-12-07 01:53 ET` and then `, 15 MB script ran in <n> ms`. A line without `build` is
+   `SB probe 0.2.0 loaded, build 2026-12-07 10:41 ET` and then `, 15 MB script ran in <n> ms`. A line without `build` is
    the old build: close Deadlock and do steps 2 and 3 again. If the line is missing or the menu is broken: disable
    `SB probe` in Mod Manager and report that.
 8. Optional cheap test first: watch a Street Brawl replay through one draft and check that the panel shows.
