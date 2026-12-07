@@ -52,6 +52,12 @@
       }
     }
     var key = name ? name + ':' + bar + ':' + (filled ? 1 : 0) : '';
+    // every popup, suggested or not: the item it names, how many options it shows, whether one was filled
+    if (name && key !== said) get(function () {
+      var menu = ctx.FindChildTraverse('SignatureSlotMenu');
+      var box = menu ? menu.FindChildTraverse('abilitiesContainer') : null;
+      $.Msg('SBH picker 1/1: ' + JSON.stringify({ item: name, bar: bar, options: box ? box.GetChildCount() : -1, menu: !!menu, filled: !!filled }));
+    });
     if (bar && key !== said) get(function () { $.Msg('SBH imbue 1/1: ' + JSON.stringify({ item: name, bar: bar, picker: true, filled: !!filled })); });
     said = key;
     get(function () { $.Schedule(0.1, tick); });

@@ -120,18 +120,23 @@ export interface Analysis {
   seen: { reroll: boolean; pips: boolean; restart: boolean; hover: boolean; imbue: boolean; picker: boolean };
   imbue: ImbueRow[];
   errors: string[];
+  /** Every diagnostic line (see DIAG_KINDS), in log order, as logged. */
+  diag: { kind: string; at: string; text: string }[];
 }
+/** Lines REPORT.md prints whole under Diagnostics: what one match says about hover, pips, card timing and script cost. */
+export const DIAG_KINDS = ['start', 'api', 'state', 'set', 'card', 'plate', 'hover', 'reroll', 'pips', 'pipdump', 'imbue', 'picker', 'resume', 'perf'];
 
 const sameScores = (a: (number | null)[], b: (number | null)[]): boolean => a.length === b.length && a.every((x, i) => (x === null || b[i] === null ? x === b[i] : Math.abs(x - (b[i] as number)) < 0.011));
 
 export function analyse(lines: Line[], engine: AppCall = appEngine, lookup: ImbueLookup = imbueLookup): Analysis {
-  const a: Analysis = { lines: lines.length, drafts: [], picks: [], slots: [], seen: { reroll: false, pips: false, restart: false, hover: false, imbue: false, picker: false }, imbue: [], errors: [] };
+  const a: Analysis = { lines: lines.length, drafts: [], picks: [], slots: [], seen: { reroll: false, pips: false, restart: false, hover: false, imbue: false, picker: false }, imbue: [], errors: [], diag: [] };
   let hero = 0;
   let load = 0;
   let firstOfLoad = true;
   const slots = new Map<string, Analysis['slots'][number]>();
   for (const l of lines) {
     const v = l.value;
+    if (DIAG_KINDS.indexOf(l.kind) >= 0) a.diag.push({ kind: l.kind, at: l.at, text: v === null ? 'line did not parse' : JSON.stringify(v) });
     if (l.kind === 'start') {
       load++;
       firstOfLoad = true;
@@ -245,6 +250,31 @@ export function screens(a: Analysis): string[][] {
   return out.map(fit);
 }
 
+const parsed = (a: Analysis, kind: string): any[] => a.diag.filter((d) => d.kind === kind).map((d) => { try { return JSON.parse(d.text); } catch { return {}; } });
+/** One line on why a plate did or did not answer the mouse, from the api, plate, card and hover lines. */
+export function hoverVerdict(a: Analysis): string {
+  const hov = parsed(a, 'hover');
+  if (hov.length) return `Hover: ${hov.length} tips shown, by ${[...new Set(hov.map((h) => h.via ?? 'event'))].join(', ')}.`;
+  const api = parsed(a, 'api')[0];
+  const plates = parsed(a, 'plate');
+  if (!api && !plates.length) return 'Hover: no tip shown, and this build logged no api or plate line.';
+  const cardHover = parsed(a, 'card').some((c) => String(c.cls).indexOf(':hover') >= 0);
+  return `Hover: no tip shown. Mouse position call: ${api && api.cursor ? 'works' : 'not offered'}. Hover style call: ${api && api.hoverCall ? 'offered' : 'not offered'}. Plate lines: ${plates.length}, plates placed: ${plates.filter((p) => (p.plates ?? []).some((x: any) => x.plate)).length}. A card showed hover: ${cardHover ? 'yes' : 'no'}.`;
+}
+/** One line on the pip search: marked, or the step where the search stopped. */
+export function pipVerdict(a: Analysis): string {
+  const pips = parsed(a, 'pips').filter((p) => Array.isArray(p.want));
+  if (!pips.length) return 'Pips: no pip line.';
+  const marked = pips.filter((p) => (p.outlined ?? []).length).length;
+  const stops = new Map<string, number>();
+  for (const p of pips)
+    for (const d of p.diag ?? []) {
+      const stop = !d.slot ? 'no ability slot found' : !d.column ? 'slot found, no pip column' : !d.spare ? 'no spare panel' : !d.anchorAt ? 'column found, not placed on screen' : !d.rootAt ? 'the mod root is not placed' : !d.pill ? 'pill not found, overlay failed' : 'style refused and overlay failed';
+      stops.set(stop, (stops.get(stop) ?? 0) + 1);
+    }
+  const walk = pips.map((p) => p.walk).filter(Boolean).at(-1);
+  return `Pips: ${marked} of ${pips.length} pip lines marked a pill.${stops.size ? ` Search stopped at: ${[...stops].map(([k, n]) => `${k} (${n})`).join(', ')}.` : ''}${walk ? ` Last walk: ${walk.walked} panels, ${walk.roots} abilities panels, ${walk.slots} slots with pips, ${walk.outside} outside, ${walk.ms} ms.` : ''}`;
+}
 const cell = (s: string): string => s.replace(/\|/g, '/').replace(/\n/g, ' ');
 /** REPORT.md: the verdict lines, then every draft. */
 export function reportMd(a: Analysis, source: string, when: string): string {
@@ -264,6 +294,10 @@ export function reportMd(a: Analysis, source: string, when: string): string {
   for (const r of a.imbue) out.push(`| ${r.hero} | ${cell(r.item)} | ${r.bar} ${cell(r.ability)} | ${r.picker ? 'seen' : 'not seen'} | ${cell(r.stats.map((x) => `${x.bar} ${x.ability}: ${x.matches}, ${pct(x.wins, x.matches)}`).join('; ')) || 'no rows'} |`);
   out.push('', '## Owned slots', '', a.slots.length ? '| slot | icon class | route | name | candidates when not named |\n| --- | --- | --- | --- | --- |' : 'No slot line.');
   for (const s of a.slots) out.push(`| ${s.slot} | ${s.cls} | ${s.route} | ${cell(s.name)} | ${cell(s.candidates.join(', '))} |`);
+  out.push('', '## Diagnostics', '', hoverVerdict(a), pipVerdict(a), '');
+  const kinds = DIAG_KINDS.filter((k) => a.diag.some((d) => d.kind === k));
+  out.push(`Lines by kind: ${kinds.map((k) => `${k} ${a.diag.filter((d) => d.kind === k).length}`).join(', ') || 'none'}. \`t\` is ms since the script loaded.`, '', '| at | kind | line |', '| --- | --- | --- |');
+  for (const d of a.diag) out.push(`| ${d.at} | ${d.kind} | ${cell(d.text.length > 3000 ? d.text.slice(0, 3000) + ' (cut)' : d.text)} |`);
   if (a.errors.length) out.push('', '## Script errors', '', ...a.errors.map((e) => `- ${cell(e)}`));
   out.push('');
   return out.join('\n');

@@ -8,6 +8,7 @@ import { inputFor, tierData, type SlimData } from './data.ts';
 declare const $: any;
 declare const SBH_VERSION: string;
 declare const SBH_STAMP: string;
+declare const GameUI: any;
 
 const data = slim as unknown as SlimData;
 const TEAL = '#2ec4b6';
@@ -81,7 +82,7 @@ const setText = (p: Panel, t: string): void => {
 
 /** One log line, cut in parts of 400 characters: `SBH <kind> <part>/<parts>: <text>`. */
 function say(kind: string, value: unknown): void {
-  const s = typeof value === 'string' ? value : JSON.stringify(value);
+  const s = typeof value === 'string' ? value : JSON.stringify(value && typeof value === 'object' && !Array.isArray(value) ? { t: Date.now() - t0, ...(value as object) } : value);
   const parts = Math.max(1, Math.ceil(s.length / 400));
   for (let i = 0; i < parts; i++) tryGet(() => $.Msg(`SBH ${kind} ${i + 1}/${parts}: ${s.slice(i * 400, (i + 1) * 400)}`));
 }
@@ -92,6 +93,31 @@ function fail(where: string, e: unknown): void {
   errors.add(m);
   say('error', m);
 }
+
+/** Names an object answers to, own and inherited: what the game's script API offers here. */
+function keysOf(o: any, cap = 150): string[] {
+  const out: string[] = [];
+  if (!o) return out;
+  try {
+    for (const k in o) if (out.indexOf(k) < 0 && out.length < cap) out.push(k);
+    // methods sit on the prototypes and are not listed by for-in
+    let q = o;
+    for (let depth = 0; depth < 6 && q && q !== Object.prototype && q !== Function.prototype; depth++) {
+      for (const k of Object.getOwnPropertyNames(q)) if (k !== 'constructor' && out.indexOf(k) < 0 && out.length < cap) out.push(k);
+      q = Object.getPrototypeOf(q);
+    }
+  } catch (e) {
+    /* not an object the script may list */
+  }
+  return out;
+}
+/** The mouse in screen px, or null when the game offers no call for it. */
+function cursor(): [number, number] | null {
+  const c = tryGet(() => GameUI.GetCursorPosition());
+  return c && typeof c[0] === 'number' && typeof c[1] === 'number' ? [Math.round(c[0]), Math.round(c[1])] : null;
+}
+const hoverStyle = (p: Panel): boolean => !!p && tryGet(() => p.BHasHoverStyle()) === true;
+const round1 = (b: Box | null): number[] | null => (b ? [Math.round(b.x), Math.round(b.y), Math.round(b.w), Math.round(b.h)] : null);
 
 let hudRoot: Panel = null;
 function hud(): Panel {
@@ -307,6 +333,8 @@ function publishImbue(hero: number): void {
 }
 let shown: Shown | null = null;
 let hovered = 0;
+/** How the shown tip was raised: the plate's own mouse event, its hover style seen on a tick, or the mouse inside its box. */
+let hoverVia = '';
 const hoverLogged = new Set<string>();
 
 function origin(): { x: number; y: number } {
@@ -401,10 +429,11 @@ function draw(cards: Panel[]): void {
   setClass(ui.line, 'SbhOn', !!shown.line);
   layout(cards);
 }
-function showTip(slot: number): void {
+function showTip(slot: number, via = 'event'): void {
   const p = shown && shown.call ? shown.call.plates[slot - 1] : null;
   if (!p || !ui.tip) return;
   hovered = slot;
+  hoverVia = via;
   const rows = p.score === null ? ['Name not matched to an item'] : [`${p.name}  ${scoreText(p.score)}`, ...p.rows];
   ui.tipRows.forEach((l, k) => {
     setText(l, rows[k] ?? '');
@@ -412,16 +441,65 @@ function showTip(slot: number): void {
   });
   setClass(ui.tip, 'SbhOn', true);
   layout(cardPanels());
-  const key = `${shown!.n}:${slot}`;
+  const key = `${shown!.n}:${slot}:${via}`;
   if (!hoverLogged.has(key)) {
     hoverLogged.add(key);
-    say('hover', { draft: shown!.n, slot, name: p.name, rows: rows.length });
+    say('hover', { draft: shown!.n, slot, name: p.name, rows: rows.length, via, cursor: cursor() ?? undefined, tip: has(ui.tip, 'SbhOn') });
   }
 }
 function hideTip(slot: number): void {
   if (hovered !== slot) return;
   hovered = 0;
   setClass(ui.tip, 'SbhOn', false);
+}
+/**
+ * The tip does not depend on the plate's mouse events alone (none fired in the 13:54 match): each tick the plates are
+ * also asked for their hover style, and the mouse position, where the game gives one, is tested against their boxes.
+ */
+function pollHover(): void {
+  if (!shown || !shown.call) return;
+  const c = cursor();
+  let want = 0;
+  let via = '';
+  for (let i = 0; i < 3 && !want; i++) {
+    if (!has(ui.slot[i], 'SbhOn')) continue;
+    if (hoverStyle(ui.plate[i])) {
+      want = i + 1;
+      via = 'style';
+    } else if (c) {
+      const b = absPos(ui.plate[i]);
+      if (b && c[0] >= b.x && c[0] < b.x + b.w && c[1] >= b.y && c[1] < b.y + b.h) {
+        want = i + 1;
+        via = 'cursor';
+      }
+    }
+  }
+  if (want) {
+    if (hovered !== want) showTip(want, via);
+  } else if (hovered && hoverVia !== 'event') hideTip(hovered);
+}
+/** Where the plates, their slots and the cards are on screen, logged once per draft 300 ms after the plates are drawn. */
+let plateLogAt = 0;
+function logPlates(cards: Panel[]): void {
+  plateLogAt = 0;
+  if (!shown) return;
+  say('plate', {
+    draft: shown.n,
+    cursor: cursor(),
+    scale: tryGet(() => ctx.actualuiscale_x),
+    root: round1(absPos(ui.root)),
+    plates: [0, 1, 2].map((i) => ({
+      on: has(ui.slot[i], 'SbhOn'),
+      plate: round1(absPos(ui.plate[i])),
+      slot: round1(absPos(ui.slot[i])),
+      card: round1(absPos(cards[i])),
+      hover: hoverStyle(ui.plate[i]),
+      cardHover: hoverStyle(cards[i]),
+      visible: tryGet(() => ui.plate[i].visible),
+      hittest: tryGet(() => ui.plate[i].hittest),
+      enabled: tryGet(() => ui.plate[i].enabled),
+    })),
+  });
 }
 ui.plate.forEach((p, i) => {
   if (!p) return;
@@ -460,12 +538,7 @@ let pipWalk = { walked: 0, roots: 0, slots: 0, outside: 0, ms: 0 };
 function pipSlots(): Panel[] {
   const t0 = Date.now();
   const out: Panel[] = [null, null, null, null];
-  let top = ctx;
-  for (let i = 0; i < 40; i++) {
-    const up = parentOf(top);
-    if (!up) break;
-    top = up;
-  }
+  const top = hud();
   const roots: Panel[] = [];
   let walked = 0;
   /** Slots with pips that sit under no `abilities` panel: used only when the walk from `abilities` finds none. */
@@ -505,6 +578,37 @@ function pipSlots(): Panel[] {
   if (!under) for (const p of stray) out[Number(String(p.id).slice(-1)) - 1] ??= p;
   pipWalk = { walked, roots: roots.length, slots: under, outside: stray.length, ms: Date.now() - t0 };
   return out;
+}
+/**
+ * Every panel in the HUD whose id speaks of abilities or pips, with four parents, its child count and whether it is
+ * shown and placed: logged on the first draft of a load and whenever a pip is not found (three times at most).
+ */
+let pipDumps = 0;
+function pipDump(n: number): void {
+  if (pipDumps >= 3) return;
+  pipDumps++;
+  const t = Date.now();
+  const hits = new Map<string, number>();
+  const stack: Panel[] = [hud()];
+  let walked = 0;
+  while (stack.length && walked++ < 60000) {
+    const p = stack.pop();
+    if (p === ctx) continue;
+    const id = String(tryGet(() => p.id) ?? '');
+    const ks = kids(p);
+    if (/abilit|signature|AbilityUnlock|UpgradePips/i.test(id)) {
+      let path = `${tryGet(() => p.paneltype) ?? ''}#${id}`;
+      let q = parentOf(p);
+      for (let i = 0; i < 4 && q; i++) {
+        path += '<' + (tryGet(() => q.id) || tryGet(() => q.paneltype) || '?');
+        q = parentOf(q);
+      }
+      path += ` k${ks.length}${tryGet(() => p.visible) === false ? ' hidden' : ''}${absPos(p) ? '' : ' unplaced'}`;
+      hits.set(path, (hits.get(path) ?? 0) + 1);
+    }
+    for (let k = ks.length - 1; k >= 0; k--) stack.push(ks[k]);
+  }
+  say('pipdump', { draft: n, walked, ms: Date.now() - t, kinds: hits.size, hits: [...hits].slice(0, 80).map(([k, c]) => (c > 1 ? `${k} x${c}` : k)) });
 }
 function costLabel(box: Panel): Panel {
   const stack: Panel[] = kids(box);
@@ -563,11 +667,15 @@ function clearPips(why: string): void {
   say('pips', { removed: pipMarks.length, why });
   pipMarks = [];
 }
-function markPips(hero: number, round: number, n: number): void {
+/** A draft whose pips were not all found is tried again 1, 3 and 8 s later: the bar may be built or placed after the draft. */
+let pipRetry: { hero: number; round: number; n: number; due: number[]; k: number } | null = null;
+function markPips(hero: number, round: number, n: number, retry = 0): void {
   const want = pillsFor(data.stats[String(hero)]?.pills ?? null, round);
   const outlined: { pip: string; how: string }[] = [];
   const bought: string[] = [];
   const missing: { pip: string; why: string }[] = [];
+  /** Per pip not marked, how far the search got: slot, pip column, pill, a spare panel of the mod, and both places. */
+  const diag: Record<string, unknown>[] = [];
   const slots = pipSlots();
   const next: PipMark[] = [];
   for (const w of want) {
@@ -609,6 +717,7 @@ function markPips(hero: number, round: number, n: number): void {
       m.over = k < 0 ? null : ui.pip[k];
       if (!m.anchor || !m.over || !placeOver(m)) {
         missing.push({ pip, why });
+        diag.push({ pip, slot: !!slots[w.ability], column: !!column, pill: !!box, spare: !!m.over, anchorAt: round1(m.anchor ? absPos(m.anchor) : null), rootAt: round1(absPos(ui.root)) });
         continue;
       }
       setText(ui.pipCost[k], String(PIP_COST[w.tier - 1]));
@@ -619,12 +728,30 @@ function markPips(hero: number, round: number, n: number): void {
   }
   for (const m of pipMarks) if (next.indexOf(m) < 0 && !want.some((w) => w.ability === m.ability && w.tier === m.tier)) unmark(m);
   pipMarks = next;
-  say('pips', { draft: n, round, want: want.map((w) => `${w.ability + 1}:${w.tier}`), outlined, bought, missing, walk: pipWalk });
+  const where = next.map((m) => ({
+    pip: `${m.ability + 1}:${m.tier}`,
+    at: round1(absPos(m.how === 'style' ? m.box : m.over)),
+    fill: m.how === 'style' ? String(tryGet(() => m.box.style.backgroundColor) ?? '') : undefined,
+    visible: tryGet(() => (m.how === 'style' ? m.box : m.over).visible),
+  }));
+  say('pips', { draft: n, retry: retry || undefined, round, want: want.map((w) => `${w.ability + 1}:${w.tier}`), outlined, bought, missing, walk: pipWalk, where, diag: diag.length ? diag : undefined });
+  if (!retry) {
+    pipRetry = missing.length ? { hero, round, n, due: [1000, 3000, 8000].map((ms) => Date.now() + ms), k: 0 } : null;
+    if (missing.length || !pipDumps) pipDump(n);
+  } else if (!missing.length) pipRetry = null;
 }
 function watchPips(rt: string): void {
   if (rt !== pipRound) {
     if (pipRound) clearPips('round label changed');
     pipRound = rt;
+    pipRetry = null;
+  }
+  if (pipRetry && Date.now() >= pipRetry.due[0]) {
+    const r = pipRetry;
+    r.due.shift();
+    r.k++;
+    if (!r.due.length) pipRetry = null;
+    markPips(r.hero, r.round, r.n, r.k);
   }
   if (!pipMarks.length) return;
   const keep: PipMark[] = [];
@@ -663,10 +790,23 @@ let warmHero = 0;
 
 /** True while the draft panel is up: the script then looks 20 times a second, else 10. */
 let busy = false;
+/** The card classes the script watches; each change is logged as `SBH card` with the ms since the names changed. */
+const CARD_CLS = ['hidden', 'anticipation', 'reveal', 'selected', 'dismiss', 'isEnhanced'];
+const cardState = ['', '', ''];
+let cardLines = 0;
+/** What a tick of this script costs the game, summed per round label and logged when the label changes. */
+const perf = { steps: 0, sum: 0, max: 0, slow: 0 };
+let perfRound: string | null = null;
 function step(): void {
   const rt = roundText();
   watchPips(rt);
   const hero = localHero();
+  if (rt !== perfRound) {
+    if (perfRound !== null) say('perf', { round: perfRound, steps: perf.steps, avgMs: perf.steps ? Math.round((perf.sum / perf.steps) * 100) / 100 : 0, maxMs: perf.max, over8ms: perf.slow });
+    perf.steps = perf.sum = perf.max = perf.slow = 0;
+    perfRound = rt;
+    say('state', { round: rt, hero, enemies: enemyHeroes(), count: text(find(ctx, 'CountLabel')), rerolls: text(find(ctx, 'ReRollCount')), visible: tryGet(() => ctx.visible), noDrafts: has(ctx, 'NoDraftsAvailable') });
+  }
   if (hero && hero !== warmHero) {
     // build the hero's engine input before the first draft needs it
     warmHero = hero;
@@ -680,6 +820,9 @@ function step(): void {
   const open = tryGet(() => ctx.visible) !== false && !has(ctx, 'NoDraftsAvailable');
   busy = open && !!key;
   if (key !== lastKey) {
+    // every change of the three names: a new set, a re-roll (names change while the plates are up) or the cards going
+    say('set', { from: lastKey ? lastKey.split('|') : [], to: names, open, platesUp: !!shown, picked: !!lastKey && lastKey === spentKey, count: text(find(ctx, 'CountLabel')), rerolls: text(find(ctx, 'ReRollCount')), round: rt });
+    cardLines = 0;
     lastKey = key;
     keyAt = Date.now();
     keyTicks = 0;
@@ -692,6 +835,12 @@ function step(): void {
     }
     cards.forEach((c, i) => (stale[i] = has(c, 'selected') || has(c, 'dismiss')));
   } else keyTicks++;
+  cards.forEach((c, i) => {
+    const cls = CARD_CLS.filter((k) => has(c, k)).join(' ') + (hoverStyle(c) ? ' :hover' : '');
+    if (cls === cardState[i]) return;
+    cardState[i] = cls;
+    if (cardLines++ < 60) say('card', { slot: i + 1, cls, name: names[i], ms: Date.now() - keyAt, plates: !!shown, cursor: cls.indexOf(':hover') >= 0 ? (cursor() ?? undefined) : undefined });
+  });
   cards.forEach((c, i) => {
     if (!has(c, 'reveal') && (has(c, 'hidden') || has(c, 'anticipation') || has(c, 'dismiss'))) revealOn[i] = 0;
     else if (!revealOn[i]) revealOn[i] = Date.now();
@@ -737,6 +886,8 @@ function step(): void {
   const sig = [key, enh, countText, rerollText, depleted, rt, hero, slots.map((s) => `${s.i}${s.cls}${s.type}${s.tier}${s.active}${s.localized}`).join(','), seen.join(',')].join('~');
   if (shown && shown.sig === sig) {
     layout(cards);
+    pollHover();
+    if (plateLogAt && Date.now() >= plateLogAt) logPlates(cards);
     return;
   }
   const isNew = !shown || shown.key !== key;
@@ -781,6 +932,7 @@ function step(): void {
   const imbue = cards.map((_, i) => (call && call.plates[i] && hero ? imbueFor(hero, names[i]) : null));
   shown = { key, sig, call, line, n: draftN, imbue };
   draw(cards);
+  if (isNew) plateLogAt = Date.now() + 300;
   const now = Date.now();
   say('draft', {
     draft: draftN,
@@ -791,6 +943,8 @@ function step(): void {
     grades: call ? call.plates.map((p) => p.grade) : [],
     ms: now - keyAt,
     revealMs: revealAt ? now - revealAt : null,
+    // each card's own landing, ms before the plates
+    landed: revealOn.map((r) => (r ? now - r : null)),
     engineMs: now - t,
   });
   if (call && call.reroll) say('reroll', { draft: draftN, plate: has(ui.rerollSlot, 'SbhOn') });
@@ -799,14 +953,31 @@ function step(): void {
 }
 
 function tick(): void {
+  const s = Date.now();
   try {
     step();
   } catch (e) {
     fail('step', e);
   }
+  const d = Date.now() - s;
+  perf.steps++;
+  perf.sum += d;
+  if (d > perf.max) perf.max = d;
+  if (d >= 8) perf.slow++;
   tryGet(() => $.Schedule(busy ? TICK_S : IDLE_S, tick));
 }
 
 say('start', { version: SBH_VERSION, built: SBH_STAMP, loadMs: Date.now() - t0, heroes: data.heroes.length, items: data.classes.length, panels: !!ui.root && ui.plate.every(Boolean) });
+// What the game's script API offers here: decides which hover route can work and what a later build may read.
+const G: any = tryGet(() => globalThis) ?? {};
+const JS_NAMES = /^(Object|Function|Array|Number|parseFloat|parseInt|Infinity|NaN|undefined|Boolean|String|Symbol|Date|Promise|RegExp|\w*Error|JSON|Math|Intl|ArrayBuffer|\w+Array|DataView|Map|BigInt|Set|WeakMap|WeakSet|WeakRef|Proxy|Reflect|FinalizationRegistry|decodeURI\w*|encodeURI\w*|escape|unescape|eval|isFinite|isNaN|globalThis|Atomics|SharedArrayBuffer|WebAssembly|console|Iterator)$/;
+say('api', {
+  dollar: keysOf($),
+  globals: keysOf(G, 400).filter((k) => !JS_NAMES.test(k)).slice(0, 80),
+  gameui: keysOf(tryGet(() => GameUI)),
+  panel: keysOf(ui.plate[0], 200),
+  cursor: cursor(),
+  hoverCall: typeof tryGet(() => ui.plate[0].BHasHoverStyle) === 'function',
+});
 hideAll();
 tick();

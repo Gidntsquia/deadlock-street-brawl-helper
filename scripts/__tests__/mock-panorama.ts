@@ -24,6 +24,8 @@ export class P {
   parent: P | null = null;
   events = new Map<string, () => void>();
   deleted = false;
+  /** The mouse is over the panel (the test sets it). */
+  hover = false;
   /** Called by BLoadLayoutAsync; the test decides what loading does. */
   onLoad: ((path: string, panel: P) => boolean) | null = null;
 
@@ -64,6 +66,9 @@ export class P {
   }
   GetChild(i: number): P | null {
     return this.children[i] ?? null;
+  }
+  BHasHoverStyle(): boolean {
+    return this.hover;
   }
   BHasClass(c: string): boolean {
     return this.classes.has(c);
@@ -142,7 +147,7 @@ export class World {
   /** The right-card click tests are off in the shipped probe; the unit tests of that code turn them on here. */
   clickTests = true;
   /** Runs a script the way a layout include would: in its own scope, with this panel as the context. */
-  run(js: string, ctx: P, dollar: Record<string, unknown> = this.dollar(ctx)): vm.Context {
+  run(js: string, ctx: P, dollar: Record<string, unknown> = this.dollar(ctx), globals: Record<string, unknown> = {}): vm.Context {
     // The script's clock is the test's clock: Date.now() and new Date(t) both work, as in the game.
     const world = this;
     class Clock extends Date {
@@ -150,7 +155,7 @@ export class World {
         return world.clock;
       }
     }
-    const sandbox = vm.createContext({ $: dollar, Date: Clock, ...(this.clickTests ? { SBP2_CLICK_TESTS: true } : {}) });
+    const sandbox = vm.createContext({ ...globals, $: dollar, Date: Clock, ...(this.clickTests ? { SBP2_CLICK_TESTS: true } : {}) });
     vm.runInContext(js, sandbox);
     return sandbox;
   }

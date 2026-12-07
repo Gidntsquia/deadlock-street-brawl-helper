@@ -43,7 +43,13 @@ function start(hud: Hud = makeHud(HERO, ENEMIES)): { w: World; h: Hud } {
 }
 const on = (h: Hud, id: string): boolean => h.draft.FindChildTraverse(id)!.BHasClass('SbhOn');
 const txt = (h: Hud, id: string): string => h.draft.FindChildTraverse(id)!.text;
-const json = (w: World, kind: string): any[] => w.values(kind).map((v) => JSON.parse(v));
+/** A kind's lines as objects, without `t` (ms since the script loaded, on every line). */
+const json = (w: World, kind: string): any[] =>
+  w.values(kind).map((v) => {
+    const o = JSON.parse(v);
+    if (o && typeof o === 'object') delete o.t;
+    return o;
+  });
 const platesOn = (h: Hud): boolean[] => [1, 2, 3].map((i) => on(h, 'SbhSlot' + i));
 function all(p: P, out: P[] = []): P[] {
   out.push(p);
@@ -376,7 +382,7 @@ test('hovering a plate shows the breakdown rows, and the hover is logged', () =>
   const p = callFor(input, grades, reads(TAKE)).plates[0];
   assert.equal(txt(h, 'SbhTipRow0'), `${p.name}  Score: ${p.score!.toFixed(2)}`);
   p.rows.forEach((r, k) => assert.equal(txt(h, 'SbhTipRow' + (k + 1)), r));
-  assert.deepEqual(json(w, 'hover'), [{ draft: 1, slot: 1, name: p.name, rows: p.rows.length + 1 }]);
+  assert.deepEqual(json(w, 'hover'), [{ draft: 1, slot: 1, name: p.name, rows: p.rows.length + 1, via: 'event', tip: true }]);
   h.draft.FindChildTraverse('SbhPlate1')!.fire('onmouseout');
   assert.equal(on(h, 'SbhTip'), false);
 });
@@ -485,4 +491,101 @@ test('the three plate slots never lie over each other, so each plate gets its ow
   });
   assert.ok(box[0][0] + box[0][1] <= box[1][0], JSON.stringify(box));
   assert.ok(box[1][0] + box[1][1] <= box[2][0], JSON.stringify(box));
+});
+
+test('a plate whose mouse events never fire still shows its tip: by its hover style, or by the mouse position', () => {
+  const { w, h } = start();
+  deal(h, TAKE);
+  w.step(500);
+  const plate = h.draft.FindChildTraverse('SbhPlate2')!;
+  plate.hover = true;
+  w.step(100);
+  assert.equal(on(h, 'SbhTip'), true, 'hover style seen on a tick');
+  assert.equal(json(w, 'hover')[0].via, 'style');
+  plate.hover = false;
+  w.step(100);
+  assert.equal(on(h, 'SbhTip'), false);
+
+  const hud = makeHud(HERO, ENEMIES);
+  const w2 = new World();
+  const mouse = [-5, -5];
+  w2.run(js, hud.draft, w2.dollar(hud.draft), { GameUI: { GetCursorPosition: () => mouse } });
+  w2.step(100);
+  deal(hud, TAKE);
+  w2.step(900);
+  const line = json(w2, 'plate')[0];
+  assert.equal(line.draft, 1);
+  assert.deepEqual(line.cursor, [-5, -5]);
+  assert.equal(line.plates.length, 3);
+  // the stand-in does not lay panels out: put each slot where its margins say, as the game does
+  for (const i of [1, 2, 3]) {
+    const slot = hud.draft.FindChildTraverse('SbhSlot' + i)!;
+    slot.at(parseInt(slot.style.marginLeft), parseInt(slot.style.marginTop), parseInt(slot.style.width), parseInt(slot.style.height));
+  }
+  const third = hud.draft.FindChildTraverse('SbhSlot3')!;
+  mouse[0] = third.actualxoffset + 10;
+  mouse[1] = third.actualyoffset + 10;
+  w2.step(100);
+  assert.equal(on(hud, 'SbhTip'), true, 'mouse inside the third plate');
+  assert.deepEqual([json(w2, 'hover')[0].via, json(w2, 'hover')[0].slot], ['cursor', 3]);
+  mouse[0] = -5;
+  w2.step(100);
+  assert.equal(on(hud, 'SbhTip'), false);
+});
+
+test('one match logs the script API, each change of names, each card class change, plate places and the tick cost', () => {
+  const { w, h } = start();
+  const api = json(w, 'api')[0];
+  assert.ok(api.dollar.includes('Schedule') && api.panel.includes('FindChildTraverse'));
+  assert.equal(api.hoverCall, true);
+  assert.equal(json(w, 'state')[0].round, 'ROUND 1');
+  dealHidden(h, TAKE);
+  w.step(100);
+  reveal(h);
+  w.step(500);
+  const set = json(w, 'set').at(-1);
+  assert.deepEqual([set.from, set.to, set.platesUp], [[], TAKE, false]);
+  const cards = json(w, 'card').filter((c) => c.slot === 1);
+  assert.deepEqual(cards.map((c) => c.cls), ['hidden', 'reveal']);
+  assert.ok(cards[1].ms >= 0 && cards[1].ms <= 160, `reveal ${cards[1].ms} ms after the names`);
+  assert.equal(json(w, 'draft')[0].landed.length, 3);
+  h.rerolls.text = '0 Re-Rolls Remaining';
+  h.cards.forEach((c, i) => (c.FindChildTraverse('ItemName')!.text = REROLL[i]));
+  w.step(100);
+  const again = json(w, 'set').at(-1);
+  assert.deepEqual([again.from, again.to, again.platesUp, again.rerolls], [TAKE, REROLL, true, '0 Re-Rolls Remaining']);
+  h.round.text = 'ROUND 2';
+  w.step(200);
+  const perf = json(w, 'perf')[0];
+  assert.equal(perf.round, 'ROUND 1');
+  assert.ok(perf.steps > 5);
+});
+
+test('a pip that is not found says how far the search got, dumps the ability panels and is tried again', () => {
+  const hud = makeHud(HERO, ENEMIES);
+  // the bar is not built yet: the pip columns are missing when the draft opens
+  const cols = hud.pips.map((three) => three[0].parent!);
+  const homes = cols.map((c) => c.parent!);
+  cols.forEach((c, i) => (homes[i].children = homes[i].children.filter((k) => k !== c)));
+  const { w, h } = start(hud);
+  deal(h, TAKE);
+  w.step(600);
+  const first = json(w, 'pips')[0];
+  assert.ok(first.missing.length > 0);
+  assert.deepEqual(Object.keys(first.diag[0]), ['pip', 'slot', 'column', 'pill', 'spare', 'anchorAt', 'rootAt']);
+  assert.equal(first.diag[0].column, false);
+  const dump = json(w, 'pipdump')[0];
+  assert.ok(dump.hits.some((x: string) => /#abilities</.test(x)) && dump.hits.some((x: string) => /#slot_signature_1<hud_abilities/.test(x)), dump.hits.join('; '));
+  // the bar arrives: the next try marks the pills
+  cols.forEach((c, i) => homes[i].add(c));
+  w.step(1200);
+  const second = json(w, 'pips').find((l) => l.retry === 1);
+  assert.ok(second, 'a retry line');
+  assert.deepEqual(second.missing, []);
+  assert.equal(second.outlined.length, first.want.length);
+  assert.ok(second.where.every((x: any) => x.fill === '#2ec4b6'));
+  const lines = json(w, 'pips').length;
+  w.step(9000);
+  assert.equal(json(w, 'pips').filter((l) => l.retry).length, 1, 'no more tries once all are marked');
+  assert.ok(json(w, 'pips').length >= lines);
 });
