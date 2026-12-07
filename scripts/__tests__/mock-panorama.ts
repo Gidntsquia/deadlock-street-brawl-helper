@@ -248,9 +248,15 @@ export function makeHud(hero = 1, enemies = [2, 3, 4, 6]): Hud {
   const grid = new P('CitadelModsPurchasedPanel', 'ModPurchasedPanelUniversal').add(
     new P('Panel', 'ModIconsContainer').add(...[0, 1, 2].map((c) => new P('Panel', '', ['ModIconColumn']).add(...icons.slice(c * 5, c * 5 + 5)))),
   );
-  const pips = [1, 2, 3, 4].map(() => [1, 2, 3].map((t) => new P('Panel', 'AbilityUnlock' + t, ['abilityUpgradeContainer']).add(new P('Panel', '', ['abilityLevelPip']))));
-  const abilities = new P('Panel', 'abilities').add(
-    ...pips.map((three, a) => new P('Panel', 'slot_signature_' + (a + 1)).add(new P('Panel', 'AbilityButton').add(new P('Panel', 'AbilityUpgradePips').add(...three)))),
+  const pips = [1, 2, 3, 4].map(() => [1, 2, 3].map((t) => new P('Panel', 'AbilityUnlock' + t, ['abilityUpgradeContainer'])
+        .at(0, (3 - t) * 35, 60, 32)
+        .add(new P('Panel', '', ['upgradeReadyFlash']), new P('Panel', '', ['pipAndCostContainer']).add(new P('Panel', '', ['abilityLevelPip']), new P('Label', '', ['abilityUpgradeCostLabel'], String([1, 2, 5][t - 1]))))));
+  // as in the game: a first set of slot_signature_N with no pips (the ability icons), then the buttons that hold them
+  const abilities = new P('Panel', 'abilities').at(700, 900, 520, 180).add(
+    new P('Panel', 'AbilitiesContainer').add(...[1, 2, 3, 4].map((a) => new P('CitadelAbilityIcon', 'slot_signature_' + a))),
+    new P('Panel', 'hud_abilities').add(
+      ...pips.map((three, a) => new P('Panel', 'slot_signature_' + (a + 1)).at(a * 70, 0, 60, 180).add(new P('Panel', 'AbilityButton').add(new P('Panel', 'AbilityUpgradePips').at(0, 0, 60, 105).add(...three)))),
+    ),
   );
   const local = player(true, hero);
   const root = new P('CitadelHud', 'Hud').at(0, 0, 1920, 1080).add(
@@ -266,7 +272,15 @@ export function makeHud(hero = 1, enemies = [2, 3, 4, 6]): Hud {
   return { root, draft, cards, round, count, rerolls, rerollPanel, grid, icons, local, pips };
 }
 
-/** Sets three names at once on hidden cards, the way the game deals a set. */
+/** Shows the cards: `reveal` on all three, or on the first `n`. */
+export function reveal(h: Hud, n = 3): void {
+  h.cards.slice(0, n).forEach((c) => {
+    c.classes.delete('hidden');
+    c.classes.add('reveal');
+  });
+}
+
+/** Sets three names at once on hidden cards, the way the game deals a set. `reveal(h)` then shows them. */
 export function deal(h: Hud, names: string[], enhanced: boolean[] = []): void {
   h.cards.forEach((c, i) => {
     c.FindChildTraverse('ItemName')!.text = names[i];

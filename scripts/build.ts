@@ -4,7 +4,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compileScript, compileStyle, minifyCss, patchLayoutFile } from './compile.ts';
-import { draftScript, namesScript } from './draft-build.ts';
+import { draftScript, imbueScript, namesScript } from './draft-build.ts';
 import { ADDON, BUILD, DIST, EXTRACTED, INSTALL_NAME, ROOT, STAMP, VERSION, s2v, sha256 } from './lib.ts';
 import { badUiStrings, patchLayout, stripBanner } from './patch.ts';
 import { zipOne } from './zip.ts';
@@ -13,6 +13,7 @@ const STYLE = `s2r://panorama/styles/${ADDON}.vcss_c`;
 const script = (name: string): string => `s2r://panorama/scripts/${name}.vjs_c`;
 const DRAFT = `${ADDON}_draft`;
 const NAMES = `${ADDON}_names`;
+const IMBUE = `${ADDON}_imbue`;
 const layoutDir = join(EXTRACTED, 'panorama', 'layout');
 if (!existsSync(layoutDir)) throw new Error('extracted/panorama is missing: run npm run extract');
 
@@ -38,6 +39,9 @@ const draft = only('draft', layouts().filter((f) => /reroll/i.test(read(f)) && /
 // R9: the layouts that print an item's name beside its icon.
 const nameLayouts = ['tooltips/citadel_tooltip_mod_details.xml', 'popups/popup_sell_max_items.xml', 'hud_quickbuy_entry.xml'];
 for (const n of nameLayouts) if (!/id="(ModName|modNameToPurchase)"/.test(read(n))) throw new Error(`${n}: no item name label`);
+// The imbue picker: the popup with the four ability options.
+const picker = 'popups/popup_activated_ability_selection.xml';
+if (!/id="SignatureSlotMenu"/.test(read(picker)) || !/id="modNameToPurchase"/.test(read(picker))) throw new Error(`${picker}: no SignatureSlotMenu or item name label`);
 const rootTag = (name: string): string => {
   const m = /<\/([A-Za-z_]+)>\s*<\/root>\s*$/.exec(read(name));
   if (!m) throw new Error(`${name}: top panel not found`);
@@ -54,8 +58,9 @@ const patches: Record<string, Patch> = {
   [draft]: { style: STYLE, scripts: [DRAFT], snippet: snippet('draft.xml') },
 };
 for (const n of nameLayouts) patches[n] = { scripts: [NAMES] };
+patches[picker] = { scripts: [IMBUE] };
 
-const scripts: Record<string, string> = { [DRAFT]: await draftScript(), [NAMES]: namesScript() };
+const scripts: Record<string, string> = { [DRAFT]: await draftScript(), [NAMES]: namesScript(), [IMBUE]: imbueScript() };
 const css = readFileSync(join(ROOT, 'src', 'layout', `${ADDON}.css`), 'utf8');
 // Never part of this mod: a purchase listener, a focus call, a listener or panel on a card.
 for (const [name, js] of Object.entries(scripts)) {
@@ -140,6 +145,6 @@ mkdirSync(gb, { recursive: true });
 writeFileSync(join(gb, `sb-helper-${VERSION}.zip`), readFileSync(zip));
 writeFileSync(join(gb, 'description.txt'), readFileSync(join(ROOT, 'gamebanana', 'description.txt'), 'utf8').replaceAll('{VERSION}', VERSION));
 writeFileSync(join(gb, 'screenshots.txt'), readFileSync(join(ROOT, 'gamebanana', 'screenshots.txt'), 'utf8'));
-console.log(`menu layout ${menu}, draft layout ${draft}, name layouts ${nameLayouts.join(', ')}`);
+console.log(`menu layout ${menu}, draft layout ${draft}, name layouts ${nameLayouts.join(', ')}, imbue picker ${picker}`);
 for (const [name, js] of Object.entries(scripts)) console.log(`script ${name}: ${Buffer.byteLength(js)} bytes`);
 console.log(`build/${INSTALL_NAME} ${sha256(vpk).slice(0, 16)}; dist/sb-helper-${VERSION}.zip; build stamp ${STAMP}`);

@@ -22,7 +22,7 @@
 	z-index: 40;
 }
 
-.SbhVeil, .SbhRing, .SbhSlot, #SbhRerollRing, #SbhLine, #SbhTip, .SbhEnh
+.SbhVeil, .SbhRing, .SbhSlot, #SbhRerollRing, #SbhLine, #SbhTip, .SbhEnh, .SbhPip
 {
 	visibility: collapse;
 }
@@ -135,4 +135,20 @@
 {
 	font-weight: bold;
 	color: #2ec4b6;
+}
+
+.SbhPip
+{
+	background-color: #2ec4b6;
+	border-radius: 5px;
+	z-index: 70;
+}
+
+.SbhPip Label
+{
+	horizontal-align: center;
+	vertical-align: center;
+	font-size: 18px;
+	font-weight: bold;
+	color: #101314;
 }

@@ -45,6 +45,11 @@ export interface SlimData {
   pp: Packed | null;
   stats: Record<string, SlimHeroStats>;
   classes: ClassRow[];
+  /** Imbue items: hero id -> item id -> flat `[bar number 1-4, matches, wins, ...]`, from data/imbue.json. */
+  imbue: Record<string, Record<string, number[]>>;
+  /** Every imbue item id (the local abilities.vdata flag), and those that cannot go on ability 4. */
+  imbueItems: number[];
+  imbueNonUlt: number[];
 }
 
 export function unpack(ids: number[], p: Packed): { item_id: number; wins: number; matches: number }[] {

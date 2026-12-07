@@ -1,8 +1,8 @@
 // SB helper: the script of the item draft layout. Reads the draft off the game's own panels, runs the app's engine on
-// it and draws the plates, the re-roll call and the pip outlines. It adds no listener and no panel to a card, never
+// it and draws the plates, the re-roll call, the imbue suggestion and the pip marks. It adds no listener and no panel to a card, never
 // listens to a purchase event and never takes focus: everything it draws sits in its own panel beside the cards.
 import slim from '@slim';
-import { callFor, choiceOf, gradesOf, nameSlots, pillsFor, rerollsOf, roundOf, scoreText, enhancedText, unnamedLine, type Call, type Reads, type SlotName, type SlotRead } from './core.ts';
+import { callFor, choiceOf, gradesOf, imbueStats, imbueText, itemByName, nameSlots, pillsFor, plateWidth, platesTouch, suggestImbue, rerollsOf, roundOf, scoreText, enhancedText, unnamedLine, type Call, type Reads, type SlotName, type SlotRead } from './core.ts';
 import { inputFor, tierData, type SlimData } from './data.ts';
 
 declare const $: any;
@@ -23,6 +23,14 @@ const CARD_BOX = [
 const CIRCLE = 0.875;
 const PLATE_H = 40;
 const NAMES_ATTR = 'sbh_names';
+/** The hero's imbue suggestions, `item name=bar number` joined by `|`, on the topmost panel for the picker's script. */
+const IMBUE_ATTR = 'sbh_imbue';
+const CHARCOAL = '#101314';
+/** Plates show this long after the third card gains `reveal` (the game's reveal animation runs 400 ms). */
+const REVEAL_WAIT_MS = 400;
+/** With no `reveal` class ever seen on the cards, plates show this long after the names landed. */
+const NO_REVEAL_MS = 3000;
+const PIP_COST = [1, 2, 5];
 const TYPE_CLASS: [string, string][] = [
   ['isWeapon', 'weapon'],
   ['isArmor', 'vitality'],
@@ -255,6 +263,9 @@ const ui = {
   tier: [1, 2, 3].map((i) => find(ctx, `SbhTier${i}`)),
   score: [1, 2, 3].map((i) => find(ctx, `SbhScore${i}`)),
   enh: [1, 2, 3].map((i) => find(ctx, `SbhEnh${i}`)),
+  imb: [1, 2, 3].map((i) => find(ctx, `SbhImb${i}`)),
+  pip: Array.from({ length: 12 }, (_, i) => find(ctx, `SbhPip${i}`)),
+  pipCost: Array.from({ length: 12 }, (_, i) => find(ctx, `SbhPipCost${i}`)),
   veil: [1, 2, 3].map((i) => find(ctx, `SbhVeil${i}`)),
   ring: [1, 2, 3].map((i) => find(ctx, `SbhRing${i}`)),
   rerollSlot: find(ctx, 'SbhRerollSlot'),
@@ -270,6 +281,31 @@ interface Shown {
   call: Call | null;
   line: string;
   n: number;
+  imbue: (Imbue | null)[];
+}
+interface Imbue {
+  item: string;
+  bar: number;
+  ability: string;
+}
+const abilityNames = new Map<string, string>();
+for (const a of data.abilities as { class_name: string; name: string }[]) abilityNames.set(a.class_name, a.name);
+/** The ability to put this card's item on, or null: not an imbue item, or no rows for the hero. */
+function imbueFor(hero: number, name: string): Imbue | null {
+  const item = itemByName(data.items as any, name);
+  if (!item || data.imbueItems.indexOf(item.id) < 0) return null;
+  const bar = suggestImbue(imbueStats(data.imbue[String(hero)]?.[String(item.id)]), data.imbueNonUlt.indexOf(item.id) >= 0);
+  if (!bar) return null;
+  const h = data.heroes.find((x) => x.id === hero);
+  return { item: item.name, bar, ability: (h && abilityNames.get(h.abilities[bar - 1])) || '' };
+}
+function publishImbue(hero: number): void {
+  const out: string[] = [];
+  for (const id of data.imbueItems) {
+    const s = imbueFor(hero, nameOf(id));
+    if (s) out.push(`${s.item}=${s.bar}`);
+  }
+  tryGet(() => hud().SetAttributeString(IMBUE_ATTR, out.join('|')));
 }
 let shown: Shown | null = null;
 let hovered = 0;
@@ -283,6 +319,7 @@ function cardBox(cards: Panel[], i: number): Box {
   const b = relPos(cards[i]);
   return b && b.w > 50 && b.h > 50 ? b : CARD_BOX[i];
 }
+const SLOT_W = 800;
 function hideAll(): void {
   for (let i = 0; i < 3; i++) {
     setClass(ui.slot[i], 'SbhOn', false);
@@ -305,7 +342,8 @@ function layout(cards: Panel[]): void {
     const d = Math.round(b.w * CIRCLE);
     const cx = b.x + (b.w - d) / 2 - o.x;
     const cy = b.y + (b.h - d) / 2 - o.y;
-    place(ui.slot[i], { x: b.x - o.x, y: Math.round(cy - PLATE_H - 6), w: b.w, h: PLATE_H });
+    // the slot is wider than the card so a plate with an imbue cell is not cut; the plate sits centred in it
+    place(ui.slot[i], { x: b.x - o.x - Math.round((SLOT_W - b.w) / 2), y: Math.round(cy - PLATE_H - 6), w: SLOT_W, h: PLATE_H });
     place(ui.veil[i], { x: Math.round(cx), y: Math.round(cy), w: d, h: d });
     place(ui.ring[i], { x: Math.round(cx) - 3, y: Math.round(cy) - 3, w: d + 6, h: d + 6 });
     bottom = Math.max(bottom, b.y + b.h - o.y);
@@ -324,8 +362,24 @@ function layout(cards: Panel[]): void {
 function draw(cards: Panel[]): void {
   if (!shown) return;
   const call = shown.call;
+  // the imbue cell drops the ability name when two plates would touch
+  const cells = [0, 1, 2].map((i) => {
+    const p = call ? call.plates[i] : null;
+    const im = shown!.imbue[i];
+    return p ? [p.grade, scoreText(p.score), p.enhanced && p.score !== null ? enhancedText(p.enhancedBonus) : '', im ? imbueText(im.bar, im.ability, false) : ''] : [];
+  });
+  const short = platesTouch(
+    [0, 1, 2].map((i) => {
+      const b = cardBox(cards, i);
+      return { cx: b.x + b.w / 2, y: b.y, w: cells[i].length ? plateWidth(cells[i]) : 0 };
+    }),
+    PLATE_H,
+  );
   for (let i = 0; i < 3; i++) {
     const p = call ? call.plates[i] : null;
+    const im = p ? shown.imbue[i] : null;
+    setText(ui.imb[i], im ? imbueText(im.bar, im.ability, short) : '');
+    setClass(ui.imb[i], 'SbhOn', !!im);
     setClass(ui.slot[i], 'SbhOn', !!p);
     if (!p) {
       setClass(ui.veil[i], 'SbhOn', false);
@@ -374,60 +428,166 @@ ui.plate.forEach((p, i) => {
 });
 
 // ---- pips -----------------------------------------------------------------------------------------------------
+// A mark is the game's own pill restyled inline (teal fill, charcoal cost). When the pill is not found or the style
+// call throws, one of the mod's own panels (SbhPip0..11, in SbhRoot) is drawn over the pill's place instead.
 interface PipMark {
-  box: Panel;
-  mark: Panel;
   ability: number;
   tier: number;
+  how: 'style' | 'overlay';
+  /** The game's AbilityUnlockN panel; null when only its place is known. */
+  box: Panel;
+  label: Panel;
+  /** The mod's own pill and the game panel it follows. */
+  over: Panel;
+  anchor: Panel;
 }
 let pipMarks: PipMark[] = [];
 let pipRound = '';
 function pipBought(box: Panel): boolean {
+  if (!box) return false;
   if (has(box, 'hasAbilityUpgrade')) return true;
   return kids(box).some((k) => has(k, 'hasAbilityUpgrade'));
 }
+/** The four `slot_signature_N` panels that hold the pips, found anew from the panel `abilities` (nothing kept from an earlier draft). */
+function pipSlots(): Panel[] {
+  const out: Panel[] = [null, null, null, null];
+  let top = ctx;
+  for (let i = 0; i < 40; i++) {
+    const up = parentOf(top);
+    if (!up) break;
+    top = up;
+  }
+  const root = find(top, 'abilities');
+  if (!root) return out;
+  const stack: Panel[] = [root];
+  let seen = 0;
+  while (stack.length && seen++ < 800) {
+    const p = stack.pop();
+    const m = /^slot_signature_([1-4])$/.exec(String(tryGet(() => p.id) ?? ''));
+    if (m) {
+      // the bar holds a second set of slots with these ids and no pips: only one with AbilityUpgradePips counts
+      if (!out[Number(m[1]) - 1] && find(p, 'AbilityUpgradePips')) out[Number(m[1]) - 1] = p;
+      continue;
+    }
+    const ks = kids(p);
+    for (let k = ks.length - 1; k >= 0; k--) stack.push(ks[k]);
+  }
+  return out;
+}
+function costLabel(box: Panel): Panel {
+  const stack: Panel[] = kids(box);
+  let seen = 0;
+  while (stack.length && seen++ < 20) {
+    const p = stack.pop();
+    if (has(p, 'abilityUpgradeCostLabel')) return p;
+    for (const k of kids(p)) stack.push(k);
+  }
+  return null;
+}
+/** A panel's box in screen px, summed up to the topmost panel. */
+function absPos(p: Panel): Box | null {
+  let x = 0;
+  let y = 0;
+  let q = p;
+  for (let i = 0; i < 40 && q; i++) {
+    const dx = tryGet(() => q.actualxoffset);
+    const dy = tryGet(() => q.actualyoffset);
+    if (typeof dx !== 'number' || typeof dy !== 'number' || !(Math.abs(dx) < 1e7) || !(Math.abs(dy) < 1e7)) return null;
+    x += dx;
+    y += dy;
+    q = parentOf(q);
+  }
+  const w = tryGet(() => p.actuallayoutwidth);
+  const h = tryGet(() => p.actuallayoutheight);
+  if (typeof w !== 'number' || typeof h !== 'number' || !w || !h) return null;
+  return { x, y, w, h };
+}
+/** Puts the mod's pill over the game's pill (or over its third of the pip column when the pill itself was not found). */
+function placeOver(m: PipMark): boolean {
+  const a = absPos(m.anchor);
+  const r = absPos(ui.root);
+  if (!a || !r) return false;
+  let s = tryGet(() => ctx.actualuiscale_x);
+  if (typeof s !== 'number' || !s) s = 1;
+  const whole = m.anchor !== m.box;
+  const h = whole ? a.h / 3 : a.h;
+  const y = whole ? a.y + a.h - m.tier * h : a.y;
+  const q = (n: number): number => Math.round(n / (s as number));
+  place(m.over, { x: q(a.x - r.x), y: q(y - r.y), w: q(a.w), h: q(h) });
+  return true;
+}
+function unmark(m: PipMark): void {
+  if (m.how === 'style') {
+    tryGet(() => (m.box.style.backgroundColor = null));
+    if (m.label) {
+      tryGet(() => (m.label.style.color = null));
+      tryGet(() => (m.label.style.opacity = null));
+    }
+  } else setClass(m.over, 'SbhOn', false);
+}
 function clearPips(why: string): void {
   if (!pipMarks.length) return;
-  for (const m of pipMarks) tryGet(() => m.mark.DeleteAsync(0));
+  for (const m of pipMarks) unmark(m);
   say('pips', { removed: pipMarks.length, why });
   pipMarks = [];
 }
 function markPips(hero: number, round: number, n: number): void {
   const want = pillsFor(data.stats[String(hero)]?.pills ?? null, round);
-  const made: string[] = [];
+  const outlined: { pip: string; how: string }[] = [];
   const bought: string[] = [];
-  const missing: string[] = [];
+  const missing: { pip: string; why: string }[] = [];
+  const slots = pipSlots();
+  const next: PipMark[] = [];
   for (const w of want) {
-    const tag = `${w.ability + 1}:${w.tier}`;
-    if (pipMarks.some((m) => m.ability === w.ability && m.tier === w.tier)) continue;
-    const slot = find(hudPanel('abilities') || hud(), `slot_signature_${w.ability + 1}`);
-    const box = find(find(slot, 'AbilityUpgradePips') || slot, `AbilityUnlock${w.tier}`);
-    if (!box) {
-      missing.push(tag);
+    const pip = `${w.ability + 1}:${w.tier}`;
+    const column = find(slots[w.ability], 'AbilityUpgradePips');
+    const box = find(column, `AbilityUnlock${w.tier}`);
+    const old = pipMarks.find((m) => m.ability === w.ability && m.tier === w.tier);
+    if (box && pipBought(box)) {
+      if (old) unmark(old);
+      bought.push(pip);
       continue;
     }
-    if (pipBought(box)) {
-      bought.push(tag);
+    if (old && old.box === box && (old.how === 'style' || old.anchor === (box || column))) {
+      next.push(old);
+      outlined.push({ pip, how: old.how });
       continue;
     }
-    const mark = tryGet(() => $.CreatePanel('Panel', box, 'SbhPip'));
-    if (!mark) {
-      missing.push(tag);
-      continue;
+    if (old) unmark(old);
+    const m: PipMark = { ability: w.ability, tier: w.tier, how: 'style', box, label: box ? costLabel(box) : null, over: null, anchor: null };
+    let why = box ? '' : 'lookup';
+    if (box) {
+      try {
+        box.style.backgroundColor = TEAL;
+        if (m.label) {
+          m.label.style.color = CHARCOAL;
+          m.label.style.opacity = '1';
+        }
+      } catch (e) {
+        why = 'style';
+        unmark(m);
+        fail('pip style', e);
+      }
     }
-    try {
-      mark.hittest = false;
-      mark.style.width = '100%';
-      mark.style.height = '100%';
-      mark.style.border = `2px solid ${TEAL}`;
-      mark.style.borderRadius = '100px';
-    } catch (e) {
-      fail('pip style', e);
+    if (why) {
+      m.how = 'overlay';
+      m.anchor = box || column;
+      const used = next.map((x) => x.over);
+      const k = ui.pip.findIndex((p) => p && used.indexOf(p) < 0);
+      m.over = k < 0 ? null : ui.pip[k];
+      if (!m.anchor || !m.over || !placeOver(m)) {
+        missing.push({ pip, why });
+        continue;
+      }
+      setText(ui.pipCost[k], String(PIP_COST[w.tier - 1]));
+      setClass(m.over, 'SbhOn', true);
     }
-    pipMarks.push({ box, mark, ability: w.ability, tier: w.tier });
-    made.push(tag);
+    next.push(m);
+    outlined.push({ pip, how: m.how });
   }
-  say('pips', { draft: n, round, want: want.map((w) => `${w.ability + 1}:${w.tier}`), outlined: made, bought, missing });
+  for (const m of pipMarks) if (next.indexOf(m) < 0 && !want.some((w) => w.ability === m.ability && w.tier === m.tier)) unmark(m);
+  pipMarks = next;
+  say('pips', { draft: n, round, want: want.map((w) => `${w.ability + 1}:${w.tier}`), outlined, bought, missing });
 }
 function watchPips(rt: string): void {
   if (rt !== pipRound) {
@@ -438,9 +598,12 @@ function watchPips(rt: string): void {
   const keep: PipMark[] = [];
   for (const m of pipMarks) {
     if (pipBought(m.box)) {
-      tryGet(() => m.mark.DeleteAsync(0));
+      unmark(m);
       say('pips', { removed: 1, why: 'bought', pip: `${m.ability + 1}:${m.tier}` });
-    } else keep.push(m);
+    } else {
+      if (m.how === 'overlay') placeOver(m);
+      keep.push(m);
+    }
   }
   pipMarks = keep;
 }
@@ -450,6 +613,9 @@ let draftN = 0;
 let lastKey = '';
 let keyAt = 0;
 let keyTicks = 0;
+/** When the tick first saw all three cards of this set with the class `reveal`; 0 until then. */
+let revealAt = 0;
+let resumeChecked = false;
 /** The set a pick or a dismiss was seen on: never advised again. */
 let spentKey = '';
 const stale = [false, false, false];
@@ -468,6 +634,7 @@ function step(): void {
     warmHero = hero;
     const input = inputFor(data, hero);
     if (input) gradesOf(tierData(data), input.items);
+    publishImbue(hero);
   }
   const cards = cardPanels();
   const names = cards.map((c) => text(find(c, 'ItemName')).trim());
@@ -478,8 +645,10 @@ function step(): void {
     lastKey = key;
     keyAt = Date.now();
     keyTicks = 0;
+    revealAt = 0;
     cards.forEach((c, i) => (stale[i] = has(c, 'selected') || has(c, 'dismiss')));
   } else keyTicks++;
+  if (key && !revealAt && cards.every((c) => has(c, 'reveal'))) revealAt = Date.now();
   let gone = false;
   cards.forEach((c, i) => {
     const sel = has(c, 'selected');
@@ -505,6 +674,8 @@ function step(): void {
   }
   // the names must hold for one more tick: the game may set the three labels a frame apart
   if (keyTicks < 1) return;
+  // plates wait for the cards: 400 ms after the third card gained `reveal`
+  if (!shown && (revealAt ? Date.now() - revealAt < REVEAL_WAIT_MS : Date.now() - keyAt < NO_REVEAL_MS)) return;
   const countText = text(find(ctx, 'CountLabel'));
   const rerollText = text(find(ctx, 'ReRollCount'));
   const depleted = has(find(ctx, 'ReRollPanel'), 'depleted');
@@ -554,7 +725,13 @@ function step(): void {
       line = 'Advice failed. See console.log';
     }
   }
-  shown = { key, sig, call, line, n: draftN };
+  if (isNew && !resumeChecked) {
+    // the first draft since the script loaded: past round 1 the game was restarted (or the HUD reloaded) mid-match
+    resumeChecked = true;
+    if (round > 1) say('resume', { round, named: named.filter((s) => s.id !== null).length, slots: named.length, saved: seen.length });
+  }
+  const imbue = cards.map((_, i) => (call && call.plates[i] && hero ? imbueFor(hero, names[i]) : null));
+  shown = { key, sig, call, line, n: draftN, imbue };
   draw(cards);
   const now = Date.now();
   say('draft', {
@@ -565,9 +742,11 @@ function step(): void {
     scores: call ? call.plates.map((p) => (p.score === null ? null : Math.round(p.score * 100) / 100)) : [],
     grades: call ? call.plates.map((p) => p.grade) : [],
     ms: now - keyAt,
+    revealMs: revealAt ? now - revealAt : null,
     engineMs: now - t,
   });
   if (call && call.reroll) say('reroll', { draft: draftN, plate: has(ui.rerollSlot, 'SbhOn') });
+  if (isNew) imbue.forEach((im, i) => im && say('imbue', { draft: draftN, slot: i + 1, item: im.item, bar: im.bar, ability: im.ability, picker: false }));
   if (isNew && hero) markPips(hero, round, draftN);
 }
 

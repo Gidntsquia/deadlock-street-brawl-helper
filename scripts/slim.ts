@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { abilityPanelFor, brawlAbilityOrder } from '@app/src/brawl/abilities';
 import type { BrawlInput } from '@app/src/brawl/types';
 import type { ClassRow, Packed, SlimData, SlimHeroStats } from '../src/draft/data.ts';
-import { APP, EXTRACTED, VERSION } from './lib.ts';
+import type { ImbueFile } from './fetch-imbue.ts';
+import { APP, EXTRACTED, ROOT, VERSION } from './lib.ts';
 
 type Row = { item_id: number; wins: number; matches: number };
 const json = (...rel: string[]): any => JSON.parse(readFileSync(join(APP, 'public', 'data', ...rel), 'utf8'));
@@ -25,6 +26,50 @@ export function cssClasses(vdata: string): Map<string, string> {
     if (cls && key) out.set(key, cls[1]);
   }
   return out;
+}
+
+const IMBUE_FLAGS = ['CITADEL_TARGET_ABILITY_BEHAVIOR_IMBUE_ACTIVE', 'CITADEL_TARGET_ABILITY_BEHAVIOR_IMBUE_ACTIVE_NON_ULT', 'CITADEL_TARGET_ABILITY_BEHAVIOR_IMBUE_MODIFIER_VALUE'];
+/** Item class name -> true when it cannot go on ability 4, for every item whose `m_TargetAbilityEffectsToApply` is an imbue flag. */
+export function imbueFlags(vdata: string): Map<string, boolean> {
+  const out = new Map<string, boolean>();
+  let key = '';
+  for (const line of vdata.split('\n')) {
+    const top = /^\t([A-Za-z0-9_]+) = *$/.exec(line.replace(/\r$/, ''));
+    if (top) {
+      key = top[1];
+      continue;
+    }
+    const m = /^\t\tm_TargetAbilityEffectsToApply = "([^"]*)"/.exec(line);
+    if (!m || !key) continue;
+    const flags = m[1].split('|').map((f) => f.trim());
+    if (flags.some((f) => IMBUE_FLAGS.includes(f))) out.set(key, flags.includes('CITADEL_TARGET_ABILITY_BEHAVIOR_IMBUE_ACTIVE_NON_ULT'));
+  }
+  return out;
+}
+
+export const IMBUE_JSON = join(ROOT, 'data', 'imbue.json');
+export function imbueFile(): ImbueFile {
+  if (!existsSync(IMBUE_JSON)) throw new Error(`${IMBUE_JSON} is missing: run npm run fetch-imbue`);
+  return JSON.parse(readFileSync(IMBUE_JSON, 'utf8'));
+}
+
+/** The imbue part of the script's data: only imbue items, only the hero's own four abilities, by bar number. */
+export function imbueData(full: FullData, vdata: string, file: ImbueFile): Pick<SlimData, 'imbue' | 'imbueItems' | 'imbueNonUlt'> {
+  const flags = imbueFlags(vdata);
+  const items = full.items.filter((i) => flags.has(i.class_name) && !i.disabled);
+  const ids = new Set<number>(items.map((i) => i.id));
+  const abilityId = new Map<string, number>(full.abilities.map((a) => [a.class_name, a.id]));
+  const imbue: SlimData['imbue'] = {};
+  for (const h of full.heroes) {
+    const bar = new Map<number, number>((h.abilities as string[]).map((cls, k) => [abilityId.get(cls) ?? -1, k + 1]));
+    for (const r of file.rows) {
+      if (r.hero !== h.id || !ids.has(r.item)) continue;
+      const n = bar.get(r.ability);
+      if (!n) continue;
+      ((imbue[String(h.id)] ??= {})[String(r.item)] ??= []).push(n, r.matches, r.wins);
+    }
+  }
+  return { imbue, imbueItems: items.map((i) => i.id), imbueNonUlt: items.filter((i) => flags.get(i.class_name)).map((i) => i.id) };
 }
 
 export const VDATA = join(EXTRACTED, 'vdata', 'scripts', 'abilities.vdata');
@@ -81,7 +126,7 @@ export function pillRoundsOf(input: BrawlInput): number[] | null {
   return any ? out : null;
 }
 
-export function slimData(full: FullData = fullData(), vdata?: string): SlimData {
+export function slimData(full: FullData = fullData(), vdata?: string, imbue: ImbueFile = imbueFile()): SlimData {
   if (vdata === undefined) {
     if (!existsSync(VDATA)) throw new Error(`${VDATA} is missing: run npm run extract`);
     vdata = readFileSync(VDATA, 'utf8');
@@ -167,5 +212,6 @@ export function slimData(full: FullData = fullData(), vdata?: string): SlimData 
     pp,
     stats,
     classes: classRows(full.items, cssClasses(vdata)),
+    ...imbueData(full, vdata, imbue),
   };
 }

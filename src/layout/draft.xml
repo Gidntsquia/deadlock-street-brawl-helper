@@ -11,6 +11,7 @@
 			<Label id="SbhTier1" class="SbhTier" hittest="false" text="" />
 			<Label id="SbhScore1" class="SbhScore" hittest="false" text="" />
 			<Label id="SbhEnh1" class="SbhEnh" hittest="false" text="" />
+			<Label id="SbhImb1" class="SbhEnh SbhImb" hittest="false" text="" />
 		</Panel>
 	</Panel>
 	<Panel id="SbhSlot2" class="SbhSlot" hittest="false">
@@ -18,6 +19,7 @@
 			<Label id="SbhTier2" class="SbhTier" hittest="false" text="" />
 			<Label id="SbhScore2" class="SbhScore" hittest="false" text="" />
 			<Label id="SbhEnh2" class="SbhEnh" hittest="false" text="" />
+			<Label id="SbhImb2" class="SbhEnh SbhImb" hittest="false" text="" />
 		</Panel>
 	</Panel>
 	<Panel id="SbhSlot3" class="SbhSlot" hittest="false">
@@ -25,12 +27,49 @@
 			<Label id="SbhTier3" class="SbhTier" hittest="false" text="" />
 			<Label id="SbhScore3" class="SbhScore" hittest="false" text="" />
 			<Label id="SbhEnh3" class="SbhEnh" hittest="false" text="" />
+			<Label id="SbhImb3" class="SbhEnh SbhImb" hittest="false" text="" />
 		</Panel>
 	</Panel>
 	<Panel id="SbhRerollSlot" class="SbhSlot" hittest="false" hittestchildren="false">
 		<Panel id="SbhRerollPlate" class="SbhPlate SbhTake" hittest="false">
 			<Label class="SbhTier" hittest="false" text="RE-ROLL" />
 		</Panel>
+	</Panel>
+	<Panel id="SbhPip0" class="SbhPip" hittest="false" hittestchildren="false">
+		<Label id="SbhPipCost0" hittest="false" text="" />
+	</Panel>
+	<Panel id="SbhPip1" class="SbhPip" hittest="false" hittestchildren="false">
+		<Label id="SbhPipCost1" hittest="false" text="" />
+	</Panel>
+	<Panel id="SbhPip2" class="SbhPip" hittest="false" hittestchildren="false">
+		<Label id="SbhPipCost2" hittest="false" text="" />
+	</Panel>
+	<Panel id="SbhPip3" class="SbhPip" hittest="false" hittestchildren="false">
+		<Label id="SbhPipCost3" hittest="false" text="" />
+	</Panel>
+	<Panel id="SbhPip4" class="SbhPip" hittest="false" hittestchildren="false">
+		<Label id="SbhPipCost4" hittest="false" text="" />
+	</Panel>
+	<Panel id="SbhPip5" class="SbhPip" hittest="false" hittestchildren="false">
+		<Label id="SbhPipCost5" hittest="false" text="" />
+	</Panel>
+	<Panel id="SbhPip6" class="SbhPip" hittest="false" hittestchildren="false">
+		<Label id="SbhPipCost6" hittest="false" text="" />
+	</Panel>
+	<Panel id="SbhPip7" class="SbhPip" hittest="false" hittestchildren="false">
+		<Label id="SbhPipCost7" hittest="false" text="" />
+	</Panel>
+	<Panel id="SbhPip8" class="SbhPip" hittest="false" hittestchildren="false">
+		<Label id="SbhPipCost8" hittest="false" text="" />
+	</Panel>
+	<Panel id="SbhPip9" class="SbhPip" hittest="false" hittestchildren="false">
+		<Label id="SbhPipCost9" hittest="false" text="" />
+	</Panel>
+	<Panel id="SbhPip10" class="SbhPip" hittest="false" hittestchildren="false">
+		<Label id="SbhPipCost10" hittest="false" text="" />
+	</Panel>
+	<Panel id="SbhPip11" class="SbhPip" hittest="false" hittestchildren="false">
+		<Label id="SbhPipCost11" hittest="false" text="" />
 	</Panel>
 	<Label id="SbhLine" hittest="false" text="" />
 	<Panel id="SbhTip" hittest="false" hittestchildren="false">

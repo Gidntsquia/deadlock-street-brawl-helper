@@ -1,5 +1,5 @@
-// Builds the mod's two scripts as text: the draft script (the app's engine, every hero's slimmed data and the
-// Panorama glue in one file) and the small names script. Used by the build and by the tests.
+// Builds the mod's three scripts as text: the draft script (the app's engine, every hero's slimmed data and the
+// Panorama glue in one file), the small names script and the imbue picker's script. Used by the build and by the tests.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { build } from 'esbuild';
@@ -29,4 +29,7 @@ export async function draftScript(): Promise<string> {
 }
 export function namesScript(): string {
   return readFileSync(join(ROOT, 'src', 'names', 'sb_helper_names.js'), 'utf8');
+}
+export function imbueScript(): string {
+  return readFileSync(join(ROOT, 'src', 'imbue', 'sb_helper_imbue.js'), 'utf8');
 }

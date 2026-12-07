@@ -8,7 +8,7 @@ import { draftScript } from '../draft-build.ts';
 import { MAX_SCREENS, MAX_WORDS, NO_LINES, analyse, parseLog, screens, writeReport } from '../report.ts';
 import { candidatesOf } from '../../src/draft/core.ts';
 import { slimData } from '../slim.ts';
-import { World, deal, makeHud, setIcon } from './mock-panorama.ts';
+import { World, deal, makeHud, reveal, setIcon } from './mock-panorama.ts';
 
 const js = await draftScript();
 const slim = slimData();
@@ -28,7 +28,8 @@ function play(sets: string[][], round: number, opts: { hover?: boolean; unnamed?
   sets.forEach((names, i) => {
     h.count.text = `CHOICE ${i + 1} OF 3`;
     deal(h, names);
-    w.step(300);
+    reveal(h);
+    w.step(500);
     if (opts.hover && i === 0) h.draft.FindChildTraverse('SbhPlate2')!.fire('onmouseover');
     h.cards[0].classes.add('selected');
     w.step(100);

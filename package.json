@@ -1,6 +1,6 @@
 {
   "name": "deadlock-street-brawl-mod",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "Street Brawl advice mod: plates, re-roll call and pip marks in game, owned items read from the grid",
@@ -8,6 +8,7 @@
     "setup": "tsx scripts/setup.ts",
     "extract": "tsx scripts/extract.ts",
     "build": "tsx scripts/build.ts",
+    "fetch-imbue": "tsx scripts/fetch-imbue.ts",
     "report": "tsx scripts/report.ts",
     "pictures": "tsx scripts/pictures.ts",
     "log:watch": "tsx scripts/watch.ts",

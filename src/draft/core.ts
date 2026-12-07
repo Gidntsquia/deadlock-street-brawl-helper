@@ -226,3 +226,54 @@ export function pillsFor(pills: number[] | null, round: number): { ability: numb
   });
   return out;
 }
+
+// ---- imbue ----------------------------------------------------------------------------------------------------
+
+/** One ability an imbue item was put on: its place on the bar (1 to 4), matches and wins. */
+export interface ImbueStat {
+  bar: number;
+  matches: number;
+  wins: number;
+}
+export const IMBUE_MIN_MATCHES = 200;
+
+/**
+ * The ability to imbue: the best win rate among abilities with 200 or more matches; with none at 200, the one with
+ * the most matches; 0 with no rows. `nonUlt`: the item cannot go on ability 4.
+ */
+export function suggestImbue(rows: ImbueStat[], nonUlt: boolean): number {
+  const ok = rows.filter((r) => r.bar >= 1 && r.bar <= (nonUlt ? 3 : 4) && r.matches > 0);
+  if (!ok.length) return 0;
+  const enough = ok.filter((r) => r.matches >= IMBUE_MIN_MATCHES);
+  const best = enough.length
+    ? enough.reduce((a, b) => (b.wins / b.matches > a.wins / a.matches ? b : a))
+    : ok.reduce((a, b) => (b.matches > a.matches ? b : a));
+  return best.bar;
+}
+
+/** Flat `[bar, matches, wins, ...]` rows (the form the script's data carries) as objects. */
+export function imbueStats(flat: number[] | undefined | null): ImbueStat[] {
+  const out: ImbueStat[] = [];
+  if (flat) for (let i = 0; i + 2 < flat.length; i += 3) out.push({ bar: flat[i], matches: flat[i + 1], wins: flat[i + 2] });
+  return out;
+}
+
+/** The plate's last cell on an imbue card. */
+export const imbueText = (bar: number, ability: string, short: boolean): string => (short || !ability ? `Imbue: ${bar}` : `Imbue: ${bar} ${ability}`);
+
+/** Rough width in layout px of a plate holding these cells (20 px text, 8 px between cells, 10 px padding each side). */
+export function plateWidth(cells: string[]): number {
+  return 22 + cells.filter(Boolean).reduce((w, c) => w + c.length * 10.5 + 10, 0);
+}
+
+/** True when two plates (centre x, top y, width) would touch or overlap: closer than 8 px on the same row. */
+export function platesTouch(plates: { cx: number; y: number; w: number }[], h: number): boolean {
+  for (let i = 0; i < plates.length; i++)
+    for (let j = i + 1; j < plates.length; j++) {
+      const a = plates[i];
+      const b = plates[j];
+      if (!a.w || !b.w || Math.abs(a.y - b.y) >= h) continue;
+      if (Math.abs(a.cx - b.cx) < (a.w + b.w) / 2 + 8) return true;
+    }
+  return false;
+}

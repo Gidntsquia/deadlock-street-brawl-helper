@@ -1,11 +1,17 @@
 // The built draft script, run against a HUD in the shape the probe confirmed.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { callFor, candidatesOf, gradesOf, pillsFor, type Reads } from '../../src/draft/core.ts';
+import { callFor, candidatesOf, gradesOf, imbueStats, pillsFor, suggestImbue, type Reads } from '../../src/draft/core.ts';
 import { inputFor, tierData } from '../../src/draft/data.ts';
-import { draftScript, namesScript } from '../draft-build.ts';
+import { draftScript, imbueScript, namesScript } from '../draft-build.ts';
 import { slimData } from '../slim.ts';
-import { P, World, deal, makeHud, setIcon, type Hud } from './mock-panorama.ts';
+import { P, World, deal as dealHidden, makeHud, reveal, setIcon, type Hud } from './mock-panorama.ts';
+
+/** A set dealt and shown at once; the plates then come 400 ms later. */
+function deal(h: Hud, names: string[], enhanced: boolean[] = []): void {
+  dealHidden(h, names, enhanced);
+  reveal(h);
+}
 
 const js = await draftScript();
 const slim = slimData();
@@ -45,19 +51,30 @@ function all(p: P, out: P[] = []): P[] {
   return out;
 }
 
-test('three plates appear together within 400 ms of the names, with the app\'s call', () => {
+test('three plates appear together 400 to 500 ms after the third card gains reveal, never earlier', () => {
   const { w, h } = start();
-  assert.match(w.values('start')[0], /"version":"0\.3\.0"/);
+  assert.match(w.values('start')[0], /"version":"0\.4\.0"/);
   assert.deepEqual(platesOn(h), [false, false, false]);
-  deal(h, TAKE);
-  w.step(40);
-  const early = platesOn(h);
-  assert.ok(early.every((x) => x === early[0]), 'never a partial set of plates');
-  w.step(360);
-  assert.deepEqual(platesOn(h), [true, true, true]);
+  dealHidden(h, TAKE);
+  // the names are up but the cards are not: no plate, however long
+  w.step(1000);
+  assert.deepEqual(platesOn(h), [false, false, false]);
+  reveal(h, 2);
+  w.step(600);
+  assert.deepEqual(platesOn(h), [false, false, false], 'two cards shown: still no plate');
+  reveal(h);
+  const at = w.clock;
+  let first = 0;
+  for (let t = 0; t < 600 && !first; t += 10) {
+    w.step(10);
+    const p = platesOn(h);
+    assert.ok(p.every((x) => x === p[0]), 'never a partial set of plates');
+    if (p[0]) first = w.clock - at;
+  }
+  assert.ok(first >= 400 && first <= 500, `plates ${first} ms after the third reveal`);
   const want = callFor(input, grades, reads(TAKE));
   const d = json(w, 'draft')[0];
-  assert.ok(d.ms <= 400, `plates after ${d.ms} ms`);
+  assert.ok(d.revealMs >= 400 && d.revealMs <= 500, `revealMs ${d.revealMs}`);
   assert.equal(d.call, want.call);
   assert.deepEqual(d.enemies, ENEMIES);
   assert.deepEqual([d.hero, d.round, d.choice, d.rerolls], [HERO, 1, 1, 1]);
@@ -73,7 +90,7 @@ test('three plates appear together within 400 ms of the names, with the app\'s c
   assert.equal(on(h, 'SbhRerollSlot'), false);
   // the plate sits above its card's circle, the ring on the circle
   const slot = h.draft.FindChildTraverse('SbhSlot2')!;
-  assert.deepEqual([slot.style.marginLeft, slot.style.marginTop, slot.style.width], ['760px', '208px', '400px']);
+  assert.deepEqual([slot.style.marginLeft, slot.style.marginTop, slot.style.width], ['560px', '208px', '800px']);
   const ring = h.draft.FindChildTraverse('SbhRing2')!;
   assert.deepEqual([ring.style.marginLeft, ring.style.marginTop, ring.style.width], ['782px', '251px', '356px']);
 });
@@ -81,7 +98,7 @@ test('three plates appear together within 400 ms of the names, with the app\'s c
 test('nothing is added to a card and no game event is listened to', () => {
   const { w, h } = start();
   deal(h, TAKE);
-  w.step(300);
+  w.step(500);
   for (const c of h.cards) {
     assert.equal(c.children.length, 2);
     for (const p of all(c)) assert.equal(p.events.size, 0);
@@ -97,7 +114,7 @@ test('nothing is added to a card and no game event is listened to', () => {
 test('a name that matches no item gets a grey ? plate and no re-roll call', () => {
   const { w, h } = start();
   deal(h, [TAKE[0], 'Not An Item', TAKE[2]]);
-  w.step(200);
+  w.step(500);
   assert.deepEqual(platesOn(h), [true, true, true]);
   assert.equal(txt(h, 'SbhTier2'), '?');
   assert.equal(txt(h, 'SbhScore2'), '?');
@@ -108,7 +125,7 @@ test('a name that matches no item gets a grey ? plate and no re-roll call', () =
 test('plates go when a card is selected or dismissed, the pick is logged, and the old names are not advised again', () => {
   const { w, h } = start();
   deal(h, TAKE, [false, true, false]);
-  w.step(200);
+  w.step(500);
   assert.match(txt(h, 'SbhEnh2'), /^Enhanced \+\d+\.\d\d$/);
   assert.equal(on(h, 'SbhEnh2'), true);
   assert.equal(on(h, 'SbhEnh1'), false);
@@ -126,10 +143,10 @@ test('plates go when a card is selected or dismissed, the pick is logged, and th
   // the new names land while the old selected and dismiss classes are still on the cards
   const next = [TAKE[2], TAKE[0], pool[pool.length - 1]];
   h.cards.forEach((c, i) => (c.FindChildTraverse('ItemName')!.text = next[i]));
-  w.step(200);
+  w.step(600);
   assert.deepEqual(platesOn(h), [true, true, true]);
   for (const c of h.cards) for (const s of ['selected', 'dismiss']) c.classes.delete(s);
-  w.step(200);
+  w.step(500);
   assert.deepEqual(platesOn(h), [true, true, true]);
   const d = json(w, 'draft');
   assert.equal(d.length, 2);
@@ -140,7 +157,7 @@ test('plates go when a card is selected or dismissed, the pick is logged, and th
 test('a re-roll call draws the RE-ROLL plate and greys every card, only while a re-roll is left', () => {
   const { w, h } = start();
   deal(h, REROLL);
-  w.step(200);
+  w.step(500);
   assert.equal(on(h, 'SbhRerollSlot'), true);
   assert.equal(on(h, 'SbhRerollRing'), true);
   const ring = h.draft.FindChildTraverse('SbhRerollRing')!;
@@ -163,7 +180,7 @@ test('a re-roll call draws the RE-ROLL plate and greys every card, only while a 
   assert.equal(d[1].call, callFor(input, grades, reads(REROLL, { rerolls: 0 })).call);
   // a card name changes (the re-roll): a new draft
   deal(h, TAKE);
-  w.step(200);
+  w.step(500);
   assert.equal(json(w, 'draft').filter((x) => !x.redraw).length, 2);
   assert.equal(txt(h, 'SbhScore1'), `Score: ${callFor(input, grades, reads(TAKE, { rerolls: 0 })).plates[0].score!.toFixed(2)}`);
 });
@@ -173,7 +190,7 @@ test('no hero id: the line Hero not read and no plates', () => {
   hud.local.classes.delete('LocalPlayer');
   const { w, h } = start(hud);
   deal(h, TAKE);
-  w.step(300);
+  w.step(500);
   assert.deepEqual(platesOn(h), [false, false, false]);
   assert.equal(on(h, 'SbhLine'), true);
   assert.equal(txt(h, 'SbhLine'), 'Hero not read');
@@ -190,7 +207,7 @@ test('owned items are named from the grid: by class, by the icon\'s own name, by
   setIcon(h.icons[0], { cls: single.cls, type: type[single.type], tier: single.tier, active: single.active, enhanced: true });
   setIcon(h.icons[3], { cls: shared.cls, type: type[shared.type], tier: shared.tier, active: shared.active });
   deal(h, TAKE);
-  w.step(300);
+  w.step(500);
   assert.deepEqual(platesOn(h), [false, false, false]);
   assert.equal(txt(h, 'SbhLine'), `Owned item not identified: ${group.map((c) => nameOf(c.id)).join(' or ')}. Hover it in the item grid`);
   let slots = json(w, 'slot');
@@ -215,35 +232,145 @@ test('owned items are named from the grid: by class, by the icon\'s own name, by
   const b = start();
   setIcon(b.h.icons[7], { cls: shared.cls, type: type[shared.type], tier: shared.tier, active: shared.active, modname: nameOf(group[0].id) });
   deal(b.h, TAKE);
-  b.w.step(300);
+  b.w.step(500);
   assert.deepEqual(platesOn(b.h), [true, true, true]);
   assert.deepEqual([json(b.w, 'slot')[0].route, json(b.w, 'draft')[0].owned], ['localize', [group[0].id]]);
 });
 
-test('this round\'s pills get a 2 px teal outline, gone when bought or when the round changes', () => {
+const pipTag = (p: { ability: number; tier: number }): string => `${p.ability + 1}:${p.tier}`;
+const costLabel = (box: P): P => all(box).find((p) => p.BHasClass('abilityUpgradeCostLabel'))!;
+
+test('this round\'s pills are filled teal on the game\'s own panel, restored when bought or when the round changes', () => {
   const { w, h } = start();
   deal(h, TAKE);
-  w.step(300);
+  w.step(500);
   const want = pillsFor(slim.stats[String(HERO)].pills, 1);
   assert.ok(want.length > 0);
-  const marked = (): string[] => h.pips.flatMap((three, a) => three.flatMap((box, t) => (box.children.some((c) => c.id === 'SbhPip') ? [`${a}:${t + 1}`] : [])));
-  assert.deepEqual(marked().sort(), want.map((p) => `${p.ability}:${p.tier}`).sort());
+  const marked = (): string[] => h.pips.flatMap((three, a) => three.flatMap((box, t) => (box.style.backgroundColor === '#2ec4b6' ? [`${a + 1}:${t + 1}`] : [])));
+  assert.deepEqual(marked().sort(), want.map(pipTag).sort());
+  const line = json(w, 'pips')[0];
+  assert.deepEqual(line.outlined, want.map((p) => ({ pip: pipTag(p), how: 'style' })));
+  assert.deepEqual(line.missing, []);
   const first = h.pips[want[0].ability][want[0].tier - 1];
-  const mark = first.children.find((c) => c.id === 'SbhPip')!;
-  assert.equal(mark.style.border, '2px solid #2ec4b6');
-  assert.equal(mark.hittest, false);
-  first.children[0].classes.add('hasAbilityUpgrade');
+  assert.equal(costLabel(first).style.color, '#101314');
+  // nothing was created on a game panel, and the pip-less slots of the same ids were passed over
+  for (const three of h.pips) for (const box of three) assert.equal(all(box).length, 5);
+  assert.equal(all(h.root.FindChildTraverse('AbilitiesContainer')!).some((p) => p.style.backgroundColor), false);
+  first.classes.add('hasAbilityUpgrade');
   w.step(100);
   assert.equal(marked().length, want.length - 1);
+  assert.ok(!first.style.backgroundColor && !costLabel(first).style.color, 'the bought pill has its own look back');
   h.round.text = 'ROUND 2';
   w.step(100);
   assert.deepEqual(marked(), []);
+  assert.ok(json(w, 'pips').some((l) => l.why === 'round label changed'));
+});
+
+test('a pip whose style call throws, or whose panel is gone, gets the mod\'s own teal pill over its place', () => {
+  const hud = makeHud(HERO, ENEMIES);
+  const want = pillsFor(slim.stats[String(HERO)].pills, 1);
+  assert.ok(want.length >= 3);
+  const [thrower, gone, lost] = want;
+  const tb = hud.pips[thrower.ability][thrower.tier - 1];
+  tb.style = new Proxy({}, { set: () => { throw new Error('style refused'); } }) as Record<string, string>;
+  // one pill panel is not there, and one whole ability has no pip column at all
+  const gb = hud.pips[gone.ability][gone.tier - 1];
+  gb.parent!.children = gb.parent!.children.filter((c) => c !== gb);
+  const others = want.filter((p) => p.ability === lost.ability && p !== thrower && p !== gone);
+  const column = hud.pips[lost.ability][0].parent!;
+  const sameColumn = lost.ability === thrower.ability || lost.ability === gone.ability;
+  if (!sameColumn) column.parent!.children = [];
+  const { w, h } = start(hud);
+  deal(h, TAKE);
+  w.step(500);
+  const line = json(w, 'pips')[0];
+  const how = (p: { ability: number; tier: number }): string | undefined => line.outlined.find((o: { pip: string }) => o.pip === pipTag(p))?.how;
+  assert.equal(how(thrower), 'overlay');
+  assert.equal(how(gone), 'overlay');
+  if (!sameColumn) for (const p of others) assert.deepEqual(line.missing.find((m: { pip: string }) => m.pip === pipTag(p)), { pip: pipTag(p), why: 'lookup' });
+  const over = all(h.draft.FindChildTraverse('SbhRoot')!).filter((p) => /^SbhPip\d+$/.test(p.id) && p.BHasClass('SbhOn'));
+  assert.equal(over.length, 2);
+  assert.equal(over[0].FindChildTraverse('SbhPipCost0')!.text, String([1, 2, 5][thrower.tier - 1]));
+  // drawn over the pill: abilities at 700,900, the slot 70 px per ability, pills 32 px high stacked upward
+  assert.deepEqual([over[0].style.marginLeft, over[0].style.marginTop, over[0].style.width, over[0].style.height], [`${700 + thrower.ability * 70}px`, `${900 + (3 - thrower.tier) * 35}px`, '60px', '32px']);
+  // it follows the pill
+  h.root.FindChildTraverse('abilities')!.actualxoffset = 710;
+  w.step(100);
+  assert.equal(over[0].style.marginLeft, `${710 + thrower.ability * 70}px`);
+  // and goes when the pill is bought
+  tb.classes.add('hasAbilityUpgrade');
+  w.step(100);
+  assert.equal(over[0].BHasClass('SbhOn'), false);
+  for (const c of h.cards) assert.equal(c.children.length, 2);
+});
+
+test('an imbue card\'s plate ends with the ability to imbue; the short form when plates would touch; the picker is told', () => {
+  const { w, h } = start();
+  const flat = slim.imbue[String(HERO)];
+  const item = (slim.items as { id: number; name: string; class_name: string }[]).find((i) => slim.imbueItems.includes(i.id) && flat[String(i.id)])!;
+  const bar = suggestImbue(imbueStats(flat[String(item.id)]), slim.imbueNonUlt.includes(item.id));
+  const hero = slim.heroes.find((x) => x.id === HERO)!;
+  const ability = (slim.abilities as { class_name: string; name: string }[]).find((a) => a.class_name === hero.abilities[bar - 1])!.name;
+  deal(h, [TAKE[0], item.name, TAKE[2]]);
+  w.step(500);
+  assert.deepEqual(platesOn(h), [true, true, true]);
+  assert.equal(txt(h, 'SbhImb2'), `Imbue: ${bar} ${ability}`);
+  assert.deepEqual([on(h, 'SbhImb1'), on(h, 'SbhImb2'), on(h, 'SbhImb3')], [false, true, false]);
+  assert.deepEqual(json(w, 'imbue'), [{ draft: 1, slot: 2, item: item.name, bar, ability, picker: false }]);
+  assert.ok(h.root.GetAttributeString('sbh_imbue', '').split('|').includes(`${item.name}=${bar}`));
+  // the engine saw the same inputs: the call equals the app's
+  assert.equal(json(w, 'draft')[0].call, callFor(input, grades, reads([TAKE[0], item.name, TAKE[2]])).call);
+  // cards side by side on one row, 150 px apart: the plates would touch
+  const b = start();
+  b.h.cards.forEach((c, i) => c.at(600 + i * 150, 475, 400, 400));
+  deal(b.h, [TAKE[0], item.name, TAKE[2]]);
+  b.w.step(500);
+  assert.equal(txt(b.h, 'SbhImb2'), `Imbue: ${bar}`);
+});
+
+test('a rejoin: the script loads again past round 1 with saved names, logs SBH resume and draws plates', () => {
+  const type = { weapon: 'isWeapon', vitality: 'isArmor', spirit: 'isTech' } as Record<string, string>;
+  const shared = slim.classes.find((c) => candidatesOf(slim.classes, { i: 0, cls: c.cls, type: c.type, tier: c.tier, active: c.active, enhanced: false, localized: '' }).length >= 2)!;
+  const group = candidatesOf(slim.classes, { i: 0, cls: shared.cls, type: shared.type, tier: shared.tier, active: shared.active, enhanced: false, localized: '' });
+  const name = (slim.items as { id: number; name: string }[]).find((i) => i.id === group[0].id)!.name;
+  const hud = makeHud(HERO, ENEMIES);
+  // before the restart: a match from round 1, an owned item only its tooltip names
+  const before = start(hud);
+  deal(hud, TAKE);
+  before.w.step(500);
+  assert.equal(json(before.w, 'resume').length, 0, 'round 1 is not a resume');
+  // the game comes back in round 3 with the item in the grid; the name is saved again by a hover
+  hud.round.text = 'ROUND 3';
+  hud.count.text = 'CHOICE 1 OF 3';
+  setIcon(hud.icons[0], { cls: shared.cls, type: type[shared.type], tier: shared.tier, active: shared.active });
+  hud.root.SetAttributeString('sbh_names', name);
+  const again = new World();
+  again.run(js, hud.draft);
+  again.step(100);
+  deal(hud, [TAKE[2], TAKE[0], TAKE[1]]);
+  again.step(500);
+  assert.deepEqual(json(again, 'resume'), [{ round: 3, named: 1, slots: 1, saved: 1 }]);
+  assert.deepEqual(platesOn(hud), [true, true, true]);
+  assert.deepEqual(json(again, 'draft')[0].owned, [group[0].id]);
+  // only the first draft after the load says it
+  deal(hud, TAKE);
+  again.step(500);
+  assert.equal(json(again, 'resume').length, 1);
+  // with no saved name the slot is not named: the line shows, and the resume is still logged
+  const cold = makeHud(HERO, ENEMIES);
+  cold.round.text = 'ROUND 2';
+  setIcon(cold.icons[0], { cls: shared.cls, type: type[shared.type], tier: shared.tier, active: shared.active });
+  const c = start(cold);
+  deal(cold, TAKE);
+  c.w.step(500);
+  assert.deepEqual(json(c.w, 'resume'), [{ round: 2, named: 0, slots: 1, saved: 0 }]);
+  assert.match(txt(cold, 'SbhLine'), /^Owned item not identified/);
 });
 
 test('hovering a plate shows the breakdown rows, and the hover is logged', () => {
   const { w, h } = start();
   deal(h, TAKE);
-  w.step(300);
+  w.step(500);
   h.draft.FindChildTraverse('SbhPlate1')!.fire('onmouseover');
   assert.equal(on(h, 'SbhTip'), true);
   const p = callFor(input, grades, reads(TAKE)).plates[0];
@@ -252,4 +379,40 @@ test('hovering a plate shows the breakdown rows, and the hover is logged', () =>
   assert.deepEqual(json(w, 'hover'), [{ draft: 1, slot: 1, name: p.name, rows: p.rows.length + 1 }]);
   h.draft.FindChildTraverse('SbhPlate1')!.fire('onmouseout');
   assert.equal(on(h, 'SbhTip'), false);
+});
+
+test('the picker script fills the suggested ability\'s option teal and logs it, and clears it when the popup closes', () => {
+  const { w, h } = start();
+  const flat = slim.imbue[String(HERO)];
+  const item = (slim.items as { id: number; name: string }[]).find((i) => slim.imbueItems.includes(i.id) && flat[String(i.id)])!;
+  const bar = suggestImbue(imbueStats(flat[String(item.id)]), slim.imbueNonUlt.includes(item.id));
+  deal(h, [TAKE[0], item.name, TAKE[2]]);
+  w.step(500);
+  const options = [1, 2, 3, 4].map(() => new P('AbilitySlotIcon', '').add(new P('CitadelModIcon', 'ModIcon'), new P('CitadelAbilityIcon', 'AbilityIcon')));
+  const label = new P('Label', 'modNameToPurchase', [], '');
+  const popup = new P('PopupActivatedAbilitiesSelection', '', ['PopupPanel', 'Hidden']).add(
+    label,
+    new P('AbilitySlotMenu', 'ActiveSlotMenu').add(new P('Panel', 'abilitiesContainer').add(new P('AbilitySlotIcon', ''))),
+    new P('AbilitySlotMenu', 'SignatureSlotMenu').add(new P('Panel', 'abilitiesContainer').add(...options)),
+  );
+  h.root.add(popup);
+  w.run(imbueScript(), popup);
+  w.step(300);
+  assert.equal(json(w, 'imbue').filter((l) => l.picker).length, 0, 'hidden popup: nothing');
+  label.text = item.name;
+  popup.classes.delete('Hidden');
+  w.step(300);
+  assert.deepEqual(options.map((o) => o.style.backgroundColor === '#2ec4b6'), [1, 2, 3, 4].map((n) => n === bar));
+  assert.deepEqual(json(w, 'imbue').filter((l) => l.picker), [{ item: item.name, bar, picker: true, filled: true }]);
+  assert.equal(popup.events.size + options.reduce((n, o) => n + o.events.size + o.children.length - 2, 0), 0, 'no listener, no new panel');
+  // an item with no suggestion: no fill
+  label.text = TAKE[0];
+  w.step(300);
+  assert.ok(options.every((o) => !o.style.backgroundColor));
+  label.text = item.name;
+  w.step(300);
+  popup.classes.add('Hidden');
+  w.step(300);
+  assert.ok(options.every((o) => !o.style.backgroundColor));
+  assert.equal(json(w, 'imbue').filter((l) => l.picker).length, 2);
 });
