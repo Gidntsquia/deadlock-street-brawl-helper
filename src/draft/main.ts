@@ -849,6 +849,7 @@ let spentKey = '';
 const stale = [false, false, false];
 let loggedPick = '';
 let lastSlotLog = '';
+let iconProbed = 0;
 let warmHero = 0;
 
 /** True while the draft panel is up: the script then looks 20 times a second, else 10. */
@@ -971,6 +972,39 @@ function step(): void {
   if (slotLog !== lastSlotLog) {
     lastSlotLog = slotLog;
     for (const s of named) say('slot', { draft: draftN, slot: s.i, cls: s.cls || 'item_passive', type: s.type, tier: s.tier, active: s.active, enhanced: s.enhanced, route: s.route, name: s.name, candidates: s.route === 'none' ? s.candidates : undefined });
+  }
+  // Three items share the class bulletShield and differ only in the picture (#ModIconImage). Once per load, and once
+  // more for the first slot with no name, log what a script can read of that picture.
+  const iconFor = named.find((x) => x.route === 'none') ?? named[0];
+  if (iconFor && (iconProbed === 0 || (iconProbed === 1 && iconFor.route === 'none'))) {
+    iconProbed = iconFor.route === 'none' ? 2 : 1;
+    const grid = hudPanel('ModPurchasedPanelUniversal');
+    const icon: any = grid && find(grid, `ModIcon${iconFor.i}`);
+    const img: any = icon && find(icon, 'ModIconImage');
+    const base = keysOf(ctx, 400);
+    const val = (o: any, k: string): string => {
+      const v = tryGet(() => (typeof o[k] === 'function' ? o[k]() : o[k]));
+      return v === undefined || v === null ? '' : String(v).slice(0, 120);
+    };
+    const tried = ['src', 'defaultsrc', 'image', 'GetImage', 'GetImageSrc', 'abilityname', 'itemname', 'itemid', 'abilityid', 'text', 'paneltype', 'type'];
+    const styleOf = (q: any): Record<string, string> => {
+      const o: Record<string, string> = {};
+      for (const k of ['backgroundImage', 'backgroundColor', 'washColor']) o[k] = val(q?.style, k);
+      return o;
+    };
+    say('icon', {
+      slot: iconFor.i,
+      cls: iconFor.cls,
+      route: iconFor.route,
+      imgFound: !!img,
+      imgOnly: img ? keysOf(img, 400).filter((k) => base.indexOf(k) < 0) : [],
+      iconOnly: icon ? keysOf(icon, 400).filter((k) => base.indexOf(k) < 0) : [],
+      img: img ? Object.fromEntries(tried.map((k) => [k, val(img, k)]).filter((x) => x[1])) : {},
+      icon: icon ? Object.fromEntries(tried.map((k) => [k, val(icon, k)]).filter((x) => x[1])) : {},
+      imgStyle: styleOf(img),
+      artStyle: styleOf(icon && find(icon, 'mod_icon')),
+      attrs: icon ? ['abilityname', 'itemname', 'ability', 'item', 'itemid', 'abilityid', 'src'].map((k) => `${k}=${val({ g: () => icon.GetAttributeString(k, '') }, 'g')}`) : [],
+    });
   }
   const reads: Reads = {
     hero,
