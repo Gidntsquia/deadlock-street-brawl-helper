@@ -24,6 +24,8 @@ const CARD_BOX = [
 const CIRCLE = 0.875;
 const PLATE_H = 40;
 const NAMES_ATTR = 'sbh_names';
+/** Names of the cards picked this match, kept on the topmost panel like the seen names (it outlives a script reload). */
+const PICKS_ATTR = 'sbh_picks';
 /** The hero's imbue suggestions, `item name=bar number` joined by `|`, on the topmost panel for the picker's script. */
 const IMBUE_ATTR = 'sbh_imbue';
 const CHARCOAL = '#101314';
@@ -281,6 +283,26 @@ function ownedSlots(): SlotRead[] {
 function seenNames(): string[] {
   const raw = tryGet(() => hud().GetAttributeString(NAMES_ATTR, ''));
   return typeof raw === 'string' && raw ? raw.split('|').filter(Boolean) : [];
+}
+
+function pickedNames(): string[] {
+  const raw = tryGet(() => hud().GetAttributeString(PICKS_ATTR, ''));
+  return typeof raw === 'string' && raw ? raw.split('|').filter(Boolean) : [];
+}
+/** What a script can read of a card's bonus item picture (the game gives it with the pick): logged with the pick. */
+function bonusOf(card: Panel): Record<string, unknown>[] | undefined {
+  const out: Record<string, unknown>[] = [];
+  for (const n of [1, 2]) {
+    if (!has(card, `hasBonus${n}`)) continue;
+    const img: any = find(card, `BonusItem${n}`);
+    const cls: string[] = [];
+    if (img) {
+      for (const c of CLASS_NAMES) if (c && has(img, c)) cls.push(c);
+      for (const c of ['isActiveItem', 'isIconEnhanced', 'isEnhanced', 'isWeapon', 'isArmor', 'isTech', 'ModTier1', 'ModTier2', 'ModTier3', 'ModTier4', 'ModTier5']) if (has(img, c)) cls.push(c);
+    }
+    out.push({ n, found: !!img, cls, w: tryGet(() => img.contentwidth), h: tryGet(() => img.contentheight), name: tryGet(() => $.Localize(`{s:bonus_mod_name_${n}}`, card)) });
+  }
+  return out.length ? out : undefined;
 }
 
 // ---- the mod's own panels -------------------------------------------------------------------------------------
@@ -956,7 +978,9 @@ function step(): void {
     gone = true;
     if (sel && key && loggedPick !== key) {
       loggedPick = key;
-      say('pick', { draft: draftN, name: names[i], slot: i + 1, enhanced: has(c, 'isEnhanced'), round: roundOf(rt), choice: choiceOf(text(find(ctx, 'CountLabel'))) });
+      const picks = pickedNames();
+      if (names[i] && picks.indexOf(names[i]) < 0) tryGet(() => hud().SetAttributeString(PICKS_ATTR, [...picks, names[i]].slice(-60).join('|')));
+      say('pick', { draft: draftN, name: names[i], slot: i + 1, enhanced: has(c, 'isEnhanced'), round: roundOf(rt), choice: choiceOf(text(find(ctx, 'CountLabel'))), bonus: bonusOf(c) });
     }
   });
   if (gone && key) spentKey = key;
@@ -982,7 +1006,8 @@ function step(): void {
   }
   const slots = slotsCache;
   const seen = seenNames();
-  const sig = [key, enh, countText, rerollText, depleted, rt, hero, slots.map((s) => `${s.i}${s.cls}${s.type}${s.tier}${s.active}${s.localized}`).join(','), seen.join(',')].join('~');
+  const picked = pickedNames();
+  const sig = [key, enh, countText, rerollText, depleted, rt, hero, slots.map((s) => `${s.i}${s.cls}${s.type}${s.tier}${s.active}${s.localized}`).join(','), seen.join(','), picked.join(',')].join('~');
   if (shown && shown.sig === sig) {
     layout(cards);
     pollHover();
@@ -995,9 +1020,12 @@ function step(): void {
   const choice = choiceOf(countText);
   if (isNew) {
     draftN++;
-    if (round === 1 && choice === 1) tryGet(() => hud().SetAttributeString(NAMES_ATTR, ''));
+    if (round === 1 && choice === 1) {
+      tryGet(() => hud().SetAttributeString(NAMES_ATTR, ''));
+      tryGet(() => hud().SetAttributeString(PICKS_ATTR, ''));
+    }
   }
-  const named: SlotName[] = nameSlots(data.classes, nameOf, slots, round === 1 && choice === 1 && isNew ? [] : seen);
+  const named: SlotName[] = nameSlots(data.classes, nameOf, slots, round === 1 && choice === 1 && isNew ? [] : seen, round === 1 && choice === 1 && isNew ? [] : picked);
   const slotLog = named.map((s) => `${s.i}:${s.cls || 'item_passive'}:${s.route}:${s.name}`).join(',');
   if (slotLog !== lastSlotLog) {
     lastSlotLog = slotLog;

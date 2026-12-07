@@ -148,8 +148,8 @@ export interface SlotRead {
 export interface SlotName extends SlotRead {
   id: number | null;
   name: string;
-  /** class: one candidate; localize: the icon's own name; tooltip: a name seen in a tooltip, sell popup or quickbuy row; none. */
-  route: 'class' | 'localize' | 'tooltip' | 'none';
+  /** pick: a card the player picked this match; class: one candidate; localize: the icon's own name; tooltip: a name seen in a tooltip, sell popup or quickbuy row; none. */
+  route: 'class' | 'localize' | 'pick' | 'tooltip' | 'none';
   candidates: string[];
 }
 
@@ -159,8 +159,7 @@ export function candidatesOf(table: ClassRow[], s: SlotRead): ClassRow[] {
 }
 
 /** Names every filled slot. `seen`: item names shown this match by a tooltip, the sell popup or a quickbuy row. */
-export function nameSlots(table: ClassRow[], nameOf: (id: number) => string, slots: SlotRead[], seen: string[]): SlotName[] {
-  const seenSet = new Set(seen.map(norm));
+export function nameSlots(table: ClassRow[], nameOf: (id: number) => string, slots: SlotRead[], seen: string[], picked: string[] = []): SlotName[] {
   const out: SlotName[] = slots.map((s) => {
     const cands = candidatesOf(table, s);
     const base = { ...s, candidates: cands.map((c) => nameOf(c.id)) };
@@ -170,24 +169,30 @@ export function nameSlots(table: ClassRow[], nameOf: (id: number) => string, slo
     if (byLoc) return { ...base, id: byLoc.id, name: nameOf(byLoc.id), route: 'localize' as const };
     return { ...base, id: null, name: '', route: 'none' as const };
   });
-  // The seen names: slots that share a candidate list are named together, since the list of owned ids has no order.
-  const groups = new Map<string, SlotName[]>();
-  for (const s of out) {
-    if (s.route !== 'none' || !s.candidates.length) continue;
-    const key = s.candidates.join('|');
-    groups.set(key, [...(groups.get(key) ?? []), s]);
-  }
-  for (const group of groups.values()) {
-    const cands = candidatesOf(table, group[0]);
-    const taken = new Set(out.filter((s) => s.id !== null).map((s) => s.id));
-    const hits = cands.filter((c) => seenSet.has(norm(nameOf(c.id))) && !taken.has(c.id));
-    if (hits.length !== group.length) continue;
-    group.forEach((s, k) => {
-      s.id = hits[k].id;
-      s.name = nameOf(hits[k].id);
-      s.route = 'tooltip';
-    });
-  }
+  // Slots that share a candidate list are named together, since the list of owned ids has no order. The cards the
+  // player picked are tried first (a pick is owned for sure); then the names seen in a tooltip, sell popup or quickbuy row.
+  const pass = (list: string[], route: 'pick' | 'tooltip'): void => {
+    const set = new Set(list.map(norm));
+    const groups = new Map<string, SlotName[]>();
+    for (const s of out) {
+      if (s.route !== 'none' || !s.candidates.length) continue;
+      const key = s.candidates.join('|');
+      groups.set(key, [...(groups.get(key) ?? []), s]);
+    }
+    for (const group of groups.values()) {
+      const cands = candidatesOf(table, group[0]);
+      const taken = new Set(out.filter((s) => s.id !== null).map((s) => s.id));
+      const hits = cands.filter((c) => set.has(norm(nameOf(c.id))) && !taken.has(c.id));
+      if (hits.length !== group.length) continue;
+      group.forEach((s, k) => {
+        s.id = hits[k].id;
+        s.name = nameOf(hits[k].id);
+        s.route = route;
+      });
+    }
+  };
+  pass(picked, 'pick');
+  pass(seen, 'tooltip');
   return out;
 }
 
