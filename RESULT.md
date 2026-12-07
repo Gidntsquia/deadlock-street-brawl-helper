@@ -49,8 +49,8 @@ Every value is also printed as `SBP2 <test> <n>/<of>: <value>`, at most 500 char
 over several lines and the report joins them.
 
 The right card, round 1 only: while the round label reads round 1, a see-through panel sits over the right card and
-the probe listens for a click on that card. A click on the cover is passed on to the card; if the pick does not go
-through within a second the cover is taken off, so a second click picks. Both are removed when round 1 ends. Nothing
+the probe listens for a click on that card. The cover does not pass a click on: if a click lands on it and the pick
+does not go through within a second, the cover is taken off, so a second click picks. Both are removed when round 1 ends. Nothing
 is ever put on the left or middle card.
 
 ## What could go wrong in the game
