@@ -1,0 +1,6 @@
+Two screenshot slots for the GameBanana page. Put the two PNGs in this folder under these names.
+
+1. screenshot-1-draft.png: a draft with the take plate (teal plate and circle on one card, the others grey).
+   Take it from report/pictures/ after a match: any draft-NN-mod.png whose call is a take.
+2. screenshot-2-reroll.png: a draft with the RE-ROLL plate above the re-roll button.
+   Take it from report/pictures/: a draft-NN-mod.png whose call is a re-roll.

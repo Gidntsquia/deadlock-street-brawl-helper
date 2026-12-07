@@ -1,0 +1,28 @@
+SB helper {VERSION}: Street Brawl draft advice
+
+Shows which of the three Street Brawl draft cards to take, on the draft screen itself.
+
+What it draws
+- A plate above each card: a tier letter and a score. The card to take has a teal plate and a teal circle. The others are grey and dimmed.
+- A teal RE-ROLL plate above the re-roll button when a re-roll is the better call.
+- A teal outline on each ability point the standard order buys this round.
+- Hover a plate to see how its score adds up.
+
+How it works
+- It reads the hero, the enemy heroes, the card names, the round, the re-roll count and your owned items from the game's own HUD. It reads no memory and sends nothing anywhere.
+- The scores come from match data of deadlock-api.com, packed into the mod. There is no network use.
+- English client only.
+
+Install
+- Put pak06_dir.vpk in game/citadel/addons, or add the zip in Deadlock Mod Manager. If you already have a pak06, rename this one to the next free number.
+- The queue screen shows "SB helper {VERSION} loaded" top left when the mod is on.
+
+Files changed
+- Five Panorama layouts (the menu, the draft panel, the item tooltip, the sell popup, the quickbuy row), each the game's own file plus one script or one line.
+
+Disclosure
+- This mod was written with AI-assisted coding (Claude Code). It was tested offline against a mock of the game's HUD.
+
+Known limits
+- An owned item the mod cannot name shows a line asking you to hover it in the item grid. Advice returns once it is named.
+- A game update that changes the patched layouts can break the mod. Remove it if the menu or the draft screen looks wrong.

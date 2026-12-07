@@ -134,6 +134,12 @@ for (const mark of ['adviseDraft', 'unknownCeiling', 'breakdownRows']) if (!draf
 mkdirSync(DIST, { recursive: true });
 const zip = join(DIST, `sb-helper-${VERSION}.zip`);
 writeFileSync(zip, zipOne(INSTALL_NAME, readFileSync(vpk)));
+// The GameBanana upload folder: the zip, the description and the two screenshot slots. Nothing is uploaded.
+const gb = join(DIST, 'gamebanana');
+mkdirSync(gb, { recursive: true });
+writeFileSync(join(gb, `sb-helper-${VERSION}.zip`), readFileSync(zip));
+writeFileSync(join(gb, 'description.txt'), readFileSync(join(ROOT, 'gamebanana', 'description.txt'), 'utf8').replaceAll('{VERSION}', VERSION));
+writeFileSync(join(gb, 'screenshots.txt'), readFileSync(join(ROOT, 'gamebanana', 'screenshots.txt'), 'utf8'));
 console.log(`menu layout ${menu}, draft layout ${draft}, name layouts ${nameLayouts.join(', ')}`);
 for (const [name, js] of Object.entries(scripts)) console.log(`script ${name}: ${Buffer.byteLength(js)} bytes`);
 console.log(`build/${INSTALL_NAME} ${sha256(vpk).slice(0, 16)}; dist/sb-helper-${VERSION}.zip; build stamp ${STAMP}`);

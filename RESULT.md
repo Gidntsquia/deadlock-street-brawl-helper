@@ -1,156 +1,72 @@
-# SB probe 0.2.0: result
+# SB helper 0.3.0: result
 
-The second probe mod. It gives no advice. In one Street Brawl match it tries every way to read owned items, the hero
-and everything else the advice mod will depend on, prints each result to the game's `console.log` as `SBP2` lines and
-shows them on a panel at the right screen edge of the draft screen. `npm run report` turns the log into `PROBE2.md`.
+The advice mod. On the Street Brawl draft screen it draws the app's advice from in-game reads alone: a plate above each
+card, the re-roll call, and an outline on the ability points to buy this round. Owned items are read from the item grid,
+not from picks. The reads it relies on are listed in `CONFIRMED.md`.
 
-**State on 2026-12-06: built and checked offline (33 tests, a mock HUD). Not yet seen in the game.** Everything the
-probe is for is answered only by your match: follow "Your steps" at the end.
+**State on 2026-12-07: built and checked offline (the built script runs in a mock of the game's HUD). Not yet seen in
+the game.** Follow "Your steps" at the end.
 
 ## What is in the mod
 
-One `.vpk` (18.4 MB, 2.8 MB zipped), Panorama files only. No program, no `gameinfo.gi` change.
+One `.vpk` (6.4 MB, 1.9 MB zipped), Panorama files only. No program, no `gameinfo.gi` change.
 
-| File in the vpk                                                                | What it is                                                                                                                                                                                                                                               |
-| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `panorama/layout/dashboard.vxml_c`                                             | The menu layout plus the teal line `SB probe 0.2.0 loaded, build <date and time, ET>` top left (the stamp tells two 0.2.0 builds apart; the `script` line in the log prints it too), and two scripts: `sb_probe_pre` (notes the time) and `sb_probe_big` |
-| `panorama/scripts/sb_probe_big.vjs_c`                                          | A 15 MB script (15,728,640 bytes, the app's data plus padding) that prints ms at its first and last line: can the game load a script the size of the full advice data                                                                                    |
-| `panorama/layout/citadel_item_draft_panel.vxml_c`                              | The draft layout plus the probe panel (34 rows), the right-card cover, and two scripts: `sb_probe_engine`, `sb_probe`                                                                                                                                    |
-| `panorama/scripts/sb_probe_engine.vjs_c`                                       | The app's `adviseDraft`, bundled unchanged by esbuild with Infernus data (2.6 MB). Runs once per draft on a fixed input. Offline it answers `Disarming Hex+` 3.58, the same as the app                                                                   |
-| `panorama/scripts/sb_probe.vjs_c`                                              | The probe itself: 13 test groups                                                                                                                                                                                                                         |
-| `panorama/layout/citadel_item_draft_option.vxml_c`                             | The card layout plus one sample plate (`A`, `Score: 0.00`), shown above the middle card only, not clickable                                                                                                                                              |
-| `panorama/layout/sb_probe_lazy.vxml_c`, `panorama/scripts/sb_probe_lazy.vjs_c` | A second layout the probe loads at run time; its script prints `lazy: ran`                                                                                                                                                                               |
-| `panorama/styles/sb_probe.vcss_c`                                              | The stylesheet                                                                                                                                                                                                                                           |
-| `resource/localization/sb_probe/sb_probe_english.txt`                          | One text token, to see whether a mod can ship its own texts (the first run: not read)                                                                                                                                                                    |
-| `resource/localization/citadel_vdata/econ_items/econ_items_english.txt`        | A second token under a path the game asks for at every start and does not ship (its log says the file failed to load)                                                                                                                                    |
+| File in the vpk | What it is |
+| --- | --- |
+| `panorama/layout/dashboard.vxml_c` | The menu layout plus one line top left: `SB helper 0.3.0 loaded` |
+| `panorama/layout/citadel_item_draft_panel.vxml_c` | The draft layout plus the mod's panels (plates, veils, rings, the re-roll plate, one text line, the hover box) and the draft script |
+| `panorama/scripts/sb_helper_draft.vjs_c` | The draft script (6.4 MB): the app's `adviseDraft`, `breakdownRows` and ability order, unchanged, bundled by esbuild with slimmed data for all 44 heroes |
+| `panorama/layout/tooltips/citadel_tooltip_mod_details.vxml_c`, `popups/popup_sell_max_items.vxml_c`, `hud_quickbuy_entry.vxml_c` | The game's layouts plus the names script |
+| `panorama/scripts/sb_helper_names.vjs_c` | Stores each item name the tooltip, sell popup or quickbuy row shows, for owned items the grid class cannot name |
+| `panorama/styles/sb_helper.vcss_c` | The stylesheet |
 
-## What the panel shows
+Nothing is added to a card, no listener sits on a card, and the mod never listens to `CitadelPurchaseModItem` or
+`CitadelShopModIconClickedInPurchasePanel` (the build refuses those names and `SetFocus`).
 
-A charcoal panel with a teal border at the right screen edge, bottom, 352 px wide, 16 px text. Row 1 reads
-`d<draft> <HH:MM:SS> <page>/14 <group>`: the draft number and the PC's clock, the same clock the game stamps on
-`console.log` lines, so a moment in the recording can be found in the log. The probe prints the same text once per
-draft as `SBP2 sync`. The clock ticks every second. It shows one test group per page and turns the page every 4 s. If row 1 reads
-`SB probe 0.2.0: script did not run`, the layout loaded but the script did not.
+## What you see
 
-| Page | Group               | Plan   |
-| ---- | ------------------- | ------ |
-| 1    | run                 | R14    |
-| 2    | owned: grid         | R1     |
-| 3    | owned: icon classes | R2     |
-| 4    | owned: shop         | R3     |
-| 5    | owned: pick log     | R4     |
-| 6    | owned: events       | R5     |
-| 7    | hero                | R6     |
-| 8    | item identity       | R7     |
-| 9    | engine fit          | R8, R9 |
-| 10   | drawing             | R10    |
-| 11   | right card, round 1 | R11    |
-| 12   | rebuild and timing  | R12    |
-| 13   | points, memory      | R13    |
+- Each draft: a plate above each card with the tier letter and `Score: <n>`. The card to take has a teal plate and a
+  3 px teal circle. The others are charcoal with a grey border, dimmed, with a dark veil over the card. An enhanced
+  card's plate ends with `Enhanced +n`. A card whose name matches no item gets a grey `?` plate.
+- Hover a plate: a box lists how the score adds up (the app's rows).
+- Re-roll is the better call and the count reads 1 or more: a teal `RE-ROLL` plate above the re-roll button with a teal
+  outline, and all three cards grey and veiled.
+- `Hero not read` under the cards and no plates when the top bar gives no hero.
+- `Owned item not identified: <candidates>. Hover it in the item grid` under the cards and no plates when a grid slot
+  cannot be named. Hover that item in the grid (Tab) and the plates come back.
+- On the ability bar: a 2 px teal outline on each point the standard order buys this round, gone once bought.
 
-Every value is also printed as `SBP2 <test> <n>/<of>: <value>`, at most 500 characters a line; a long value is split
-over several lines and the report joins them.
+## How owned items are named
 
-The right-card click tests are off since build 2026-12-07 00:55 ET: the probe puts no cover and no listener on any
-card. The live match of 2026-12-07 00:52 ET answered them. The see-through cover over the right card saw the mouse
-and the clicks and blocked the pick (10 clicks, none reached the card). Once the cover was taken off, the next click
-reached the card, the three `Activated` handlers the probe had added to it with `$.RegisterEventHandler` fired, and
-the game crashed at once (`v8.dll+0x409821`, read of address 0). There is no `$.UnregisterEventHandler`, so such a
-handler cannot be taken off a card again. For the advice mod: no click handler on a game card, and no panel over one.
+Each filled slot of the item grid is named by, in this order: (1) its icon class, slot type, tier and active mark,
+looked up in a table built from the game's own `abilities.vdata`; (2) with two or more candidates, the icon's own
+localized name; (3) a name the tooltip, sell popup or quickbuy row showed this match. The report counts slots by route.
 
-## Crashes with the probe installed (2026-12-07)
+## The log and the report
 
-| Time (ET) | Where                        | Fault                                       | What the stack shows                                                                                               |
-| --------- | ---------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| 00:39     | replay                       | `engine2.dll+0x1074a0`, read of 0x600000005 | a network thread, no Panorama or script frame; did not repeat in the next replay; cause unknown                    |
-| 00:52     | live match, round 1 choice 1 | `v8.dll+0x409821`, read of 0                | main thread: mouse input, Panorama event dispatch, a `client.dll` handler, a second dispatch, a call into a script |
-| 01:15     | live match, round 1 choice 1 | `v8.dll+0x409821`, read of 0                | the same stack, frame for frame                                                                                    |
+The mod prints `SBH <kind>` lines to the game's `console.log`: `start`, `draft` (the full engine input, the call, the
+scores, ms from the third name to the plates), `pick`, `slot`, `pips`, `reroll`, `hover`, `name`, `error`.
 
-### Cause (read from the dumps and the game's own code; not yet confirmed by a match)
+`npm run report` reads them, runs the app's engine on every logged input and writes:
 
-Picking a card sends the event `CitadelPurchaseModItem`. Its one argument is the item as a `CUtlStringToken`. The game
-function that builds the script arguments for that event type (`client.dll+0x1ca1630`) makes two slots, fills the
-first with the panel and never fills the second. Panorama then calls the script handler with that empty slot and V8
-reads through it: `v8.dll+0x409821`, `push [r10]` with `r10` 0, while pushing argument 2 of 2. So the game crashes
-whenever any script listens to this event and a card is picked. The probe did: `$.RegisterForUnhandledEvent('CitadelPurchaseModItem', ...)`.
+- `report/screen-01.png` and up (at most 10 phone screens, 780x1688): the verdict (`Drafts: N of M same as app`, the
+  slowest ms, `Owned: n of m slots named`), one screen per differing draft, owned slots by route, and `seen` or
+  `not seen` for re-roll, pip outline, restart and hover.
+- `REPORT.md`: every draft.
 
-What shows it:
+`npm run pictures` then cuts two pictures per draft from the OBS recording into `report/pictures/`: `draft-NN-mod.png`
+(the frame as recorded, with the mod's plates) and `draft-NN-app.png` (the same frame with the app's plates drawn
+over it). It picks the newest recording in `D:\OBS Videos` that started before the first draft; `--video "<file>"`
+names another, `--offset <seconds>` moves the frame time (default 1 s after the draft's log line).
 
-- Both dumps hold, on the main thread's stack, the `Activated` event on a `CCitadelItemDraftOption` (the card), then a
-  `CUIEvent<CUtlStringToken>` whose event number is the one `client.dll` registers under the name
-  `CitadelPurchaseModItem`, then the call into the script. The item name (`upgrade_mystic_regeneration`) is on the stack.
-- The argument list V8 was given: slot 1 a live value, slot 2 zero.
-- The same builder for `CitadelItemDraftEnterState` (an enum) and `CitadelHeroSelected` (a hero id) fills every slot;
-  `CitadelItemDraftEnterState` fired many times with no harm.
-- `CitadelShopModIconClickedInPurchasePanel` (`CUtlStringToken`, mouse button) has the same hole: its builder fills
-  only the mouse button.
-- The `Activated` listeners of the 00:52 build ran and printed before that crash, which came about 10 s later in
-  the purchase event. That run used a different listener setup (a cover, one listener added per draft), so it shows
-  only that an `Activated` listener can fire without a fault, not that the new one is safe.
-
-What is not shown:
-
-- The event's name is not in the dumps. The link is through the code: the function on the stack that makes the event
-  (`client.dll+0x1c97c30`) reads its number from the global that `client.dll` registers as `CitadelPurchaseModItem`.
-- The second slot is set to zero and left that way, not left unset.
-- `CitadelShopModIconClickedInPurchasePanel` was never seen crashing; it is left out because its builder
-  (`client.dll+0x1c175b0`) leaves the item slot zero in the same way.
-- Whether returning `false` from the card's `Activated` listener leaves the pick alone is untested.
-- Only a match with a card pick and no crash confirms the cause.
-
-`scripts/crash/` holds the scripts used: `objs.py <dump> 0x1400` names the C++ objects on the crashing stack,
-`regs.py <dump>` prints the registers, `evtypes.py` and `xref.py` read event names and argument types out of a copy
-of `client.dll` in `bin/` (copy `client.dll` there first; nothing under the game folder is written).
-
-### Fix (build 2026-12-07 10:49 ET)
-
-- The probe never registers a handler for `CitadelPurchaseModItem` or `CitadelShopModIconClickedInPurchasePanel`
-  (`CRASH_EVENTS` in `src/scripts/sb_probe.js`); their lines read `never registered`. Every other event is registered
-  again, as before 01:53.
-- In their place each card gets one read-only `Activated` listener, set once per card panel, with no cover: it prints
-  `click.listener ... card <n> "<name>" clicked`. That is the pick the purchase event would have reported.
-- The advice mod must follow the same rule: no script handler on an event that carries a `CUtlStringToken`.
-
-The once-only mark is a panel attribute; the 00:46 log shows such marks stay on the card panels from draft to draft.
-If the mark does not stay, no listener is set and a `click.setup` line says so.
-
-Not run in the game yet.
-
-## Watch lines (build 2026-12-07 01:05 ET)
-
-Read only: nothing is set on a game panel by these lines. They print all match, not just when a draft opens.
-
-- `state`: one line whenever the round, choice or re-roll label, the draft panel's classes or a card's name or state changes.
-  Shows what a stale draft looks like (match 2 showed the replay's cards under `ROUND 1` for 6 s) and every later round.
-- `own.change`: per top-bar player (F0-F3, E0-E3, `(local)` on your own), the item pictures gained and lost, by item name
-  where the built-in table knows the picture class (about 90 of 221 classes, matched on picture file names), else `? [class]`.
-- `own.pick`: after your pick, the picture class your entry gained and whether the table names the picked item. Each line
-  is one sure class-to-item pair for the table.
-- `reroll`: cards before and after a re-roll.
-- `pipwatch`: an ability pip of yours whose classes changed (a point spent, a point available).
-- `alive` every 10 s and `job` before each read: after a crash the last lines of `logs/sbp2-live-raw.log` say what ran last.
-
-## What could go wrong in the game
-
-- The 15 MB script could slow the menu or stop it loading. If the menu is broken: disable the mod in Mod Manager. That is itself the answer to "does 15 MB fit".
-- The probe listens for the game's own draft events (re-roll, skip, purchase and 8 more). If the re-roll or skip button stops working, say so; that tells us listening takes the event away from the game.
-- The panel covers the bottom right corner (the minimap area) while a draft is up.
-- The icon class test tries 221 class names from the game's `ability_icons.css` (the plan counted 223).
+The game writes `console.log` afresh at every start. The watcher (`npm run log:watch`) keeps the mod's lines across
+the restart in step 9; the report reads its file when it holds more lines than `console.log`.
 
 ## How it was compiled
 
-As in 0.1.0: Valve's resource compiler is never run. `scripts/kv3.ts`, `scripts/resource.ts` and `scripts/compile.ts`
-patch copies of the game's own compiled layouts and wrap the stylesheet and scripts in the same container; the new
-lazy layout is made from the game's smallest layout. `npm run build` decompiles the built vpk with Source 2 Viewer and
-fails unless every layout, script, stylesheet and the text file come back as written.
-
-## Install
-
-Mod Manager: see "Your steps". The zip is `dist/sb-probe-0.2.0.zip`; from Windows:
-`\\wsl.localhost\Ubuntu\home\jaxon\files\deadlock-street-brawl-mod\dist\sb-probe-0.2.0.zip`.
-
-Without the manager: `npm run install:direct` copies the vpk to `game\citadel\addons\pak06_dir.vpk` and logs the
-folder's hashes before and after. `npm run uninstall` removes exactly that file, and only if it is this mod's.
+The repo's own compiled-file writer (`scripts/compile.ts`) writes the `.vxml_c`, `.vjs_c` and `.vcss_c` files; the
+build then decompiles the finished vpk with Source2Viewer-CLI and checks that the layouts, the scripts and the engine
+are in it. `dist/gamebanana/` holds the zip, the page text and two screenshot slots. Nothing is uploaded.
 
 ## What the game's draft files expose (first probe, R12)
 
@@ -374,65 +290,25 @@ panorama/layout/post_game/citadel_db_post_game_progress_ranked.xml: s2r://panora
 
 <!-- hooks:end -->
 
-### What this means for a real mod
-
-- Readable without script: nothing. A stylesheet can only react to classes the game sets (`.isEnhanced`, `.isRare`, `.isLegendary`, `.ModTier1` to `.ModTier5`, `.isWeapon`, `.isArmor`, `.isTech`, `.hasBonus1`, `.hasBonus2`), so a style-only mod can mark "enhanced" or "tier 4" cards but cannot score an item: the item's identity is only in the `{s:mod_name}` text and the picture game code sets.
-- With script: the card's name label text, its classes and the image source are the things to read. Enemies, owned items, round and re-roll count are not in the draft files at all; the script looks for them elsewhere in the HUD tree (scoreboard, inventory, `#CountLabel`, `#ReRollCount`). Whether those reads work is what the draft screenshots show.
-- The game ships only 6 scripts and none on the draft screen, so "does a mod's script run there" is not answered by the files. A mod on this PC already ships a script for the HUD (`panorama/scripts/rejuvnbufftimer.vjs_c`), which is a good sign.
-
-## The report
-
-`npm run report` first copies the raw `D:\SteamLibrary\steamapps\common\Deadlock\game\citadel\console.log` to
-`logs/console-<yyyy-mm-dd-hhmm>.log` (the time the game last wrote it, ET; an older copy is never written over, a
-second log of the same minute gets `-2`), then writes `PROBE2.md` in this folder: the build stamp, one section per
-group, one row per test with its value or `not seen`, a line saying whether every right-card line was in round 1, a
-`per draft` section, any `dump_panorama_events` lines that name a draft event, and at the end the answers carried to
-the advice-mod plan. With no `SBP2` line in `console.log` it reads the watcher's `logs/sbp2-live.log`; with none there
-either it reads `no probe lines in console.log; read the recording`. A saved copy or another output file:
-`npm run report -- <saved log> <out.md>` (nothing is copied then).
-
-Per draft: at each draft the probe prints every test's current value again as `SBP2 snap.d<n>.<test> ...` and closes
-the list with `SBP2 snap.d<n> ...`, so a draft that changed nothing still leaves lines. The report shows one table per
-draft with every test's value, marked `new`, `changed` or `same` against the draft before (a long unchanged value is
-shortened). A test that logs events (draft, pick, event._, time._, click.*) shows as `<count> lines so far; last: ...`.
-A log with no snapshot lines (the first run) gets the table rebuilt from the plain lines.
-
-`npm run log:watch` follows `console.log` while the game runs (it looks once a second) and appends every `SBP2` line,
-every `[PanoramaScript]` line and every line naming one of the 11 events to `logs/sbp2-live.log`. When the game starts
-again and writes `console.log` afresh, the watcher starts a new section with a dated header; nothing already copied is
-lost. It also copies every line, probe or not, to `logs/sbp2-live-raw.log`, so after a crash the game's last lines are still there once the game has started again. Ctrl+C stops it. The copies under `logs/` are not committed.
-
-The game writes `console.log` afresh at every start. Run the report before starting Deadlock again.
-
-## Cheap first test: a replay
-
-The probe also runs while you watch a Street Brawl replay (the first log, `logs/console-2026-12-07-0014.log`, came
-from one): the draft screen opens for the watched player and every read prints. Open a replay, let one or two drafts
-pass, close Deadlock, run `npm run report`. A replay cannot answer two things: the local hero (no top-bar entry has
-`LocalPlayer` there; the watched player has `SpectatorTarget`) and the click test on the right card (you cannot pick).
-
-## Your steps (R17)
+## Your steps
 
 1. Close Deadlock.
-2. Open Deadlock Mod Manager, `Mods Library`. Find `SB probe` and click `Remove` (the old build has the same version
-   number, so it must go first).
+2. Open Deadlock Mod Manager, `Mods Library`. Find `SB probe` and click `Remove`.
 3. Still in `Mods Library`, click `Add Local Mod`. In the file box paste this path and confirm:
-   `\\wsl.localhost\Ubuntu\home\jaxon\files\deadlock-street-brawl-mod\dist\sb-probe-0.2.0.zip`
-   Name it `SB probe`, confirm, then switch it on (enable) in the list.
-4. In a WSL terminal start the watcher and leave it running:
+   `\\wsl.localhost\Ubuntu\home\jaxon\files\deadlock-street-brawl-mod\dist\sb-helper-0.3.0.zip`
+   Name it `SB helper`, confirm, then switch it on in the list.
+4. In a WSL terminal start the watcher and leave it running (it keeps the log lines from before the restart in step 9):
    `cd /home/jaxon/files/deadlock-street-brawl-mod && npm run log:watch`
-5. Start OBS and start recording, as for the earlier matches.
-6. Start Deadlock. Press F7 to open the console, type `dump_panorama_events`, press Enter once, press F7 again.
-7. On the queue screen (the main menu with the Play button), top left, read the teal line. It must say
-   `SB probe 0.2.0 loaded, build 2026-12-07 10:49 ET` and then `, 15 MB script ran in <n> ms`. A line without `build` is
-   the old build: close Deadlock and do steps 2 and 3 again. If the line is missing or the menu is broken: disable
-   `SB probe` in Mod Manager and report that.
-8. Optional cheap test first: watch a Street Brawl replay through one draft and check that the panel shows.
-9. Play one Street Brawl match. On each draft look at the panel at the right edge: row 1 reads
-   `d<draft> <HH:MM:SS> <page>/14 <group>`, the clock ticks every second and the page turns every 4 s. Pick as you
-   normally would; all three cards pick normally in this build. Use the re-roll at least once and spend ability points as usual: both are logged.
-10. After the match, before starting Deadlock again, run in a second WSL terminal:
+5. Start OBS and start recording.
+6. Start Deadlock. On the queue screen, top left, read the teal line `SB helper 0.3.0 loaded`. If it is missing or the
+   menu is broken: disable `SB helper` in Mod Manager and report that.
+7. Play one Street Brawl match. On every draft, check that three plates show above the cards and one card is teal.
+8. During the match: use the re-roll once; hover a plate once and read the box; after a draft look at the ability
+   points for the teal outlines.
+9. After round 2, close Deadlock, start it again and rejoin the match. Check that the plates still show on the next
+   draft. If a line `Owned item not identified` shows instead, hover that item in the item grid and note it.
+10. After the match run:
     `cd /home/jaxon/files/deadlock-street-brawl-mod && npm run report`
-    It copies the raw log to `logs/console-<date>-<time>.log` and writes `PROBE2.md`. Then stop the watcher with Ctrl+C.
-11. Stop OBS. Report: did the panel page on the drafts, did picking work on all three cards, did re-roll work.
-12. Leave the mod on or disable it in Mod Manager; it changes nothing but those labels.
+    then stop OBS and run `npm run pictures`. Stop the watcher with Ctrl+C.
+11. Look at `report/screen-01.png` and the pictures in `report/pictures/`. Report: plates on every draft or not, the
+    re-roll plate, the pip outlines, what the restart did.

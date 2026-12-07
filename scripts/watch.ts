@@ -118,7 +118,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const f = new LogFollower(src, dst);
   const clock = (): string => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date());
   console.log(`watching ${src}`);
-  console.log(`probe lines go to ${dst}, every line to ${f.raw}; checked once a second; Ctrl+C stops`);
+  console.log(`mod lines go to ${dst}, every line to ${f.raw}; checked once a second; Ctrl+C stops`);
   let told = -1;
   let toldAt = 0;
   const once = (): void => {
