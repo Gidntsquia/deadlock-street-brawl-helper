@@ -219,7 +219,7 @@ export function makeHud(rows: number): Hud {
     ),
   );
   draft.at(0, 0, 1920, 1080);
-  const grid = new P('CitadelModsPurchasedPanel', 'ModPurchasedPanelUniversal').add(new P('Panel', 'ModIconsContainer').add(icon('clipSize', 'upgrade_clip_size'), icon('titanicMagazine', 'upgrade_titanic_magazine')));
+  const grid = new P('CitadelModsPurchasedPanel', 'ModPurchasedPanelUniversal').add(new P('Panel', 'ModIconsContainer').add(new P('Panel', '', ['ModIconColumn']).add(icon('clipSize', 'upgrade_clip_size'), icon('titanicMagazine', 'upgrade_titanic_magazine')), new P('Panel', '', ['ModIconColumn'])));
   const pips = new P('CitadelHudAbilityUpgradePips', 'AbilityUpgradePips').add(
     ...[1, 2, 3].map((i) => new P('Panel', 'AbilityUnlock' + i, i === 1 ? ['hasAbilityUpgrade'] : []).add(new P('Panel', '', ['abilityLevelPip']), new P('Label', '', ['abilityUpgradeCostLabel'], String([1, 2, 5][i - 1])))),
   );

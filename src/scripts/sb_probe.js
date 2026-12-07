@@ -517,14 +517,33 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
   }
 
   // ---- R1, R2: owned grid --------------------------------------------------------------------------------------
+  // The grid holds columns (class ModIconColumn) and the icons sit inside them: seen in the first live run, where the
+  // columns themselves were listed as icons.
   function iconsOf(panel) {
     if (!panel) return [];
+    var out = [];
+    walk(panel, 600, function (q) { if (ptype(q) === 'CitadelModIcon') { out.push(q); return false; } return true; });
+    if (out.length) return out;
     var box = tryGet(function () { return panel.FindChildTraverse('ModIconsContainer'); }) || panel;
     var ks = kids(box);
-    if (ks.length) return ks;
-    var out = [];
-    walk(panel, 400, function (q) { if (ptype(q) === 'CitadelModIcon') { out.push(q); return false; } return true; });
+    for (var i = 0; i < ks.length; i++) {
+      if (has(ks[i], 'ModIconColumn')) { var inner = kids(ks[i]); for (var j = 0; j < inner.length; j++) out.push(inner[j]); }
+      else out.push(ks[i]);
+    }
     return out;
+  }
+  /** Every panel under the grid, one entry each (depth, type, id, known classes, attributes): the answer if the icons are not where we look. */
+  function gridTree(panel) {
+    var out = [], stack = [[panel, 0]], seen = 0;
+    while (stack.length && seen < 150) {
+      var e = stack.pop(), q = e[0], d = e[1];
+      seen++;
+      var at = attrsOf(q).replace(/\S+=-\s?/g, '').replace(/\s+$/, '');
+      out.push(d + ':' + describe(q, CLS.icon || []) + (at ? ' ' + at : ''));
+      var ks = kids(q);
+      for (var i = ks.length - 1; i >= 0; i--) stack.push([ks[i], d + 1]);
+    }
+    return seen + ' panels | ' + out.join(' | ');
   }
   function iconLine(icon) {
     var bits = [describe(icon, CLS.icon || []), attrsOf(icon)];
@@ -575,6 +594,7 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
   function gridSelfJob() {
     selfGrid = find(hud(), 'ModPurchasedPanelUniversal');
     gridJob('self', selfGrid, true);
+    emit('owned.grid.tree', selfGrid ? gridTree(selfGrid) : 'panel not found');
     gridJob('locked', find(hud(), 'ModPurchasedPanelUniversalLocked'), true);
   }
   function gridPoll(t) {

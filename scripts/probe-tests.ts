@@ -31,7 +31,7 @@ export const GROUPS: Group[] = [
     id: 'grid',
     title: 'owned: grid',
     req: 'R1',
-    tests: ['owned.grid.self', 'owned.grid.locked', 'owned.grid.top.*', 'owned.grid.count', 'keys.icon'],
+    tests: ['owned.grid.self', 'owned.grid.locked', 'owned.grid.top.*', 'owned.grid.count', 'owned.grid.tree', 'keys.icon'],
   },
   { id: 'classes', title: 'owned: icon classes', req: 'R2', tests: ['owned.classes.self', 'owned.classes.locked', 'owned.classes.top.*'] },
   { id: 'shop', title: 'owned: shop', req: 'R3', tests: ['owned.shop', 'owned.shop.ownedclass', 'owned.recent', 'walk.types', 'walk.attrs'] },

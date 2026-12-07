@@ -45,7 +45,7 @@ async function playMatch(): Promise<{ w: World; h: ReturnType<typeof makeHud> }>
   w.handlers.filter((x) => x.panel === h.cards[2]).forEach((x) => x.fn());
   w.step(100);
   h.cards[2].classes.add('selected');
-  h.grid.FindChildTraverse('ModIconsContainer')!.add(new P('CitadelModIcon', '', ['baseWeaponry']));
+  h.grid.FindChildTraverse('ModIconsContainer')!.add(new P('Panel', '', ['ModIconColumn']).add(new P('CitadelModIcon', '', ['baseWeaponry'])));
   w.step(1500);
   w.emitUnhandled('CitadelItemDraftEnterState', 2, 'reveal');
   // Choice 2, then a re-roll of it.
@@ -99,6 +99,7 @@ test('the reads carry what the HUD holds', async () => {
   const { w } = await match;
   const last = (t: string): string => w.values(t).at(-1) ?? '';
   assert.match(last('owned.grid.self'), /3 icons .*itemname=str upgrade_clip_size/);
+  assert.match(last('owned.grid.tree'), /panels \| 0:CitadelModsPurchasedPanel#ModPurchasedPanelUniversal.*2:Panel.*3:CitadelModIcon.*itemname=str upgrade_clip_size/);
   assert.match(last('owned.classes.self'), /\[0\] self: clipSize \| \[1\] self: titanicMagazine \| \[2\] self: baseWeaponry/);
   assert.match(w.values('owned.grid.count').join('\n'), /2 icons[^]*3 icons at .* ms after the pick of "Headshot Booster"/);
   assert.match(last('owned.shop'), /2 CitadelShopMod panels, 1 with class owned: Extended Magazine/);
