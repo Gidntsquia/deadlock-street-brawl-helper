@@ -677,9 +677,17 @@ const PIP_STYLE: [string, string][] = [
   ['boxShadow', `fill ${TEAL} 0px 0px 8px 5px`],
   ['preTransformScale2d', '1.35'],
   ['zIndex', '50'],
+  ['opacity', '1'],
 ];
+/**
+ * The game's `.upgradeReadyFlash` child fills the whole pill with a pulsing light green while the pill can be bought,
+ * over the pill's own fill and edge: it is hidden on a marked pill so the teal shows.
+ */
+function flashOf(box: Panel): Panel {
+  return kids(box).find((k) => has(k, 'upgradeReadyFlash')) ?? null;
+}
 /** Game classes a pill or its ability may carry while it can be bought: logged so the look that hid the mark gets a name. */
-const UPGRADE_CLS = ['canUpgrade', 'CanUpgrade', 'can_upgrade', 'canAfford', 'CanAfford', 'upgradeAvailable', 'UpgradeAvailable', 'canLevelUp', 'CanLevelUp', 'available', 'Available', 'purchasable', 'canPurchase', 'CanPurchase', 'highlight', 'Highlight', 'pulse', 'active', 'unlockable', 'Unlockable', 'nextUpgrade', 'NextUpgrade', 'hasPoints', 'HasPoints'];
+const UPGRADE_CLS = ['canAffordUpgrade', 'canUnlock', 'canUpgrade', 'CanUpgrade', 'can_upgrade', 'canAfford', 'CanAfford', 'upgradeAvailable', 'UpgradeAvailable', 'canLevelUp', 'CanLevelUp', 'available', 'Available', 'purchasable', 'canPurchase', 'CanPurchase', 'highlight', 'Highlight', 'pulse', 'active', 'unlockable', 'Unlockable', 'nextUpgrade', 'NextUpgrade', 'hasPoints', 'HasPoints'];
 function upgradeCls(m: PipMark): string {
   const out: string[] = [];
   let q = m.box;
@@ -693,6 +701,8 @@ function upgradeCls(m: PipMark): string {
 function unmark(m: PipMark): void {
   if (m.how === 'style') {
     for (const [k] of PIP_STYLE) tryGet(() => (m.box.style[k] = null));
+    const f = flashOf(m.box);
+    if (f) tryGet(() => (f.style.visibility = null));
     if (m.label) {
       tryGet(() => (m.label.style.color = null));
       tryGet(() => (m.label.style.opacity = null));
@@ -746,6 +756,14 @@ function markPips(hero: number, round: number, n: number, retry = 0): void {
             refused.push(k);
           }
         }
+        const f = flashOf(box);
+        if (f) {
+          try {
+            f.style.visibility = 'collapse';
+          } catch (e) {
+            refused.push('flash');
+          }
+        } else refused.push('noflash');
         if (m.label) {
           m.label.style.color = CHARCOAL;
           m.label.style.opacity = '1';
