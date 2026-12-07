@@ -134,6 +134,8 @@ export class World {
       Localize: (t: string) => (t === '#upgrade_clip_size' ? 'Extended Magazine' : t),
     };
   }
+  /** The right-card click tests are off in the shipped probe; the unit tests of that code turn them on here. */
+  clickTests = true;
   /** Runs a script the way a layout include would: in its own scope, with this panel as the context. */
   run(js: string, ctx: P, dollar: Record<string, unknown> = this.dollar(ctx)): vm.Context {
     // The script's clock is the test's clock: Date.now() and new Date(t) both work, as in the game.
@@ -143,7 +145,7 @@ export class World {
         return world.clock;
       }
     }
-    const sandbox = vm.createContext({ $: dollar, Date: Clock });
+    const sandbox = vm.createContext({ $: dollar, Date: Clock, ...(this.clickTests ? { SBP2_CLICK_TESTS: true } : {}) });
     vm.runInContext(js, sandbox);
     return sandbox;
   }

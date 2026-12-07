@@ -357,3 +357,18 @@ test('the watcher keeps probe lines across a game restart and loses none', () =>
   // The report reads the watcher's file whole: three runs, three script lines.
   assert.match(report(text, dst), /\| `script` \| 12\/07 01:00:00 \| ran \|[^]*ran again[^]*third/);
 });
+
+test('the shipped probe puts no listener and no cover on a card: the click tests are off unless a test turns them on', () => {
+  const w = new World();
+  w.clickTests = false;
+  const h = makeHud(ROWS);
+  deal(h, ['A', 'B', 'C']);
+  w.run(probeScript(LISTS), h.draft);
+  w.step(3000);
+  assert.equal(w.values('draft').length, 1, 'the draft was seen in round 1');
+  assert.deepEqual(w.handlers.filter((x) => x.event === 'Activated'), [], 'no Activated handler on any panel');
+  for (const c of h.cards) assert.equal(c.events.has('onactivate'), false, 'no onactivate set on a card');
+  assert.equal(w.values('click.setup').length, 1);
+  assert.match(w.values('click.setup')[0], /^off in this build: no cover and no listener on any card/);
+  for (const t of ['click.over', 'click.activate', 'click.listener', 'click.result', 'click.removed', 'click.place']) assert.deepEqual(w.values(t), []);
+});

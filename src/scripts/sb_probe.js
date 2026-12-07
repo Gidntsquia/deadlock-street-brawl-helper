@@ -3,6 +3,10 @@
 // Runs in the item draft panel's context. Every read is wrapped: a failed read prints its failure, never throws.
 // The GEN blocks are filled by scripts/build.ts (lists made from the user's own extracted game files).
 var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
+// The right-card click tests are off in the shipped build: in the live match of 2026-12-07 the cover blocked the pick
+// and the game crashed (v8.dll, null read) the moment a click reached a card carrying $.RegisterEventHandler('Activated')
+// handlers. With them off the probe adds no listener to a game card and no cover. Only the unit tests turn them on.
+var SBP2_CLICK_TESTS = typeof SBP2_CLICK_TESTS === 'boolean' ? SBP2_CLICK_TESTS : false;
 (function () {
   'use strict';
   var VERSION = '{VERSION}';
@@ -571,6 +575,13 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
     click.activatedAt = 0;
   }
   function clickTick(cards, t) {
+    if (!SBP2_CLICK_TESTS) {
+      if (draftNo > 0 && click.noted !== -1) {
+        click.noted = -1;
+        emit('click.setup', 'off in this build: no cover and no listener on any card (2026-12-07 live match: the cover blocked the pick, and a click on a card with an Activated handler crashed the game)');
+      }
+      return;
+    }
     var r = roundNo();
     if (r === 1 && cards.length === 3 && draftNo > 0) {
       // A card still hidden has no size: wait for it (at most LATE_MS), or the sibling cover cannot be placed.

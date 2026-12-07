@@ -51,10 +51,12 @@ draft as `SBP2 sync`. The clock ticks every second. It shows one test group per 
 Every value is also printed as `SBP2 <test> <n>/<of>: <value>`, at most 500 characters a line; a long value is split
 over several lines and the report joins them.
 
-The right card, round 1 only: while the round label reads round 1, a see-through panel sits over the right card and
-the probe listens for a click on that card. The cover does not pass a click on: if a click lands on it and the pick
-does not go through within a second, the cover is taken off, so a second click picks. Both are removed when round 1 ends. Nothing
-is ever put on the left or middle card.
+The right-card click tests are off since build 2026-12-07 00:55 ET: the probe puts no cover and no listener on any
+card. The live match of 2026-12-07 00:52 ET answered them. The see-through cover over the right card saw the mouse
+and the clicks and blocked the pick (10 clicks, none reached the card). Once the cover was taken off, the next click
+reached the card, the three `Activated` handlers the probe had added to it with `$.RegisterEventHandler` fired, and
+the game crashed at once (`v8.dll+0x409821`, read of address 0). There is no `$.UnregisterEventHandler`, so such a
+handler cannot be taken off a card again. For the advice mod: no click handler on a game card, and no panel over one.
 
 ## What could go wrong in the game
 
@@ -350,14 +352,13 @@ pass, close Deadlock, run `npm run report`. A replay cannot answer two things: t
 5. Start OBS and start recording, as for the earlier matches.
 6. Start Deadlock. Press F7 to open the console, type `dump_panorama_events`, press Enter once, press F7 again.
 7. On the queue screen (the main menu with the Play button), top left, read the teal line. It must say
-   `SB probe 0.2.0 loaded, build 2026-12-07 00:32 ET` and then `, 15 MB script ran in <n> ms`. A line without `build` is
+   `SB probe 0.2.0 loaded, build 2026-12-07 00:55 ET` and then `, 15 MB script ran in <n> ms`. A line without `build` is
    the old build: close Deadlock and do steps 2 and 3 again. If the line is missing or the menu is broken: disable
    `SB probe` in Mod Manager and report that.
 8. Optional cheap test first: watch a Street Brawl replay through one draft and check that the panel shows.
 9. Play one Street Brawl match. On each draft look at the panel at the right edge: row 1 reads
    `d<draft> <HH:MM:SS> <page>/13 <group>`, the clock ticks every second and the page turns every 4 s. Pick as you
-   normally would. In round 1, pick the right card at least once if it is worth taking, and move the mouse over it
-   either way.
+   normally would; all three cards pick normally in this build.
 10. After the match, before starting Deadlock again, run in a second WSL terminal:
     `cd /home/jaxon/files/deadlock-street-brawl-mod && npm run report`
     It copies the raw log to `logs/console-<date>-<time>.log` and writes `PROBE2.md`. Then stop the watcher with Ctrl+C.
