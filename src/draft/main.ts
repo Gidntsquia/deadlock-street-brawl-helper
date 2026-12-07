@@ -279,6 +279,27 @@ function ownedSlots(): SlotRead[] {
   }
   return out;
 }
+/** Names the game's own code uses near its item icon code (client.dll strings): classes it may set, and attribute names it may write. */
+const ICON_FLAGS = ['isPassiveItem', 'isActivatedAbility', 'HasComponents', 'isComponent', 'isImbueItem', 'usedAsComponent', 'hasUpgradeLevel', 'isCorrupted', 'IsNewItem', 'disabledFromPurchasing', 'OnCooldown', 'OffCooldown'];
+const ICON_ATTRS = ['abilityClass', 'ItemType', 'ItemTier', 'modCategory', 'ModTierLevel', 'ParentPanelName', 'CooldownClass', 'flex_slot_type', 'context', 'AbilityID', 'ability_id', 'item_id', 'itemid'];
+/** For the log: which of those read on one owned slot, on the icon or any panel under it. Decides what a later build may name items by. */
+function slotExtra(i: number): { flags: string[]; attrs: string[] } {
+  const grid = hudPanel('ModPurchasedPanelUniversal');
+  const icon: any = grid ? find(grid, `ModIcon${i}`) : null;
+  const flags: string[] = [];
+  const attrs: string[] = [];
+  if (!icon) return { flags, attrs };
+  for (const q of iconTree(icon)) {
+    const at = q.id || q.paneltype;
+    for (const f of ICON_FLAGS) if (has(q, f)) flags.push(`${at}.${f}`);
+    for (const k of ICON_ATTRS) {
+      const str = tryGet(() => q.GetAttributeString(k, ''));
+      const num = tryGet(() => q.GetAttributeUInt32(k, 0));
+      if ((typeof str === 'string' && str) || (typeof num === 'number' && num)) attrs.push(`${at}.${k}=${str || ''}/${num || 0}`);
+    }
+  }
+  return { flags, attrs };
+}
 /** Item names the tooltip, sell popup and quickbuy scripts stored this match (sb_helper_names.js). */
 function seenNames(): string[] {
   const raw = tryGet(() => hud().GetAttributeString(NAMES_ATTR, ''));
@@ -1029,7 +1050,7 @@ function step(): void {
   const slotLog = named.map((s) => `${s.i}:${s.cls || 'item_passive'}:${s.route}:${s.name}`).join(',');
   if (slotLog !== lastSlotLog) {
     lastSlotLog = slotLog;
-    for (const s of named) say('slot', { draft: draftN, slot: s.i, cls: s.cls || 'item_passive', type: s.type, tier: s.tier, active: s.active, enhanced: s.enhanced, route: s.route, name: s.name, candidates: s.route === 'none' ? s.candidates : undefined });
+    for (const s of named) say('slot', { draft: draftN, slot: s.i, cls: s.cls || 'item_passive', type: s.type, tier: s.tier, active: s.active, enhanced: s.enhanced, route: s.route, name: s.name, candidates: s.route === 'none' ? s.candidates : undefined, ...slotExtra(s.i) });
   }
   // Three items share the class bulletShield and differ only in the picture (#ModIconImage). Once per load, and once
   // more for the first slot with no name, log what a script can read of that picture.
