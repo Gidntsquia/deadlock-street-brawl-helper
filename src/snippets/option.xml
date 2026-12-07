@@ -1,0 +1,5 @@
+<Panel class="SbProofSquare" hittest="false" />
+<Panel class="SbProofPlate" hittest="false">
+	<Label class="SbProofTier" hittest="false" text="A" />
+	<Label class="SbProofScore" hittest="false" text="Score: 0.00" />
+</Panel>

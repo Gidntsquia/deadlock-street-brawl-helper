@@ -1,0 +1,58 @@
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+export const VERSION: string = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
+
+/** Deadlock's install folder, as WSL sees it. Override with DEADLOCK_DIR. */
+export const GAME = process.env.DEADLOCK_DIR ?? '/mnt/d/SteamLibrary/steamapps/common/Deadlock';
+export const CITADEL = join(GAME, 'game', 'citadel');
+export const ADDONS = join(CITADEL, 'addons');
+/** The one file a direct install adds. */
+export const INSTALL_NAME = 'pak06_dir.vpk';
+/** Reduced CSDK 13 (community compiler kit), unpacked outside the repo. Override with CSDK_DIR. */
+export const CSDK = process.env.CSDK_DIR ?? '/mnt/d/sb-proof-tools/Reduced_CSDK_13';
+export const ADDON = 'sb_proof';
+
+export const S2V = join(ROOT, 'tools', 'Source2Viewer-CLI');
+export const EXTRACTED = join(ROOT, 'extracted');
+export const BUILD = join(ROOT, 'build');
+export const DIST = join(ROOT, 'dist');
+
+export function s2v(args: string[]): string {
+  if (!existsSync(S2V)) throw new Error('tools/Source2Viewer-CLI is missing: run npm run setup');
+  return execFileSync(S2V, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+}
+
+export function sha256(file: string): string {
+  return createHash('sha256').update(readFileSync(file)).digest('hex');
+}
+
+/** Hash of a big file without loading it whole. */
+export function sha256Big(file: string): string {
+  return execFileSync('sha256sum', [file], { encoding: 'utf8' }).split(' ')[0];
+}
+
+export interface AddonState {
+  [name: string]: { size: number; sha256: string };
+}
+
+/** Every file directly inside the addons folder (replays and other folders left out). */
+export function addonState(): AddonState {
+  const out: AddonState = {};
+  for (const name of readdirSync(ADDONS).sort()) {
+    const p = join(ADDONS, name);
+    const st = statSync(p);
+    if (!st.isFile()) continue;
+    out[name] = { size: st.size, sha256: sha256Big(p) };
+  }
+  return out;
+}
+
+/** WSL path -> Windows path (D:\...). */
+export function winPath(p: string): string {
+  return execFileSync('wslpath', ['-w', p], { encoding: 'utf8' }).trim();
+}

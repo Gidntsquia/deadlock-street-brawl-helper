@@ -1,0 +1,100 @@
+/* SB proof mod. The look matches the app's overlay: charcoal #101314, teal #2ec4b6, off-white #ece6da, 4 px corners. */
+
+#SbProofMenu
+{
+	ignore-parent-flow: true;
+	horizontal-align: left;
+	vertical-align: top;
+	margin-left: 12px;
+	margin-top: 8px;
+	font-size: 18px;
+	font-weight: bold;
+	color: #2ec4b6;
+	text-shadow: 0px 0px 4px #000000;
+	z-index: 1000;
+}
+
+#SbProofPanel
+{
+	ignore-parent-flow: true;
+	horizontal-align: left;
+	vertical-align: center;
+	margin-left: 8px;
+	width: 300px;
+	flow-children: down;
+	padding: 10px;
+	background-color: #101314ee;
+	border: 1px solid #2ec4b6;
+	border-radius: 4px;
+	z-index: 50;
+}
+
+#SbProofPanel Label
+{
+	width: 100%;
+	font-size: 14px;
+	color: #ece6da;
+	margin-bottom: 3px;
+	white-space: normal;
+	text-overflow: clip;
+}
+
+
+#SbProofPanel #SbProof_verdict
+{
+	margin-top: 6px;
+	font-weight: bold;
+	color: #2ec4b6;
+}
+
+.SbProofSquare
+{
+	width: 20px;
+	height: 20px;
+	horizontal-align: center;
+	vertical-align: top;
+	margin-top: 18px;
+	background-color: #2ec4b6;
+	z-index: 20;
+}
+
+.SbProofPlate
+{
+	visibility: collapse;
+	horizontal-align: center;
+	vertical-align: top;
+	margin-top: 46px;
+	flow-children: right;
+	padding: 4px 10px 4px 4px;
+	background-color: #101314;
+	border: 2px solid #2ec4b6;
+	border-radius: 4px;
+	z-index: 20;
+}
+
+#DraftOption2 .SbProofPlate
+{
+	visibility: visible;
+}
+
+.SbProofTier
+{
+	width: 28px;
+	height: 28px;
+	margin-right: 8px;
+	background-color: #2ec4b6;
+	border-radius: 3px;
+	color: #06201d;
+	font-size: 20px;
+	font-weight: bold;
+	text-align: center;
+	vertical-align: center;
+}
+
+.SbProofScore
+{
+	color: #ece6da;
+	font-size: 20px;
+	font-weight: bold;
+	vertical-align: center;
+}
