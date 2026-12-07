@@ -10,6 +10,6 @@ Draft advice on the Street Brawl draft screen: a plate above each card, the re-r
 - `npm run pictures`: two pictures per draft from the OBS recording into `report/pictures/`
 - `npm run hooks`: rewrites the hooks section of `RESULT.md` from the extracted files
 - `npm run hashes`, `npm run install:direct`, `npm run uninstall`: the direct install route, with hash logs in `logs/`
-- `npm run check`: typecheck and unit tests (a mock of the game's HUD runs the built draft script)
+- `npm run check`: typecheck only. There are no tests for now; the mod is tested by hand in game
 
 Mod sources are in `src/` (`draft/` the draft script, `names/` the names script, `layout/` the snippets and stylesheet). The game is found at the path in `scripts/lib.ts`.

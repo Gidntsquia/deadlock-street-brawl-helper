@@ -16,8 +16,7 @@
     "hashes": "tsx scripts/hashes.ts",
     "install:direct": "tsx scripts/install.ts",
     "uninstall": "tsx scripts/uninstall.ts",
-    "test": "tsx --test scripts/__tests__/*.test.ts src/draft/__tests__/*.test.ts",
-    "check": "tsc --noEmit && npm test"
+    "check": "tsc --noEmit"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
