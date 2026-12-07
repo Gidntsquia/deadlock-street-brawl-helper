@@ -32,6 +32,12 @@
 	visibility: visible;
 }
 
+/* An id rule beats a class rule: without this the tip, the line and the re-roll ring stayed collapsed (15:00 match). */
+#SbhTip.SbhOn, #SbhLine.SbhOn, #SbhRerollRing.SbhOn
+{
+	visibility: visible;
+}
+
 .SbhVeil
 {
 	background-color: #00000059;

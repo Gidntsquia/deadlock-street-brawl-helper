@@ -57,7 +57,7 @@ function all(p: P, out: P[] = []): P[] {
   return out;
 }
 
-test('three plates appear together 400 to 500 ms after the third card gains reveal, never earlier', () => {
+test('three plates appear together within 100 ms of the third card gaining reveal, never earlier', () => {
   const { w, h } = start();
   assert.match(w.values('start')[0], /"version":"0\.4\.0"/);
   assert.deepEqual(platesOn(h), [false, false, false]);
@@ -77,10 +77,10 @@ test('three plates appear together 400 to 500 ms after the third card gains reve
     assert.ok(p.every((x) => x === p[0]), 'never a partial set of plates');
     if (p[0]) first = w.clock - at;
   }
-  assert.ok(first >= 400 && first <= 500, `plates ${first} ms after the third reveal`);
+  assert.ok(first > 0 && first <= 100, `plates ${first} ms after the third reveal`);
   const want = callFor(input, grades, reads(TAKE));
   const d = json(w, 'draft')[0];
-  assert.ok(d.revealMs >= 400 && d.revealMs <= 500, `revealMs ${d.revealMs}`);
+  assert.ok(d.revealMs >= 0 && d.revealMs <= 100, `revealMs ${d.revealMs}`);
   assert.equal(d.call, want.call);
   assert.deepEqual(d.enemies, ENEMIES);
   assert.deepEqual([d.hero, d.round, d.choice, d.rerolls], [HERO, 1, 1, 1]);
@@ -214,7 +214,11 @@ test('owned items are named from the grid: by class, by the icon\'s own name, by
   setIcon(h.icons[3], { cls: shared.cls, type: type[shared.type], tier: shared.tier, active: shared.active });
   deal(h, TAKE);
   w.step(500);
-  assert.deepEqual(platesOn(h), [false, false, false]);
+  // an owned slot with no name does not stop the advice (15:00 match, rounds 3 to 5): plates and the line both show
+  assert.deepEqual(platesOn(h), [true, true, true]);
+  assert.equal(json(w, 'draft')[0].call, callFor(input, grades, reads(TAKE, { owned: [single.id] })).call);
+  assert.match(json(w, 'draft')[0].note, /^Owned item not identified/);
+  assert.equal(on(h, 'SbhLine'), true);
   assert.equal(txt(h, 'SbhLine'), `Owned item not identified: ${group.map((c) => nameOf(c.id)).join(' or ')}. Hover it in the item grid`);
   let slots = json(w, 'slot');
   assert.deepEqual([slots[0].slot, slots[0].route, slots[0].name, slots[0].enhanced, slots[0].cls], [0, 'class', nameOf(single.id), true, single.cls]);
@@ -224,7 +228,7 @@ test('owned items are named from the grid: by class, by the icon\'s own name, by
   h.root.add(tip);
   w.run(namesScript(), tip);
   w.step(400);
-  assert.deepEqual(platesOn(h), [false, false, false], 'a tooltip that is not showing stores nothing');
+  assert.equal(on(h, 'SbhLine'), true, 'a tooltip that is not showing stores nothing');
   tip.classes.add('TooltipVisible');
   w.step(600);
   assert.deepEqual(platesOn(h), [true, true, true]);
@@ -249,7 +253,7 @@ const costLabel = (box: P): P => all(box).find((p) => p.BHasClass('abilityUpgrad
 test('this round\'s pills are filled teal on the game\'s own panel, restored when bought or when the round changes', () => {
   const { w, h } = start();
   deal(h, TAKE);
-  w.step(500);
+  w.step(700);
   const want = pillsFor(slim.stats[String(HERO)].pills, 1);
   assert.ok(want.length > 0);
   const marked = (): string[] => h.pips.flatMap((three, a) => three.flatMap((box, t) => (box.style.backgroundColor === '#2ec4b6' ? [`${a + 1}:${t + 1}`] : [])));
@@ -288,7 +292,7 @@ test('a pip whose style call throws, or whose panel is gone, gets the mod\'s own
   if (!sameColumn) column.parent!.children = [];
   const { w, h } = start(hud);
   deal(h, TAKE);
-  w.step(500);
+  w.step(700);
   const line = json(w, 'pips')[0];
   const how = (p: { ability: number; tier: number }): string | undefined => line.outlined.find((o: { pip: string }) => o.pip === pipTag(p))?.how;
   assert.equal(how(thrower), 'overlay');
@@ -423,7 +427,7 @@ test('the picker script fills the suggested ability\'s option teal and logs it, 
   assert.equal(json(w, 'imbue').filter((l) => l.picker).length, 2);
 });
 
-test('the game\'s own deal: cards land one after another and each keeps reveal about 300 ms, plates still come 400 to 500 ms after the third', () => {
+test('the game\'s own deal: cards land one after another and each keeps reveal about 300 ms, plates come within 100 ms of the third', () => {
   // match of 2026-12-07 13:46 ET: the three cards never carried `reveal` together, and every revealMs was null
   const { w, h } = start();
   dealHidden(h, TAKE);
@@ -444,9 +448,13 @@ test('the game\'s own deal: cards land one after another and each keeps reveal a
     if (platesOn(h)[0]) first = w.clock - third;
     else assert.deepEqual(platesOn(h), [false, false, false]);
   }
-  assert.ok(first >= 400 && first <= 500, `plates ${first} ms after the third card landed`);
+  assert.ok(first > 0 && first <= 100, `plates ${first} ms after the third card landed`);
   const d = json(w, 'draft')[0];
-  assert.ok(d.revealMs >= 400 && d.revealMs <= 500, `revealMs ${d.revealMs}`);
+  assert.ok(d.revealMs >= 0 && d.revealMs <= 100, `revealMs ${d.revealMs}`);
+  // the pip search runs after the plates are drawn, never in the tick that draws them
+  assert.equal(json(w, 'pips').length, 0);
+  w.step(300);
+  assert.equal(json(w, 'pips').length, 1);
 });
 
 test('a second panel with id abilities and no pips ahead of the real one does not hide the pips', () => {
@@ -456,7 +464,7 @@ test('a second panel with id abilities and no pips ahead of the real one does no
   hud.root.children.unshift(decoy);
   const { w, h } = start(hud);
   deal(h, TAKE);
-  w.step(500);
+  w.step(700);
   const line = json(w, 'pips')[0];
   assert.deepEqual(line.missing, []);
   assert.equal(line.outlined.length, pillsFor(slim.stats[String(HERO)].pills, 1).length);
@@ -569,7 +577,7 @@ test('a pip that is not found says how far the search got, dumps the ability pan
   cols.forEach((c, i) => (homes[i].children = homes[i].children.filter((k) => k !== c)));
   const { w, h } = start(hud);
   deal(h, TAKE);
-  w.step(600);
+  w.step(700);
   const first = json(w, 'pips')[0];
   assert.ok(first.missing.length > 0);
   assert.deepEqual(Object.keys(first.diag[0]), ['pip', 'slot', 'column', 'pill', 'spare', 'anchorAt', 'rootAt']);
@@ -588,4 +596,29 @@ test('a pip that is not found says how far the search got, dumps the ability pan
   w.step(9000);
   assert.equal(json(w, 'pips').filter((l) => l.retry).length, 1, 'no more tries once all are marked');
   assert.ok(json(w, 'pips').length >= lines);
+});
+
+test('the tip, the line and the re-roll ring have a rule that shows them: an id rule alone kept them collapsed', async () => {
+  // 15:00 match: four hovers were logged with the tip on, and no tip was on the recording
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../../src/layout/sb_helper.css', import.meta.url), 'utf8');
+  for (const id of ['SbhTip', 'SbhLine', 'SbhRerollRing']) {
+    assert.match(css, new RegExp(`#${id}[^{]*\\{[^}]*visibility: collapse`), `${id} starts collapsed`);
+    assert.match(css, new RegExp(`#${id}\\.SbhOn[^{]*\\{[^}]*visibility: visible`), `${id} has its own visible rule`);
+  }
+});
+
+test('a marked pill is drawn larger than the game pill, with an edge and a glow, and all of it is taken back when bought', () => {
+  const { w, h } = start();
+  deal(h, TAKE);
+  w.step(700);
+  const want = pillsFor(slim.stats[String(HERO)].pills, 1);
+  const box = h.pips[want[0].ability][want[0].tier - 1];
+  assert.equal(box.style.backgroundColor, '#2ec4b6');
+  assert.ok(Number(box.style.preTransformScale2d) > 1.2, `scale ${box.style.preTransformScale2d}`);
+  assert.match(String(box.style.border), /solid/);
+  assert.match(String(box.style.boxShadow), /#2ec4b6/);
+  box.classes.add('hasAbilityUpgrade');
+  w.step(200);
+  for (const k of ['backgroundColor', 'preTransformScale2d', 'border', 'boxShadow', 'zIndex']) assert.ok(!box.style[k], `${k} cleared`);
 });

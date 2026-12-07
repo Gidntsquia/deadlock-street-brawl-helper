@@ -113,8 +113,12 @@ function keysOf(o: any, cap = 150): string[] {
 }
 /** The mouse in screen px, or null when the game offers no call for it. */
 function cursor(): [number, number] | null {
-  const c = tryGet(() => GameUI.GetCursorPosition());
-  return c && typeof c[0] === 'number' && typeof c[1] === 'number' ? [Math.round(c[0]), Math.round(c[1])] : null;
+  // the 15:00 match: this client has no GameUI, and `$` lists MousePosition
+  const c: any = tryGet(() => GameUI.GetCursorPosition()) ?? tryGet(() => ($ as any).MousePosition());
+  if (!c) return null;
+  const x = typeof c[0] === 'number' ? c[0] : c.x;
+  const y = typeof c[1] === 'number' ? c[1] : c.y;
+  return typeof x === 'number' && typeof y === 'number' ? [Math.round(x), Math.round(y)] : null;
 }
 const hoverStyle = (p: Panel): boolean => !!p && tryGet(() => p.BHasHoverStyle()) === true;
 const round1 = (b: Box | null): number[] | null => (b ? [Math.round(b.x), Math.round(b.y), Math.round(b.w), Math.round(b.h)] : null);
@@ -520,6 +524,8 @@ interface PipMark {
   /** The mod's own pill and the game panel it follows. */
   over: Panel;
   anchor: Panel;
+  /** The game's "can buy" classes last seen on the pill. */
+  cls?: string;
 }
 let pipMarks: PipMark[] = [];
 let pipRound = '';
@@ -535,8 +541,15 @@ let pipWalk = { walked: 0, roots: 0, slots: 0, outside: 0, ms: 0 };
  * The HUD holds more than one panel with id `abilities`, so every one is walked, each from its own top; only a
  * `slot_signature_N` with an `AbilityUpgradePips` child counts (the bar has a second set with these ids and no pips).
  */
+let slotKeep: Panel[] = [];
 function pipSlots(): Panel[] {
   const t0 = Date.now();
+  // the four slots found by an earlier walk are used again while the game still has them: a walk costs 0.2 to 0.9 s
+  if (slotKeep.length === 4 && slotKeep.every((p) => p && tryGet(() => p.IsValid()) !== false && find(p, 'AbilityUpgradePips'))) {
+    pipWalk = { walked: 0, roots: 0, slots: 4, outside: 0, ms: Date.now() - t0 };
+    return slotKeep;
+  }
+  slotKeep = [];
   const out: Panel[] = [null, null, null, null];
   const top = hud();
   const roots: Panel[] = [];
@@ -577,6 +590,7 @@ function pipSlots(): Panel[] {
   const under = out.filter(Boolean).length;
   if (!under) for (const p of stray) out[Number(String(p.id).slice(-1)) - 1] ??= p;
   pipWalk = { walked, roots: roots.length, slots: under, outside: stray.length, ms: Date.now() - t0 };
+  if (out.every(Boolean)) slotKeep = out;
   return out;
 }
 /**
@@ -652,9 +666,33 @@ function placeOver(m: PipMark): boolean {
   place(m.over, { x: q(a.x - r.x), y: q(y - r.y), w: q(a.w), h: q(h) });
   return true;
 }
+/**
+ * The look of a marked pill: teal fill, off-white edge, a teal glow outside it and drawn a third larger than the game's
+ * pill. The edge, glow and size do not depend on the fill, which the game's own "can upgrade" look painted over.
+ */
+const PIP_STYLE: [string, string][] = [
+  ['backgroundColor', TEAL],
+  ['backgroundImage', 'none'],
+  ['border', '2px solid #ece6da'],
+  ['boxShadow', `fill ${TEAL} 0px 0px 8px 5px`],
+  ['preTransformScale2d', '1.35'],
+  ['zIndex', '50'],
+];
+/** Game classes a pill or its ability may carry while it can be bought: logged so the look that hid the mark gets a name. */
+const UPGRADE_CLS = ['canUpgrade', 'CanUpgrade', 'can_upgrade', 'canAfford', 'CanAfford', 'upgradeAvailable', 'UpgradeAvailable', 'canLevelUp', 'CanLevelUp', 'available', 'Available', 'purchasable', 'canPurchase', 'CanPurchase', 'highlight', 'Highlight', 'pulse', 'active', 'unlockable', 'Unlockable', 'nextUpgrade', 'NextUpgrade', 'hasPoints', 'HasPoints'];
+function upgradeCls(m: PipMark): string {
+  const out: string[] = [];
+  let q = m.box;
+  for (let up = 0; up < 5 && q; up++) {
+    for (const c of UPGRADE_CLS) if (has(q, c)) out.push(`${up}.${c}`);
+    q = parentOf(q);
+  }
+  for (const k of kids(m.box)) for (const c of UPGRADE_CLS) if (has(k, c)) out.push(`k.${c}`);
+  return out.join(' ');
+}
 function unmark(m: PipMark): void {
   if (m.how === 'style') {
-    tryGet(() => (m.box.style.backgroundColor = null));
+    for (const [k] of PIP_STYLE) tryGet(() => (m.box.style[k] = null));
     if (m.label) {
       tryGet(() => (m.label.style.color = null));
       tryGet(() => (m.label.style.opacity = null));
@@ -676,6 +714,7 @@ function markPips(hero: number, round: number, n: number, retry = 0): void {
   const missing: { pip: string; why: string }[] = [];
   /** Per pip not marked, how far the search got: slot, pip column, pill, a spare panel of the mod, and both places. */
   const diag: Record<string, unknown>[] = [];
+  const refused: string[] = [];
   const slots = pipSlots();
   const next: PipMark[] = [];
   for (const w of want) {
@@ -699,6 +738,14 @@ function markPips(hero: number, round: number, n: number, retry = 0): void {
     if (box) {
       try {
         box.style.backgroundColor = TEAL;
+        // each extra is set on its own: one the game refuses must not cost the others
+        for (const [k, v] of PIP_STYLE.slice(1)) {
+          try {
+            box.style[k] = v;
+          } catch (e) {
+            refused.push(k);
+          }
+        }
         if (m.label) {
           m.label.style.color = CHARCOAL;
           m.label.style.opacity = '1';
@@ -733,18 +780,27 @@ function markPips(hero: number, round: number, n: number, retry = 0): void {
     at: round1(absPos(m.how === 'style' ? m.box : m.over)),
     fill: m.how === 'style' ? String(tryGet(() => m.box.style.backgroundColor) ?? '') : undefined,
     visible: tryGet(() => (m.how === 'style' ? m.box : m.over).visible),
+    cls: upgradeCls(m) || undefined,
   }));
-  say('pips', { draft: n, retry: retry || undefined, round, want: want.map((w) => `${w.ability + 1}:${w.tier}`), outlined, bought, missing, walk: pipWalk, where, diag: diag.length ? diag : undefined });
+  say('pips', { draft: n, retry: retry || undefined, round, want: want.map((w) => `${w.ability + 1}:${w.tier}`), outlined, bought, missing, walk: pipWalk, where, refused: refused.length ? refused.filter((k, i) => refused.indexOf(k) === i) : undefined, diag: diag.length ? diag : undefined });
   if (!retry) {
     pipRetry = missing.length ? { hero, round, n, due: [1000, 3000, 8000].map((ms) => Date.now() + ms), k: 0 } : null;
-    if (missing.length || !pipDumps) pipDump(n);
+    if (missing.length) pipDump(n);
   } else if (!missing.length) pipRetry = null;
 }
+/** The pips of a new draft are marked two ticks after its plates are drawn, so the search never holds the plates back. */
+let pipDue: { hero: number; round: number; n: number; at: number } | null = null;
 function watchPips(rt: string): void {
   if (rt !== pipRound) {
     if (pipRound) clearPips('round label changed');
     pipRound = rt;
     pipRetry = null;
+    pipDue = null;
+  }
+  if (pipDue && Date.now() >= pipDue.at) {
+    const d = pipDue;
+    pipDue = null;
+    markPips(d.hero, d.round, d.n);
   }
   if (pipRetry && Date.now() >= pipRetry.due[0]) {
     const r = pipRetry;
@@ -761,6 +817,11 @@ function watchPips(rt: string): void {
       say('pips', { removed: 1, why: 'bought', pip: `${m.ability + 1}:${m.tier}` });
     } else {
       if (m.how === 'overlay') placeOver(m);
+      const cls = upgradeCls(m);
+      if (cls !== (m.cls ?? '')) {
+        m.cls = cls;
+        say('pips', { pip: `${m.ability + 1}:${m.tier}`, cls, at: round1(absPos(m.box)), fill: String(tryGet(() => m.box.style.backgroundColor) ?? '') });
+      }
       keep.push(m);
     }
   }
@@ -780,6 +841,8 @@ let keyTicks = 0;
 const revealOn = [0, 0, 0];
 /** When the third card landed; 0 until all three have. */
 let revealAt = 0;
+/** True once a card of this set was seen away (hidden or about to land): the set is being dealt, and its plates come with the third card. */
+let sawAway = false;
 let resumeChecked = false;
 /** The set a pick or a dismiss was seen on: never advised again. */
 let spentKey = '';
@@ -828,6 +891,7 @@ function step(): void {
     keyTicks = 0;
     // a new set counts from here at the earliest, even if its cards were never seen away
     revealOn[0] = revealOn[1] = revealOn[2] = 0;
+    sawAway = false;
     // plates of the old names go at once (a re-roll swaps the names under them) and the new set waits like any other
     if (shown) {
       shown = null;
@@ -842,7 +906,10 @@ function step(): void {
     if (cardLines++ < 60) say('card', { slot: i + 1, cls, name: names[i], ms: Date.now() - keyAt, plates: !!shown, cursor: cls.indexOf(':hover') >= 0 ? (cursor() ?? undefined) : undefined });
   });
   cards.forEach((c, i) => {
-    if (!has(c, 'reveal') && (has(c, 'hidden') || has(c, 'anticipation') || has(c, 'dismiss'))) revealOn[i] = 0;
+    if (!has(c, 'reveal') && (has(c, 'hidden') || has(c, 'anticipation') || has(c, 'dismiss'))) {
+      revealOn[i] = 0;
+      if (!has(c, 'dismiss')) sawAway = true;
+    }
     else if (!revealOn[i]) revealOn[i] = Date.now();
   });
   revealAt = cards.length === 3 && revealOn.every(Boolean) ? Math.max(revealOn[0], revealOn[1], revealOn[2]) : 0;
@@ -871,8 +938,9 @@ function step(): void {
   }
   // the names must hold for one more tick: the game may set the three labels a frame apart
   if (keyTicks < 1) return;
-  // plates wait for the cards: 400 ms after the third card gained `reveal`
-  if (!shown && (!revealAt || Date.now() - revealAt < REVEAL_WAIT_MS)) return;
+  // Plates come the moment the third card lands (the user's ask after the 15:00 match). Only a set whose cards were
+  // never seen away (names swapped under cards that stay up) still waits 400 ms, so no plate sits on an old card.
+  if (!shown && (!revealAt || (!sawAway && Date.now() - revealAt < REVEAL_WAIT_MS))) return;
   const countText = text(find(ctx, 'CountLabel'));
   const rerollText = text(find(ctx, 'ReRollCount'));
   const depleted = has(find(ctx, 'ReRollPanel'), 'depleted');
@@ -914,8 +982,11 @@ function step(): void {
     owned: named.filter((s) => s.id !== null).map((s) => s.id as number),
   };
   const input = hero ? inputFor(data, hero) : null;
-  let line = !hero ? 'Hero not read' : !input ? 'No Street Brawl data for this hero' : unnamedLine(named);
+  let line = !hero ? 'Hero not read' : !input ? 'No Street Brawl data for this hero' : '';
   let call: Call | null = null;
+  // An owned slot with no name no longer stops the advice (it left rounds 3 to 5 of the 15:00 match with no plates):
+  // the set is advised on the items that are named and the line under the cards says which slot is not.
+  const note = unnamedLine(named);
   if (!line && input) {
     try {
       call = callFor(input, gradesOf(tierData(data), input.items), reads);
@@ -924,6 +995,7 @@ function step(): void {
       line = 'Advice failed. See console.log';
     }
   }
+  if (!line) line = note;
   if (isNew && !resumeChecked) {
     // the first draft since the script loaded: past round 1 the game was restarted (or the HUD reloaded) mid-match
     resumeChecked = true;
@@ -939,6 +1011,7 @@ function step(): void {
     redraw: isNew ? undefined : true,
     ...reads,
     call: call ? call.call : `none (${line})`,
+    note: call && line ? line : undefined,
     scores: call ? call.plates.map((p) => (p.score === null ? null : Math.round(p.score * 100) / 100)) : [],
     grades: call ? call.plates.map((p) => p.grade) : [],
     ms: now - keyAt,
@@ -949,7 +1022,7 @@ function step(): void {
   });
   if (call && call.reroll) say('reroll', { draft: draftN, plate: has(ui.rerollSlot, 'SbhOn') });
   if (isNew) imbue.forEach((im, i) => im && say('imbue', { draft: draftN, slot: i + 1, item: im.item, bar: im.bar, ability: im.ability, picker: false }));
-  if (isNew && hero) markPips(hero, round, draftN);
+  if (isNew && hero) pipDue = { hero, round, n: draftN, at: Date.now() + 120 };
 }
 
 function tick(): void {
