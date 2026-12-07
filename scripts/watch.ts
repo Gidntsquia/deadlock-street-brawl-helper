@@ -31,6 +31,8 @@ export class LogFollower {
   private readonly src: string;
   private readonly dst: string;
   private readonly statePath: string;
+  /** Every line of the source, kept or not: after a crash the game's last lines are here even once the game has started again. */
+  readonly raw: string;
   private readonly now: () => Date;
 
   constructor(src: string, dst: string, now: () => Date = () => new Date()) {
@@ -38,6 +40,7 @@ export class LogFollower {
     this.dst = dst;
     this.statePath = dst.replace(/\.log$/, '') + '.state.json';
     this.now = now;
+    this.raw = dst.replace(/\.log$/, '') + '-raw.log';
     mkdirSync(dirname(dst), { recursive: true });
     try {
       const s = JSON.parse(readFileSync(this.statePath, 'utf8')) as State;
@@ -49,7 +52,9 @@ export class LogFollower {
 
   private header(why: string): void {
     this.sections++;
-    appendFileSync(this.dst, `==== ${etStamp(this.now())} ET: ${why} (${this.src}) ====\n`);
+    const line = `==== ${etStamp(this.now())} ET: ${why} (${this.src}) ====\n`;
+    appendFileSync(this.dst, line);
+    appendFileSync(this.raw, line);
   }
 
   /** Copies what is new. Returns the number of lines kept by this call. */
@@ -88,12 +93,13 @@ export class LogFollower {
           this.state.offset += got; // one line longer than a chunk: not a probe line
           continue;
         }
-        const lines = buf
+        const all = buf
           .subarray(0, end)
           .toString('utf8')
           .split('\n')
-          .map((l) => l.replace(/\r$/, '').replace(/^﻿/, ''))
-          .filter(keeps);
+          .map((l) => l.replace(/\r$/, '').replace(/^﻿/, ''));
+        appendFileSync(this.raw, all.join('\n') + '\n');
+        const lines = all.filter(keeps);
         if (lines.length) appendFileSync(this.dst, lines.join('\n') + '\n');
         added += lines.length;
         this.state.offset += end + 1;
@@ -113,7 +119,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const f = new LogFollower(src, dst);
   const clock = (): string => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date());
   console.log(`watching ${src}`);
-  console.log(`probe lines go to ${dst}; checked once a second; Ctrl+C stops`);
+  console.log(`probe lines go to ${dst}, every line to ${f.raw}; checked once a second; Ctrl+C stops`);
   let told = -1;
   let toldAt = 0;
   const once = (): void => {

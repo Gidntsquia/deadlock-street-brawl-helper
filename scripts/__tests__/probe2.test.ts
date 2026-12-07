@@ -338,6 +338,12 @@ test('the watcher keeps probe lines across a game restart and loses none', () =>
   // A new file that is longer than the old one is told by its first bytes.
   writeFileSync(src, '\uFEFF12/07 02:00:00 [Client] start of run three, a longer file than the one before it, with more text\r\n' + L('script 1/1: third') + L('draft 1/1: #1 c') + L('pick 1/1: x'));
   assert.equal(g.poll(), 3);
+  // Every line, kept or not, is in the raw copy: after a crash the game's last lines survive the next start.
+  const raw = readFileSync(g.raw, 'utf8');
+  assert.match(g.raw, /sbp2-live-raw\.log$/);
+  assert.match(raw, /\[Client\] noise\n/);
+  assert.match(raw, /start of run one[^]*==== [^\n]*new section[^]*start of run two[^]*start of run three/);
+  assert.equal(raw.split('\n').filter((l) => l.startsWith('====')).length, 3);
   const text = readFileSync(dst, 'utf8');
   const heads = text.split('\n').filter((l) => l.startsWith('===='));
   assert.equal(heads.length, 3);

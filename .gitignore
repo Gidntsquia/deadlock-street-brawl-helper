@@ -4,4 +4,4 @@ extracted/
 build/
 dist/
 logs/console-*.log
-logs/sbp2-live.*
+logs/sbp2-live*

@@ -326,7 +326,7 @@ A log with no snapshot lines (the first run) gets the table rebuilt from the pla
 `npm run log:watch` follows `console.log` while the game runs (it looks once a second) and appends every `SBP2` line,
 every `[PanoramaScript]` line and every line naming one of the 11 events to `logs/sbp2-live.log`. When the game starts
 again and writes `console.log` afresh, the watcher starts a new section with a dated header; nothing already copied is
-lost. Ctrl+C stops it. The copies under `logs/` are not committed.
+lost. It also copies every line, probe or not, to `logs/sbp2-live-raw.log`, so after a crash the game's last lines are still there once the game has started again. Ctrl+C stops it. The copies under `logs/` are not committed.
 
 The game writes `console.log` afresh at every start. Run the report before starting Deadlock again.
 
