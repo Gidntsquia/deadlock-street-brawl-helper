@@ -850,6 +850,18 @@ const stale = [false, false, false];
 let loggedPick = '';
 let lastSlotLog = '';
 let iconProbed = 0;
+const ATTR_TRY = ['abilityname', 'ability_name', 'itemname', 'item_name', 'ability', 'item', 'itemid', 'item_id', 'abilityid', 'ability_id', 'modname', 'mod_name', 'mod', 'modid', 'mod_id', 'upgrade', 'upgradeid', 'upgrade_id', 'name', 'class', 'classname', 'subclass', 'subclassid', 'entindex', 'slot', 'src', 'image', 'tooltip', 'token', 'loc', 'id'];
+const VAR_TRY = ['mod_name', 'item_name', 'ability_name', 'name', 'itemname', 'abilityname', 'upgrade_name', 'mod', 'item', 'ability', 'title', 'desc', 'description', 'mod_desc', 'item_id', 'ability_id', 'tier', 'cost', 'modName', 'upgradeName', 'upgradeTier', 'upgrade_desc', 'upgrade_stats', 'recent_mod_name', 'quick_buy_item_name', 'quickbuy_item_name', 'level_item_text', 'mod_cost', 'item_cost', 'mod_level', 'mods_value'].flatMap((k) => [`{s:${k}}`, `{i:${k}}`, `{d:${k}}`]);
+function iconTree(root: any): any[] {
+  const out: any[] = [];
+  const stack = [root];
+  while (stack.length && out.length < 60) {
+    const q = stack.pop();
+    out.push(q);
+    for (const k of kids(q)) stack.push(k);
+  }
+  return out;
+}
 let warmHero = 0;
 
 /** True while the draft panel is up: the script then looks 20 times a second, else 10. */
@@ -1003,7 +1015,11 @@ function step(): void {
       icon: icon ? Object.fromEntries(tried.map((k) => [k, val(icon, k)]).filter((x) => x[1])) : {},
       imgStyle: styleOf(img),
       artStyle: styleOf(icon && find(icon, 'mod_icon')),
-      attrs: icon ? ['abilityname', 'itemname', 'ability', 'item', 'itemid', 'abilityid', 'src'].map((k) => `${k}=${val({ g: () => icon.GetAttributeString(k, '') }, 'g')}`) : [],
+      attrs: icon ? ATTR_TRY.map((k) => `${k}=${val({ g: () => icon.GetAttributeString(k, '') }, 'g')}/${val({ g: () => icon.GetAttributeInt(k, 0) }, 'g')}/${val({ g: () => icon.GetAttributeUInt32(k, 0) }, 'g')}`).filter((x) => !/=\/0\/0$/.test(x)) : [],
+      // the game's own text fields, asked of the icon and of each panel under it
+      vars: icon ? iconTree(icon).flatMap((q: any) => VAR_TRY.map((v) => [v, tryGet(() => $.Localize(v, q))]).filter((x) => typeof x[1] === 'string' && x[1] && !/[{}#]/.test(x[1] as string)).map((x) => `${q.id || q.paneltype}:${x[0]}=${String(x[1]).slice(0, 60)}`)).slice(0, 40) : [],
+      data: icon ? iconTree(icon).map((q: any) => `${q.id || q.paneltype}:${keysOf(tryGet(() => q.Data()), 20).join('+')}`).filter((x: string) => !/:$/.test(x)) : [],
+      tree: icon ? iconTree(icon).map((q: any) => `${q.paneltype}#${q.id}${val(q, 'text') ? '=' + val(q, 'text') : ''}`).slice(0, 40) : [],
     });
   }
   const reads: Reads = {
