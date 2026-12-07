@@ -1,7 +1,7 @@
-# SB helper 0.3.0: result
+# SB helper 0.4.0: result
 
 The advice mod. On the Street Brawl draft screen it draws the app's advice from in-game reads alone: a plate above each
-card, the re-roll call, and an outline on the ability points to buy this round. Owned items are read from the item grid,
+card, the re-roll call, a teal fill on the ability points to buy this round, and the ability to imbue. Owned items are read from the item grid,
 not from picks. The reads it relies on are listed in `CONFIRMED.md`.
 
 **State on 2026-12-07: built and checked offline (the built script runs in a mock of the game's HUD). Not yet seen in
@@ -13,11 +13,12 @@ One `.vpk` (6.4 MB, 1.9 MB zipped), Panorama files only. No program, no `gameinf
 
 | File in the vpk | What it is |
 | --- | --- |
-| `panorama/layout/dashboard.vxml_c` | The menu layout plus one line top left: `SB helper 0.3.0 loaded` |
+| `panorama/layout/dashboard.vxml_c` | The menu layout plus one line top left: `SB helper 0.4.0 loaded` |
 | `panorama/layout/citadel_item_draft_panel.vxml_c` | The draft layout plus the mod's panels (plates, veils, rings, the re-roll plate, one text line, the hover box) and the draft script |
 | `panorama/scripts/sb_helper_draft.vjs_c` | The draft script (6.4 MB): the app's `adviseDraft`, `breakdownRows` and ability order, unchanged, bundled by esbuild with slimmed data for all 44 heroes |
 | `panorama/layout/tooltips/citadel_tooltip_mod_details.vxml_c`, `popups/popup_sell_max_items.vxml_c`, `hud_quickbuy_entry.vxml_c` | The game's layouts plus the names script |
 | `panorama/scripts/sb_helper_names.vjs_c` | Stores each item name the tooltip, sell popup or quickbuy row shows, for owned items the grid class cannot name |
+| `panorama/layout/popups/popup_activated_ability_selection.vxml_c`, `panorama/scripts/sb_helper_imbue.vjs_c` | The imbue picker's layout plus a script that fills the suggested ability's option teal |
 | `panorama/styles/sb_helper.vcss_c` | The stylesheet |
 
 Nothing is added to a card, no listener sits on a card, and the mod never listens to `CitadelPurchaseModItem` or
@@ -34,7 +35,13 @@ Nothing is added to a card, no listener sits on a card, and the mod never listen
 - `Hero not read` under the cards and no plates when the top bar gives no hero.
 - `Owned item not identified: <candidates>. Hover it in the item grid` under the cards and no plates when a grid slot
   cannot be named. Hover that item in the grid (Tab) and the plates come back.
-- On the ability bar: a 2 px teal outline on each point the standard order buys this round, gone once bought.
+- All three plates appear together, 400 ms after the third card lands (never before, at most 500 ms after).
+- An imbue item's plate ends with `Imbue: <bar number 1-4> <ability name>` (`Imbue: <n>` when plates would touch):
+  the ability the item won most on for this hero, among abilities with 200 or more matches (`data/imbue.json`, made by
+  `npm run fetch-imbue`). In the ability picker that option is filled teal.
+- On the ability bar (hold Tab): each point the standard order buys this round is filled teal with a charcoal cost, on
+  the game's own pip. If a pip cannot be styled, a teal pill with the cost is drawn over it instead. A mark goes once
+  the point is bought; all go when the round changes.
 
 ## How owned items are named
 
@@ -45,18 +52,23 @@ localized name; (3) a name the tooltip, sell popup or quickbuy row showed this m
 ## The log and the report
 
 The mod prints `SBH <kind>` lines to the game's `console.log`: `start`, `draft` (the full engine input, the call, the
-scores, ms from the third name to the plates), `pick`, `slot`, `pips`, `reroll`, `hover`, `name`, `error`.
+scores, ms from the third name to the plates, `revealMs` from the third card's reveal to the plates), `pick`, `slot`,
+`pips` (each pip `outlined` with `how: style|overlay`, or `missing` with `why: lookup|style`), `imbue`, `resume` (the
+first draft after a load past round 1), `reroll`, `hover`, `name`, `error`.
 
 `npm run report` reads them, runs the app's engine on every logged input and writes:
 
 - `report/screen-01.png` and up (at most 10 phone screens, 780x1688): the verdict (`Drafts: N of M same as app`, the
-  slowest ms, `Owned: n of m slots named`), one screen per differing draft, owned slots by route, and `seen` or
-  `not seen` for re-roll, pip outline, restart and hover.
+  slowest ms, `Plate delay: <min>-<max> ms`, `Owned: n of m slots named`), one screen per differing draft, one per
+  imbue suggestion (the item, the suggested ability, each ability's matches and win rate), owned slots by route, and
+  `seen` or `not seen` for `Re-roll`, `Pip mark`, `Imbue suggestion`, `Imbue picker`, `Restart` and `Hover`.
 - `REPORT.md`: every draft.
 
-`npm run pictures` then cuts two pictures per draft from the OBS recording into `report/pictures/`: `draft-NN-mod.png`
-(the frame as recorded, with the mod's plates) and `draft-NN-app.png` (the same frame with the app's plates drawn
-over it). It picks the newest recording in `D:\OBS Videos` that started before the first draft; `--video "<file>"`
+`npm run pictures` then cuts pictures from the OBS recording into `report/pictures/`: for every draft row the report
+counts, `draft-NN-mod.png` (the frame as recorded, with the mod's plates) and `draft-NN-app.png` (the same frame with
+the app's plates drawn over it); `bar-round-N.png`, the ability bar after round N's drafts (of the 40 s after the
+round's last draft, the frame with the most teal there); and `imbue-NN-<item>.png` per imbue suggestion (`-picker`
+when the picker logged it). It picks the newest recording in `D:\OBS Videos` that started before the first draft; `--video "<file>"`
 names another, `--offset <seconds>` moves the frame time (default 1 s after the draft's log line).
 
 The game writes `console.log` afresh at every start. The watcher (`npm run log:watch`) keeps the mod's lines across
@@ -293,22 +305,24 @@ panorama/layout/post_game/citadel_db_post_game_progress_ranked.xml: s2r://panora
 ## Your steps
 
 1. Close Deadlock.
-2. Open Deadlock Mod Manager, `Mods Library`. Find `SB probe` and click `Remove`.
+2. Open Deadlock Mod Manager, `Mods Library`. Find the old `SB helper` and click `Remove`.
 3. Still in `Mods Library`, click `Add Local Mod`. In the file box paste this path and confirm:
-   `\\wsl.localhost\Ubuntu\home\jaxon\files\deadlock-street-brawl-mod\dist\sb-helper-0.3.0.zip`
+   `\\wsl.localhost\Ubuntu\home\jaxon\files\deadlock-street-brawl-mod\dist\sb-helper-0.4.0.zip`
    Name it `SB helper`, confirm, then switch it on in the list.
 4. In a WSL terminal start the watcher and leave it running (it keeps the log lines from before the restart in step 9):
    `cd /home/jaxon/files/deadlock-street-brawl-mod && npm run log:watch`
 5. Start OBS and start recording.
-6. Start Deadlock. On the queue screen, top left, read the teal line `SB helper 0.3.0 loaded`. If it is missing or the
+6. Start Deadlock. On the queue screen, top left, read the teal line `SB helper 0.4.0 loaded`. If it is missing or the
    menu is broken: disable `SB helper` in Mod Manager and report that.
-7. Play one Street Brawl match. On every draft, check that three plates show above the cards and one card is teal.
-8. During the match: use the re-roll once; hover a plate once and read the box; after a draft look at the ability
-   points for the teal outlines.
-9. After round 2, close Deadlock, start it again and rejoin the match. Check that the plates still show on the next
-   draft. If a line `Owned item not identified` shows instead, hover that item in the item grid and note it.
+7. Play one Street Brawl match. On every draft, check that the three plates show together, shortly after the third
+   card lands, and one card is teal.
+8. During the match: use the re-roll once; hover a plate once and read the box; after each draft hold Tab and look
+   for the teal ability points; when a plate ends with `Imbue: <n> <ability>`, take that item once and look for the
+   teal option in the ability picker.
+9. Restart Deadlock after round 2 and rejoin. Do not skip. Check that the plates still show on the next draft. If a
+   line `Owned item not identified` shows instead, hover that item in the item grid and note it.
 10. After the match run:
     `cd /home/jaxon/files/deadlock-street-brawl-mod && npm run report`
     then stop OBS and run `npm run pictures`. Stop the watcher with Ctrl+C.
 11. Look at `report/screen-01.png` and the pictures in `report/pictures/`. Report: plates on every draft or not, the
-    re-roll plate, the pip outlines, what the restart did.
+    re-roll plate, the teal ability points, the imbue cell and picker, what the restart did.

@@ -4,11 +4,11 @@ import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { draftScript } from '../draft-build.ts';
-import { MAX_SCREENS, MAX_WORDS, NO_LINES, analyse, parseLog, screens, writeReport } from '../report.ts';
+import { draftScript, imbueScript } from '../draft-build.ts';
+import { MAX_SCREENS, MAX_WORDS, NO_LINES, analyse, parseLog, plateDelay, screens, writeReport } from '../report.ts';
 import { candidatesOf } from '../../src/draft/core.ts';
 import { slimData } from '../slim.ts';
-import { World, deal, makeHud, reveal, setIcon } from './mock-panorama.ts';
+import { P, World, deal, makeHud, reveal, setIcon } from './mock-panorama.ts';
 
 const js = await draftScript();
 const slim = slimData();
@@ -18,7 +18,7 @@ const shared = slim.classes.find((c) => candidatesOf(slim.classes, { i: 0, cls: 
 const stamp = (lines: string[]): string => lines.map((l) => `12/07 12:00:01 [PanoramaScript] ${l}`).join('\r\n');
 
 /** One game start: `sets` dealt one after the other, the first card picked each time. */
-function play(sets: string[][], round: number, opts: { hover?: boolean; unnamed?: boolean } = {}): string[] {
+function play(sets: string[][], round: number, opts: { hover?: boolean; unnamed?: boolean; picker?: string } = {}): string[] {
   const h = makeHud(1, [2, 3, 4, 6]);
   h.round.text = 'ROUND ' + round;
   setIcon(h.icons[0], { cls: 'clipSize', type: 'isWeapon', tier: 1 });
@@ -34,6 +34,16 @@ function play(sets: string[][], round: number, opts: { hover?: boolean; unnamed?
     h.cards[0].classes.add('selected');
     w.step(100);
   });
+  if (opts.picker) {
+    // the imbue picker opens for the item just taken
+    const popup = new P('PopupActivatedAbilitiesSelection', '').add(
+      new P('Label', 'modNameToPurchase', [], opts.picker),
+      new P('AbilitySlotMenu', 'SignatureSlotMenu').add(new P('Panel', 'abilitiesContainer').add(...[1, 2, 3, 4].map(() => new P('AbilitySlotIcon', '')))),
+    );
+    h.root.add(popup);
+    w.run(imbueScript(), popup);
+    w.step(300);
+  }
   return w.lines;
 }
 const SETS = [
@@ -55,10 +65,13 @@ test('a sample log: every draft the same as the app, screens inside the limits',
   const sc = screens(a);
   assert.equal(sc[0][0], 'Drafts: 5 of 5 same as app');
   assert.match(sc[0][1], /^Slowest: \d+ ms$/);
-  assert.equal(sc[0][2], 'Owned: 2 of 2 slots named');
+  assert.match(sc[0][2], /^Plate delay: 4\d\d-4\d\d ms$/);
+  assert.ok(a.drafts.every((d) => d.revealMs !== null && d.revealMs >= 400 && d.revealMs <= 500));
+  assert.equal(sc[0][3], 'Owned: 2 of 2 slots named');
   assert.equal(sc.length, 3);
   assert.deepEqual(sc[1], ['By class: 2', 'By icon name: 0', 'By tooltip: 0', 'Not named: 0']);
-  assert.deepEqual(sc[2], [`Re-roll: ${a.drafts.some((d) => d.mod === 're-roll') ? 'seen' : 'not seen'}`, 'Pip outline: seen', 'Restart: seen', 'Hover: seen']);
+  assert.deepEqual(sc[2], [`Re-roll: ${a.drafts.some((d) => d.mod === 're-roll') ? 'seen' : 'not seen'}`, 'Pip mark: seen', 'Imbue suggestion: not seen', 'Imbue picker: not seen', 'Restart: seen', 'Hover: seen']);
+  assert.equal(parseLog(stamp(lines)).filter((l) => l.kind === 'resume').length, 1, 'the second start, in round 3, logged a resume');
   assert.equal(pngs.length, 3);
   assert.equal(shots.length, 3);
   for (const s of sc) {
@@ -105,4 +118,40 @@ test('an empty log gives the one line', () => {
     assert.match(readFileSync(join(dir, 'report', 'screen-01.html'), 'utf8'), /No mod lines in console\.log/);
     assert.match(readFileSync(join(dir, 'REPORT.md'), 'utf8'), /No mod lines in console\.log/);
   }
+});
+
+test('imbue: one screen per suggestion with each ability\'s matches and win rate; the picker line; a 0.3.0 log has no plate delay', () => {
+  const imb = (slim.items as { id: number; name: string }[]).filter((i) => slim.imbueItems.includes(i.id) && slim.imbue['1'][String(i.id)]).map((i) => i.name);
+  assert.ok(imb.length >= 2);
+  const sets = [
+    [imb[0], 'Close Quarters', 'Extra Health'],
+    ['Headshot Booster', imb[1], 'Mystic Burst'],
+  ];
+  const lines = play(sets, 1, { picker: imb[0] });
+  const a = analyse(parseLog(stamp(lines)));
+  assert.deepEqual([a.seen.imbue, a.seen.picker, a.seen.restart], [true, true, false]);
+  assert.deepEqual(a.imbue.map((r) => [r.item, r.picker]), [[imb[0], true], [imb[1], false]]);
+  const sc = screens(a);
+  assert.equal(sc.length, 5);
+  const row = a.imbue[0];
+  assert.equal(sc[1][0], `Imbue item: ${imb[0]}`);
+  assert.equal(sc[1][1], `Suggested: ${row.bar} ${row.ability}`);
+  assert.equal(sc[1].length, 2 + row.stats.length);
+  assert.match(sc[1][2], /^Ability \d: .+, \d+ matches, \d+\.\d percent win rate$/);
+  const best = row.stats.filter((x) => x.matches >= 200).sort((x, y) => y.wins / y.matches - x.wins / x.matches)[0];
+  assert.equal(row.bar, best.bar, 'the suggested ability has the best win rate among those with 200 matches');
+  assert.deepEqual(sc[4].slice(1, 5), ['Pip mark: seen', 'Imbue suggestion: seen', 'Imbue picker: seen', 'Restart: not seen']);
+  for (const s of sc) {
+    assert.ok(s.join(' ').split(/\s+/).length <= MAX_WORDS);
+    for (const l of s) assert.match(l, /^[A-Z][A-Za-z0-9 -]*: /);
+  }
+  // many suggestions and many differing drafts still fit in 10 screens
+  const many = analyse(parseLog(stamp(Array.from({ length: 4 }, () => play(SETS, 1)).flat())), () => ({ call: 'take Something Else', scores: [1, 2, 3] }));
+  many.imbue = Array.from({ length: 9 }, (_, i) => ({ ...row, item: `Item ${i}` }));
+  const big = screens(many);
+  assert.equal(big.length, MAX_SCREENS);
+  assert.match(big[7].join('\n'), /More imbue suggestions: 5 in REPORT\.md/);
+  // a log from 0.3.0 carries no revealMs
+  const old = analyse(parseLog(stamp(['SBH draft 1/1: {"draft":1,"hero":1,"enemies":[],"cards":[],"round":1,"choice":1,"rerolls":1,"owned":[],"call":"none (x)","scores":[],"ms":50}'])));
+  assert.equal(plateDelay(old), 'not logged');
 });

@@ -1,6 +1,10 @@
-// Side by side pictures, two per draft, cut from the OBS recording of the match:
+// Pictures cut from the OBS recording of the match:
 //   report/pictures/draft-NN-mod.png  the recorded frame as the game showed it, with the mod's plates
 //   report/pictures/draft-NN-app.png  the same frame with the app's plates drawn over it
+//     one pair for every draft row the report counts (a draft's later redraws are rows too)
+//   report/pictures/bar-round-N.png   the ability bar after round N's last draft: of the 40 seconds after it, the
+//     frame with the most teal there (the pips show while Tab is held)
+//   report/pictures/imbue-NN-<item>.png  the frame of each imbue suggestion; -picker when the picker logged it
 // The app's plates come from the app's own engine on the logged reads, placed by the app's own
 // `cardSquares` and `plateGeometry`. ffmpeg draws them: boxes for the plates and the veil (the app
 // draws the veil and the take mark as circles).
@@ -37,22 +41,70 @@ export interface Shot {
   reads: Reads;
 }
 
-/** One shot per draft (its last logged state), `offset` seconds after its log line. */
+/** One shot per draft line, the redraws too (every row the report counts), `offset` seconds after its log line. */
 export function shots(lines: Line[], videoStart: number, offset: number): Shot[] {
-  const by = new Map<string, Shot>();
-  let load = 0;
+  const out: Shot[] = [];
   for (const l of lines) {
-    if (l.kind === 'start') load++;
-    if (l.kind !== 'draft' || !l.value) continue;
+    if (l.kind !== 'draft' || !l.value || typeof l.value !== 'object') continue;
     const at = clock(l.at);
-    if (at === null) continue;
     const v = l.value;
     const reads: Reads = { hero: v.hero, enemies: v.enemies ?? [], cards: v.cards ?? [], round: v.round, choice: v.choice, rerolls: v.rerolls ?? null, owned: v.owned ?? [] };
-    const key = `${load}:${v.draft}`;
-    const first = by.get(key);
-    by.set(key, { n: 0, t: first ? first.t : at - videoStart + offset, reads });
+    // a line with no clock, or from before the recording, still gets its pair: the recording's first frame
+    out.push({ n: out.length + 1, t: at === null ? 0 : Math.max(0, at - videoStart + offset), reads });
   }
-  return [...by.values()].filter((s) => s.t >= 0).map((s, i) => ({ ...s, n: i + 1 }));
+  return out;
+}
+
+/** Seconds into the recording of each round's last draft line. */
+export function roundEnds(lines: Line[], videoStart: number): { round: number; t: number }[] {
+  const by = new Map<number, number>();
+  for (const l of lines) {
+    if ((l.kind !== 'draft' && l.kind !== 'pick') || !l.value || !(l.value.round >= 1)) continue;
+    const at = clock(l.at);
+    if (at !== null) by.set(l.value.round, Math.max(0, at - videoStart));
+  }
+  return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([round, t]) => ({ round, t }));
+}
+
+export interface ImbueShot {
+  n: number;
+  t: number;
+  item: string;
+  picker: boolean;
+}
+/** One shot per imbue suggestion line, and one per picker line. */
+export function imbueShots(lines: Line[], videoStart: number, offset: number): ImbueShot[] {
+  const out: ImbueShot[] = [];
+  for (const l of lines) {
+    if (l.kind !== 'imbue' || !l.value || !l.value.item) continue;
+    const at = clock(l.at);
+    out.push({ n: out.length + 1, t: at === null ? 0 : Math.max(0, at - videoStart + offset), item: String(l.value.item), picker: !!l.value.picker });
+  }
+  return out;
+}
+
+/** The ability bar's part of the frame: the lower middle, where the pips show while Tab is held. */
+export const barCrop = (w: number, h: number): { x: number; y: number; w: number; h: number } => ({ x: Math.round(w * 0.25), y: Math.round(h * 0.5), w: Math.round(w * 0.5), h: Math.round(h * 0.5) });
+const BAR_SCAN_S = 40;
+/** Teal (#2ec4b6, within 45 per channel) pixels in each second's bar crop from `t` on; [] when ffmpeg gives nothing. */
+export function tealPerSecond(video: string, t: number, w: number, h: number): number[] {
+  const c = barCrop(w, h);
+  const sw = 160;
+  const sh = Math.max(2, Math.round((sw * c.h) / c.w / 2) * 2);
+  let raw: Buffer;
+  try {
+    raw = execFileSync('ffmpeg', ['-v', 'error', '-ss', t.toFixed(2), '-t', String(BAR_SCAN_S), '-i', video, '-vf', `fps=1,crop=${c.w}:${c.h}:${c.x}:${c.y},scale=${sw}:${sh}`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch (e) {
+    return [];
+  }
+  const size = sw * sh * 3;
+  const out: number[] = [];
+  for (let f = 0; (f + 1) * size <= raw.length; f++) {
+    let n = 0;
+    for (let i = f * size; i < (f + 1) * size; i += 3) if (Math.abs(raw[i] - 0x2e) < 45 && Math.abs(raw[i + 1] - 0xc4) < 45 && Math.abs(raw[i + 2] - 0xb6) < 45) n++;
+    out.push(n);
+  }
+  return out;
 }
 
 const esc = (s: string): string => s.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, '').replace(/%/g, '\\%');
@@ -113,16 +165,32 @@ export function writePictures(logText: string, video: string, outDir: string, of
   const size = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', video], { encoding: 'utf8' }).trim().split(',').map(Number);
   rmSync(outDir, { recursive: true, force: true });
   mkdirSync(outDir, { recursive: true });
+  const length = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', video], { encoding: 'utf8' }).trim()) || 0;
   const out: string[] = [];
-  for (const s of shots(parseLog(logText), start, offset)) {
+  const lines = parseLog(logText);
+  const grab = (t: number, file: string, vf: string): void => {
+    // a time past the end of the recording gives its last frame
+    const at = length ? Math.min(t, Math.max(0, length - 0.2)) : t;
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', at.toFixed(2), '-i', video, '-frames:v', '1', '-vf', vf, file], { stdio: ['ignore', 'ignore', 'inherit'] });
+    if (existsSync(file)) out.push(file);
+  };
+  for (const s of shots(lines, start, offset)) {
     const nn = String(s.n).padStart(2, '0');
-    const grab = (file: string, vf: string): void => {
-      execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', s.t.toFixed(2), '-i', video, '-frames:v', '1', '-vf', vf, file], { stdio: ['ignore', 'ignore', 'inherit'] });
-      if (existsSync(file)) out.push(file);
-    };
-    grab(join(outDir, `draft-${nn}-mod.png`), 'null');
+    grab(s.t, join(outDir, `draft-${nn}-mod.png`), 'null');
     const c = call(s.reads);
-    grab(join(outDir, `draft-${nn}-app.png`), c ? appFilter(c, size[0], size[1]) : 'null');
+    grab(s.t, join(outDir, `draft-${nn}-app.png`), c ? appFilter(c, size[0], size[1]) : 'null');
+  }
+  const bar = barCrop(size[0], size[1]);
+  for (const r of roundEnds(lines, start)) {
+    const teal = tealPerSecond(video, r.t, size[0], size[1]);
+    const best = teal.reduce((k, n, i) => (n > teal[k] ? i : k), 0);
+    // no teal anywhere: three seconds after the round's last draft line
+    const t = teal.length && teal[best] > 0 ? r.t + best : r.t + 3;
+    grab(t, join(outDir, `bar-round-${r.round}.png`), `crop=${bar.w}:${bar.h}:${bar.x}:${bar.y}`);
+  }
+  for (const s of imbueShots(lines, start, offset)) {
+    const slug = s.item.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    grab(s.t, join(outDir, `imbue-${String(s.n).padStart(2, '0')}-${slug}${s.picker ? '-picker' : ''}.png`), 'null');
   }
   return out;
 }
@@ -155,5 +223,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   const files = writePictures(text, video, join(ROOT, 'report', 'pictures'), offset);
-  console.log(`${files.length} pictures from ${video} in report/pictures/ (two per draft: -mod, -app)`);
+  const n = (re: RegExp): number => files.filter((f) => re.test(f)).length;
+  console.log(`${files.length} pictures from ${video} in report/pictures/: ${n(/draft-\d+-mod/)} draft pairs (-mod, -app), ${n(/bar-round/)} ability bar, ${n(/imbue-/)} imbue`);
 }

@@ -2,7 +2,7 @@
 
 Every read below was seen working in the game, in the 11:06 ET match on 2026-12-07 (probe 0.2.0, build 10:49 ET,
 Shiv, 23 drafts, 12 picks, no crash). Source: `PROBE2.md` and the `SBP2` lines of that match's `console.log`. The advice
-mod 0.3.0 uses only these reads, plus the three marked "not confirmed" at the end.
+mod 0.4.0 uses only these reads, plus the three marked "not confirmed" at the end.
 
 ## Reads, with the panel path
 
@@ -38,7 +38,7 @@ mod 0.3.0 uses only these reads, plus the three marked "not confirmed" at the en
 - HUD 2560x1440 at uiscale 1.33 is 1920x1080 layout px. Cards are 400x400 layout px at 334,475 / 760,229 / 1186,475
   inside the draft panel. A sample plate above card 2 showed where it was placed.
 
-## Not confirmed by the probe (the 0.3.0 match settles these)
+## Not confirmed by the probe (the 0.4.0 match settles these)
 
 - A re-roll: the count going to 0 and the cards changing.
 - Anything drawn on the ability bar, and whether the bar shows while the draft is up.

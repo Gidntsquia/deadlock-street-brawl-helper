@@ -5,7 +5,8 @@ Shows which of the three Street Brawl draft cards to take, on the draft screen i
 What it draws
 - A plate above each card: a tier letter and a score. The card to take has a teal plate and a teal circle. The others are grey and dimmed.
 - A teal RE-ROLL plate above the re-roll button when a re-roll is the better call.
-- A teal outline on each ability point the standard order buys this round.
+- A teal fill on each ability point the standard order buys this round.
+- On an imbue item, the ability to put it on: Imbue: <number> <ability>.
 - Hover a plate to see how its score adds up.
 
 How it works

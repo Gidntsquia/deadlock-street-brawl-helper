@@ -1,6 +1,6 @@
 # Deadlock Street Brawl mod (SB helper)
 
-Draft advice on the Street Brawl draft screen: a plate above each card, the re-roll call and an outline on the ability points to buy, from in-game reads alone. Read `RESULT.md` for what it shows, how to install it and what to do; `CONFIRMED.md` lists the reads it relies on.
+Draft advice on the Street Brawl draft screen: a plate above each card, the re-roll call, a teal mark on the ability points to buy and the ability to imbue, from in-game reads alone. Read `RESULT.md` for what it shows, how to install it and what to do; `CONFIRMED.md` lists the reads it relies on.
 
 - `npm run setup`: Source2Viewer-CLI into `tools/` (gitignored)
 - `npm run extract`: the game's `panorama/` and `abilities.vdata` into `extracted/` (gitignored; nothing of Valve's is committed)
