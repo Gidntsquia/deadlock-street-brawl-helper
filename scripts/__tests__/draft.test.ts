@@ -90,7 +90,7 @@ test('three plates appear together 400 to 500 ms after the third card gains reve
   assert.equal(on(h, 'SbhRerollSlot'), false);
   // the plate sits above its card's circle, the ring on the circle
   const slot = h.draft.FindChildTraverse('SbhSlot2')!;
-  assert.deepEqual([slot.style.marginLeft, slot.style.marginTop, slot.style.width], ['560px', '208px', '800px']);
+  assert.deepEqual([slot.style.marginLeft, slot.style.marginTop, slot.style.width], ['747px', '208px', '426px']);
   const ring = h.draft.FindChildTraverse('SbhRing2')!;
   assert.deepEqual([ring.style.marginLeft, ring.style.marginTop, ring.style.width], ['782px', '251px', '356px']);
 });
@@ -455,4 +455,34 @@ test('a second panel with id abilities and no pips ahead of the real one does no
   assert.deepEqual(line.missing, []);
   assert.equal(line.outlined.length, pillsFor(slim.stats[String(HERO)].pills, 1).length);
   assert.deepEqual([line.walk.roots, line.walk.slots], [2, 4]);
+});
+
+test('after a re-roll the new cards never go hidden: plates still wait 400 to 500 ms from the new names', () => {
+  // match of 2026-12-07 13:46 ET: draft 7 came 107 ms after the re-roll
+  const { w, h } = start();
+  deal(h, TAKE);
+  reveal(h);
+  w.step(600);
+  assert.deepEqual(platesOn(h), [true, true, true]);
+  h.cards.forEach((c, i) => (c.FindChildTraverse('ItemName')!.text = REROLL[i]));
+  const at = w.clock;
+  let first = 0;
+  for (let t = 0; t < 1000 && !first; t += 10) {
+    w.step(10);
+    if (platesOn(h).every(Boolean) && json(w, 'draft').length > 1) first = w.clock - at;
+  }
+  assert.ok(first >= 400 && first <= 520, `plates ${first} ms after the re-roll`);
+});
+
+test('the three plate slots never lie over each other, so each plate gets its own hover', () => {
+  const { w, h } = start();
+  deal(h, TAKE);
+  reveal(h);
+  w.step(600);
+  const box = [1, 2, 3].map((i) => {
+    const st = h.draft.FindChildTraverse('SbhSlot' + i)!.style;
+    return [parseInt(st.marginLeft), parseInt(st.width)];
+  });
+  assert.ok(box[0][0] + box[0][1] <= box[1][0], JSON.stringify(box));
+  assert.ok(box[1][0] + box[1][1] <= box[2][0], JSON.stringify(box));
 });

@@ -335,13 +335,17 @@ function layout(cards: Panel[]): void {
   if (!shown) return;
   const o = origin();
   let bottom = 0;
+  const pitch = Math.abs(cardBox(cards, 1).x - cardBox(cards, 0).x) || SLOT_W;
   for (let i = 0; i < 3; i++) {
     const b = cardBox(cards, i);
     const d = Math.round(b.w * CIRCLE);
     const cx = b.x + (b.w - d) / 2 - o.x;
     const cy = b.y + (b.h - d) / 2 - o.y;
     // the slot is wider than the card so a plate with an imbue cell is not cut; the plate sits centred in it
-    place(ui.slot[i], { x: b.x - o.x - Math.round((SLOT_W - b.w) / 2), y: Math.round(cy - PLATE_H - 6), w: SLOT_W, h: PLATE_H });
+    // The slot is as wide as the distance between cards: wider than the card, so an imbue cell fits, and never over
+    // a neighbour's slot. The 800 px slots of the first 0.4.0 build lay over each other and no plate got a hover.
+    const sw = Math.max(b.w, Math.min(SLOT_W, pitch));
+    place(ui.slot[i], { x: b.x - o.x - Math.round((sw - b.w) / 2), y: Math.round(cy - PLATE_H - 6), w: sw, h: PLATE_H });
     place(ui.veil[i], { x: Math.round(cx), y: Math.round(cy), w: d, h: d });
     place(ui.ring[i], { x: Math.round(cx) - 3, y: Math.round(cy) - 3, w: d + 6, h: d + 6 });
     bottom = Math.max(bottom, b.y + b.h - o.y);
@@ -681,6 +685,11 @@ function step(): void {
     keyTicks = 0;
     // a new set counts from here at the earliest, even if its cards were never seen away
     revealOn[0] = revealOn[1] = revealOn[2] = 0;
+    // plates of the old names go at once (a re-roll swaps the names under them) and the new set waits like any other
+    if (shown) {
+      shown = null;
+      hideAll();
+    }
     cards.forEach((c, i) => (stale[i] = has(c, 'selected') || has(c, 'dismiss')));
   } else keyTicks++;
   cards.forEach((c, i) => {
