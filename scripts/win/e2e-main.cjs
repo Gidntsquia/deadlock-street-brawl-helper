@@ -35,6 +35,8 @@ const only = onlyArg
 
 const slowArg = process.argv.indexOf('--slow');
 const SLOW = slowArg >= 0 ? Math.max(1, Number(process.argv[slowArg + 1]) || 4) : 1;
+// advice limit: 1 s at full speed; at xN the plan's 400 ms real-speed target scaled (x4 = 1.6 s)
+const ADVICE_LIMIT = Math.max(ADVICE_LIMIT_MS, 400 * SLOW);
 // 40 s at full speed; a throttled run does the same work on a quarter of a core, so its bound grows with the throttle
 const HARD_TIMEOUT_MS = SLOW > 1 ? 40_000 + 25_000 * SLOW : 40_000;
 const throttle = { cpuThrottle: SLOW, cpuThrottleMethod: SLOW > 1 ? 'pending' : 'none' };
@@ -313,7 +315,7 @@ async function main() {
             control,
             `(() => { ${SET_SELECT_JS} return __setSelect('select[aria-label="Test screenshot"]', ${JSON.stringify(name)}); })()`,
           ),
-        3_000,
+        3_000 * SLOW,
         50,
       );
       if (!ok) check(`set-frame-${name}`, false, 'Test screenshot select missing or option not found');
@@ -495,6 +497,8 @@ async function main() {
     await waitFor(() => trackEvents.includes('two-up'), 10_000, 50);
     // the hero bar and grid reads of the two-card frames; the Reading sign shows while the third card is missing
     let readingEarly = false;
+    // the two cards' name reads must have landed: a real third card arrives 0.5 to 1.5 s after the second
+    await waitFor(() => trackEvents.filter((e) => e === 'card.name').length >= 2, 6_000 * SLOW, 50);
     await sleep(150 * SLOW);
     {
       const o = await readOverlay(); // one look: polling here would take CPU from the code under test
@@ -506,11 +510,11 @@ async function main() {
     first.sawReading ||= readingEarly;
     check('reading-before-plates', first.sawReading, `sawReading=${first.sawReading}`);
     console.log(`advice.time ${first.ms}ms`);
-    console.log(`advice ${first.ms} ms (limit ${ADVICE_LIMIT_MS} ms, cpu x${SLOW})`);
+    console.log(`advice ${first.ms} ms (limit ${ADVICE_LIMIT} ms, cpu x${SLOW})`);
     check(
       'advice-choice1',
-      first.ok && first.ms <= ADVICE_LIMIT_MS && (first.last?.scores?.length ?? 0) === 3,
-      `${first.ms}ms (limit ${ADVICE_LIMIT_MS}ms, cpu x${SLOW}) scores=${first.last?.scores} head="${first.last?.head}" cards="${first.last?.cards}"`,
+      first.ok && first.ms <= ADVICE_LIMIT && (first.last?.scores?.length ?? 0) === 3,
+      `${first.ms}ms (limit ${ADVICE_LIMIT}ms, cpu x${SLOW}) scores=${first.last?.scores} head="${first.last?.head}" cards="${first.last?.cards}"`,
     );
 
     // The state machine: round.start came before the first card read, each of the three slots was read once, and a
@@ -884,7 +888,7 @@ async function main() {
         await sleep(100);
       }
       await setFrame('choice1');
-      await sleep(400);
+      await sleep(400 * SLOW);
       const afterShort = hintShown();
       await setFrame('_black');
       const t0 = Date.now();
