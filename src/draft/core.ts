@@ -195,7 +195,8 @@ export function nameSlots(table: ClassRow[], nameOf: (id: number) => string, slo
 export function unnamedLine(slots: SlotName[]): string {
   const s = slots.find((x) => x.route === 'none');
   if (!s) return '';
-  return `Owned item not identified: ${s.candidates.length ? s.candidates.join(' or ') : 'no item fits its icon'}. Hover it in the item grid`;
+  const which = s.candidates.length ? `it is ${s.candidates.join(' or ')}` : 'no item fits its icon';
+  return `One owned item is not identified (${which}), so advice leaves it out. Hover it in your item grid to fix this`;
 }
 
 // ---- small reads ----------------------------------------------------------------------------------------------

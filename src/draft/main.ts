@@ -391,7 +391,7 @@ function layout(cards: Panel[]): void {
   }
   setClass(ui.rerollSlot, 'SbhOn', !!shown.call && shown.call.reroll && !!btn);
   setClass(ui.rerollRing, 'SbhOn', !!shown.call && shown.call.reroll && !!btn);
-  place(ui.line, { x: 0, y: bottom + 8, w: Math.max(1920, o.x), h: 30 });
+  place(ui.line, { x: 0, y: bottom + 8, w: Math.max(1920, o.x), h: 40 });
 }
 function draw(cards: Panel[]): void {
   if (!shown) return;

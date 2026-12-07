@@ -108,9 +108,11 @@
 {
 	horizontal-align: left;
 	text-align: center;
-	font-size: 22px;
+	font-size: 24px;
 	font-weight: bold;
-	color: #ece6da;
+	color: #f2b84b;
+	background-color: #101314e6;
+	padding-top: 4px;
 	text-shadow: 0px 0px 4px #000000;
 }
 
