@@ -3,3 +3,5 @@ tools/
 extracted/
 build/
 dist/
+logs/console-*.log
+logs/sbp2-live.*

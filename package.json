@@ -9,6 +9,7 @@
     "extract": "tsx scripts/extract.ts",
     "build": "tsx scripts/build.ts",
     "report": "tsx scripts/report.ts",
+    "log:watch": "tsx scripts/watch.ts",
     "hooks": "tsx scripts/hooks.ts",
     "hashes": "tsx scripts/hashes.ts",
     "install:direct": "tsx scripts/install.ts",

@@ -1,7 +1,7 @@
 // Fills the probe script's GEN blocks and makes the generated scripts (engine bundle, 15 MB dummy).
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { APP, ROOT, VERSION } from './lib.ts';
+import { APP, ROOT, STAMP, VERSION } from './lib.ts';
 import { EVENTS, GROUPS, LOG_TESTS, ROWS } from './probe-tests.ts';
 
 export interface ClassLists {
@@ -51,7 +51,7 @@ export function probeScript(lists: ClassLists): string {
     CLASSES: lists.classes,
     ROWS,
   };
-  const src = readFileSync(join(ROOT, 'src', 'scripts', 'sb_probe.js'), 'utf8').replaceAll('{VERSION}', VERSION);
+  const src = readFileSync(join(ROOT, 'src', 'scripts', 'sb_probe.js'), 'utf8').replaceAll('{VERSION}', VERSION).replaceAll('{STAMP}', STAMP);
   const seen = new Set<string>();
   const out = src.replace(/\/\*GEN:(\w+)\*\/[^]*?\/\*END\*\//g, (_, name: string) => {
     if (!(name in gen)) throw new Error(`probe script: unknown block ${name}`);
@@ -108,7 +108,9 @@ export function bigScript(): string {
     "  try { $.Msg('SBP2 size.last 1/1: ' + line); } catch (e) { /* no console */ }\n" +
     "  try { $.GetContextPanel().FindChildTraverse('SbProbeMenu').text = 'SB probe " +
     VERSION +
-    " loaded, 15 MB script ran in ' + SBP2_BIG_MS + ' ms'; } catch (e2) { /* the line is in the log */ }\n" +
+    ' loaded, build ' +
+    STAMP +
+    ", 15 MB script ran in ' + SBP2_BIG_MS + ' ms'; } catch (e2) { /* the line is in the log */ }\n" +
     '})();\n';
   const files = readdirSync(dir)
     .filter((f) => /^\d+\.json$/.test(f))
@@ -135,7 +137,7 @@ export function bigScript(): string {
 }
 
 /** R7: one token shipped by the mod, in the game's own localization file format. */
-export function tokenFile(): Buffer {
-  const text = '"lang"\r\n{\r\n\t"Language"\t\t"English"\r\n\t"Tokens"\r\n\t{\r\n\t\t"SBP2_Token"\t\t"SB probe token read"\r\n\t}\r\n}\r\n';
+export function tokenFile(token = 'SBP2_Token', value = 'SB probe token read'): Buffer {
+  const text = `"lang"\r\n{\r\n\t"Language"\t\t"English"\r\n\t"Tokens"\r\n\t{\r\n\t\t"${token}"\t\t"${value}"\r\n\t}\r\n}\r\n`;
   return Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(text, 'utf8')]);
 }

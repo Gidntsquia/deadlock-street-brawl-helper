@@ -7,6 +7,7 @@
 		<Label id="SbProbeEngineLoad" hittest="false" text="" />
 		<Label id="SbProbeEngineOut" hittest="false" text="" />
 		<Label id="SbProbeLocMod" hittest="false" text="#SBP2_Token" />
+		<Label id="SbProbeLocMod2" hittest="false" text="#SBP2_Token2" />
 		<Label id="SbProbeLocGame" hittest="false" text="#upgrade_clip_size" />
 	</Panel>
 </Panel>

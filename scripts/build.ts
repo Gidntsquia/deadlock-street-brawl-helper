@@ -4,7 +4,7 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compileScript, compileStyle, minifyCss, newLayoutFile, patchLayoutFile } from './compile.ts';
-import { ADDON, BUILD, DIST, EXTRACTED, INSTALL_NAME, ROOT, VERSION, s2v, sha256 } from './lib.ts';
+import { ADDON, BUILD, DIST, EXTRACTED, INSTALL_NAME, ROOT, STAMP, VERSION, s2v, sha256 } from './lib.ts';
 import { patchLayout, stripBanner } from './patch.ts';
 import { bigScript, classLists, engineScript, probeScript, rowLabels, tokenFile } from './probe-build.ts';
 import { zipOne } from './zip.ts';
@@ -13,6 +13,9 @@ const STYLE = `s2r://panorama/styles/${ADDON}.vcss_c`;
 const script = (name: string): string => `s2r://panorama/scripts/${name}.vjs_c`;
 const LAZY = `${ADDON}_lazy`;
 const TOKENS = `resource/localization/${ADDON}/${ADDON}_english.txt`;
+// A file the game asks for at every start and does not ship (console.log: ILocalize::AddFile() failed to load file ...):
+// the second guess at where a mod's own tokens can live.
+const TOKENS2 = 'resource/localization/citadel_vdata/econ_items/econ_items_english.txt';
 const layoutDir = join(EXTRACTED, 'panorama', 'layout');
 if (!existsSync(layoutDir)) throw new Error('extracted/panorama is missing: run npm run extract');
 
@@ -23,7 +26,7 @@ function read(name: string): string {
   return readFileSync(join(layoutDir, name), 'utf8');
 }
 function snippet(name: string): string {
-  return readFileSync(join(ROOT, 'src', 'snippets', name), 'utf8').replaceAll('{VERSION}', VERSION).replace('{ROWS}', rowLabels());
+  return readFileSync(join(ROOT, 'src', 'snippets', name), 'utf8').replaceAll('{VERSION}', VERSION).replaceAll('{STAMP}', STAMP).replace('{ROWS}', rowLabels());
 }
 function only(what: string, names: string[]): string {
   if (names.length !== 1) throw new Error(`${what}: expected one layout, found ${names.length} (${names.join(', ')})`);
@@ -90,6 +93,7 @@ const css = readFileSync(join(ROOT, 'src', 'styles', `${ADDON}.css`), 'utf8');
 emit(`panorama/styles/${ADDON}.vcss_c`, compileStyle(css, ADDON, raw(`layout/${menu.replace(/\.xml$/, '.vxml_c')}`)));
 for (const [name, js] of Object.entries(scripts)) emit(`panorama/scripts/${name}.vjs_c`, compileScript(js, name, raw('scripts/async.vts_c')));
 emit(TOKENS, tokenFile());
+emit(TOKENS2, tokenFile('SBP2_Token2', 'SB probe token 2 read'));
 
 // Pack only our files, and check the result by decompiling it again.
 const stage = join(BUILD, 'vpk');
@@ -126,4 +130,4 @@ const zip = join(DIST, `sb-probe-${VERSION}.zip`);
 writeFileSync(zip, zipOne(INSTALL_NAME, readFileSync(vpk)));
 console.log(`menu layout ${menu}, draft layout ${draft}, card layout ${option}, new layout ${LAZY}.xml`);
 for (const [name, js] of Object.entries(scripts)) console.log(`script ${name}: ${Buffer.byteLength(js)} bytes`);
-console.log(`build/${INSTALL_NAME} ${sha256(vpk).slice(0, 16)}; dist/sb-probe-${VERSION}.zip`);
+console.log(`build/${INSTALL_NAME} ${sha256(vpk).slice(0, 16)}; dist/sb-probe-${VERSION}.zip; build stamp ${STAMP}`);

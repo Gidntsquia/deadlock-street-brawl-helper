@@ -50,7 +50,7 @@ test('the mod sources carry no forbidden characters and the panel has its rows',
   const draft = readFileSync(join(ROOT, 'src/snippets/draft.xml'), 'utf8');
   assert.match(draft, /id="SbProbeRow0" hittest="false" text="SB probe \{VERSION\}: script did not run"/);
   assert.match(draft, /id="SbProbePanel" hittest="false" hittestchildren="false"/);
-  assert.match(readFileSync(join(ROOT, 'src/snippets/menu.xml'), 'utf8'), /text="SB probe \{VERSION\} loaded"/);
+  assert.match(readFileSync(join(ROOT, 'src/snippets/menu.xml'), 'utf8'), /text="SB probe \{VERSION\} loaded, build \{STAMP\}"/);
   for (const f of ['draft.xml', 'menu.xml', 'option.xml', 'lazy.xml'].map((n) => 'src/snippets/' + n).concat(['sb_probe.js', 'sb_probe_pre.js', 'sb_probe_lazy.js'].map((n) => 'src/scripts/' + n), ['src/engine/entry.ts', 'scripts/probe-build.ts'])) {
     assert.deepEqual(badUiStrings(readFileSync(join(ROOT, f), 'utf8')), [], f);
   }

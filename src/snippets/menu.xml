@@ -1,2 +1,2 @@
-<Label id="SbProbeMenu" hittest="false" text="SB probe {VERSION} loaded" />
+<Label id="SbProbeMenu" hittest="false" text="SB probe {VERSION} loaded, build {STAMP}" />
 <Label id="SbProbeT0" hittest="false" text="" />

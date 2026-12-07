@@ -136,7 +136,14 @@ export class World {
   }
   /** Runs a script the way a layout include would: in its own scope, with this panel as the context. */
   run(js: string, ctx: P, dollar: Record<string, unknown> = this.dollar(ctx)): vm.Context {
-    const sandbox = vm.createContext({ $: dollar, Date: { now: () => this.clock } });
+    // The script's clock is the test's clock: Date.now() and new Date(t) both work, as in the game.
+    const world = this;
+    class Clock extends Date {
+      static now(): number {
+        return world.clock;
+      }
+    }
+    const sandbox = vm.createContext({ $: dollar, Date: Clock });
     vm.runInContext(js, sandbox);
     return sandbox;
   }
@@ -178,8 +185,9 @@ export interface Hud {
   cover: P;
 }
 
-function icon(cls: string, name: string): P {
-  return new P('CitadelModIcon', '', [cls]).attr('itemname', name).add(new P('Panel', 'modIconContainer').add(new P('Panel', 'mod_icon_background').add(new P('Panel', 'mod_icon'), new P('Image', 'ModIconImage'))));
+/** `inner`: the picture class sits on #modIconContainer, as the game's own grid has it, not on the icon. */
+function icon(cls: string, name: string, inner = false): P {
+  return new P('CitadelModIcon', '', inner ? [] : [cls]).attr('itemname', name).add(new P('Panel', 'modIconContainer', inner ? [cls] : []).add(new P('Panel', 'mod_icon_background').add(new P('Panel', 'mod_icon'), new P('Image', 'ModIconImage'))));
 }
 function player(local: boolean, hero: number): P {
   const mods = new P('CitadelModsPurchasedPanel', 'mod_universal').add(new P('Panel', 'ModIconsContainer').add(icon('clipSize', 'upgrade_clip_size')));
@@ -215,11 +223,11 @@ export function makeHud(rows: number): Hud {
     new P('Panel', 'SbProbePanel').add(
       ...rowLabels,
       new P('Panel', 'SbProbeLazyHolder'),
-      new P('Panel', 'SbProbeHidden').add(new P('Label', 'SbProbeEngineLoad'), new P('Label', 'SbProbeEngineOut'), new P('Label', 'SbProbeLocMod', [], '#SBP2_Token'), new P('Label', 'SbProbeLocGame', [], 'Extended Magazine')),
+      new P('Panel', 'SbProbeHidden').add(new P('Label', 'SbProbeEngineLoad'), new P('Label', 'SbProbeEngineOut'), new P('Label', 'SbProbeLocMod', [], '#SBP2_Token'), new P('Label', 'SbProbeLocMod2', [], 'SB probe token 2 read'), new P('Label', 'SbProbeLocGame', [], 'Extended Magazine')),
     ),
   );
   draft.at(0, 0, 1920, 1080);
-  const grid = new P('CitadelModsPurchasedPanel', 'ModPurchasedPanelUniversal').add(new P('Panel', 'ModIconsContainer').add(new P('Panel', '', ['ModIconColumn']).add(icon('clipSize', 'upgrade_clip_size'), icon('titanicMagazine', 'upgrade_titanic_magazine')), new P('Panel', '', ['ModIconColumn'])));
+  const grid = new P('CitadelModsPurchasedPanel', 'ModPurchasedPanelUniversal').add(new P('Panel', 'ModIconsContainer').add(new P('Panel', '', ['ModIconColumn']).add(icon('clipSize', 'upgrade_clip_size'), icon('titanicMagazine', 'upgrade_titanic_magazine', true)), new P('Panel', '', ['ModIconColumn'])));
   const pips = new P('CitadelHudAbilityUpgradePips', 'AbilityUpgradePips').add(
     ...[1, 2, 3].map((i) => new P('Panel', 'AbilityUnlock' + i, i === 1 ? ['hasAbilityUpgrade'] : []).add(new P('Panel', '', ['abilityLevelPip']), new P('Label', '', ['abilityUpgradeCostLabel'], String([1, 2, 5][i - 1])))),
   );
@@ -235,7 +243,14 @@ export function makeHud(rows: number): Hud {
       new P('CitadelHudTopBarTeam', 'TeamFriendly').add(new P('Panel', 'PlayersContainer').add(player(false, 80), player(true, 1))),
       new P('CitadelHudTopBarTeam', 'TeamEnemy').add(new P('Panel', 'PlayersContainer').add(player(false, 65), player(false, 3))),
     ),
-    new P('Panel', 'LowerLeft').add(grid, new P('CitadelModsPurchasedPanel', 'ModPurchasedPanelUniversalLocked'), new P('Panel', 'AbilitiesContainer').add(pips), new P('CitadelPlayerLevel', 'PlayerLevel').add(new P('CitadelHeroImage', 'HeroImage').attr('heroid', 1))),
+    new P('Panel', 'LowerLeft').add(
+      grid,
+      new P('CitadelModsPurchasedPanel', 'ModPurchasedPanelUniversalLocked'),
+      new P('Panel', 'AbilitiesContainer').add(pips, ...[1, 2].map((i) => new P('CitadelAbilityIcon', 'Ability' + i).attr('abilityname', 'ability_hero1_' + i).add(new P('Image', 'AbilityImage')))),
+      new P('CitadelPlayerLevel', 'PlayerLevel').add(new P('Panel', 'LevelAmount').add(Object.assign(new P('CitadelHeroImage', 'HeroImage').attr('heroid', 1), { heroid: 1 }))),
+    ),
+    // A second HeroImage somewhere else, and four copies of one place: the walk samples each place once.
+    new P('Panel', 'ModifierMessages').add(...[1, 2, 3, 4].map(() => new P('Panel', 'Message').add(new P('CitadelHeroImage', 'HeroImage')))),
     draft,
     shop,
   );

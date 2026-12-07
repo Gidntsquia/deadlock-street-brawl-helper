@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { APP, ROOT, VERSION } from '../lib.ts';
 import { BIG_BYTES, bigScript, engineScript, iconClassesOf, probeScript, rowLabels, tokenFile, type ClassLists } from '../probe-build.ts';
-import { GROUPS, ROWS, groupOf, matches } from '../probe-tests.ts';
+import { GROUPS, ROWS, groupOf, matches, snapOf } from '../probe-tests.ts';
 import { CARRIED, NO_LINES, parseLog, report, rightCardRounds } from '../report.ts';
 import { P, World, deal, makeHud } from './mock-panorama.ts';
 
@@ -85,14 +85,14 @@ test('every test of every group prints in a match', async () => {
   const { w } = await match;
   const seen = new Set(w.lines.map((l) => l.split(' ')[1]));
   // Printed by the dashboard's scripts, which this HUD does not load.
-  const elsewhere = ['size.t0', 'size.first', 'size.last', 'error.*', ...(hasApp ? [] : ['engine.load', 'engine.run'])];
+  const elsewhere = ['size.t0', 'size.first', 'size.last', 'error.*', 'click.place' /* only when the card moves: probe2.test.ts */, ...(hasApp ? [] : ['engine.load', 'engine.run'])];
   for (const g of GROUPS) {
     for (const t of g.tests) {
       if (elsewhere.includes(t)) continue;
       assert.ok([...seen].some((s) => matches(t, s)), `${g.title}: ${t} printed nothing`);
     }
   }
-  for (const s of seen) assert.ok(groupOf(s), `${s} is in no group`);
+  for (const s of seen) assert.ok(groupOf(s) || snapOf(s), `${s} is in no group`);
 });
 
 test('the reads carry what the HUD holds', async () => {
@@ -100,7 +100,7 @@ test('the reads carry what the HUD holds', async () => {
   const last = (t: string): string => w.values(t).at(-1) ?? '';
   assert.match(last('owned.grid.self'), /3 icons .*itemname=str upgrade_clip_size/);
   assert.match(last('owned.grid.tree'), /panels \| 0:CitadelModsPurchasedPanel#ModPurchasedPanelUniversal.*2:Panel.*3:CitadelModIcon.*itemname=str upgrade_clip_size/);
-  assert.match(last('owned.classes.self'), /\[0\] self: clipSize \| \[1\] self: titanicMagazine \| \[2\] self: baseWeaponry/);
+  assert.match(last('owned.classes.self'), /\[0\] self: clipSize \| \[1\] modIconContainer: titanicMagazine \| \[2\] self: baseWeaponry/);
   assert.match(w.values('owned.grid.count').join('\n'), /2 icons[^]*3 icons at .* ms after the pick of "Headshot Booster"/);
   assert.match(last('owned.shop'), /2 CitadelShopMod panels, 1 with class owned: Extended Magazine/);
   assert.match(last('owned.recent'), /1 label texts: Extended Magazine/);
@@ -123,7 +123,7 @@ test('the reads carry what the HUD holds', async () => {
   assert.match(last('engine.typeof'), /Map:function Set:function JSON:object Promise:function .*\| \$: Msg:function/);
   assert.match(last('event.CitadelQuickbuyItemsChanged'), /^CitadelQuickbuyItemsChanged: cannot register$/);
   assert.match(w.values('event.CitadelItemDraftEnterState').join('\n'), /registered, handle[^]*fired \+\d+ ms, .*args \(2, reveal\)/);
-  assert.match(last('miss'), /lookups returned nothing|every lookup returned a panel/);
+  assert.match(last('miss'), /^every lookup returned a panel$|ids never returned a panel|no id stayed unfound/);
 });
 
 test('picks, tags and state times are logged per draft', async () => {
@@ -152,7 +152,9 @@ test('the cover and the listener touch only the right card, only in round 1', as
   // After round 1: no cover, no child cover, no handler, and nothing was ever put on the other two cards.
   assert.equal(h.cover.classes.has('SbProbeCoverOn'), false);
   assert.equal(h.cover.events.size, 0);
-  assert.equal(w.handlers.length, 0);
+  // (events.alt keeps one handler on the draft panel for the event the stand-in refuses; it is not a click handler.)
+  assert.equal(w.handlers.filter((x) => x.event === 'Activated').length, 0);
+  assert.deepEqual(w.handlers.filter((x) => x.panel !== h.draft), []);
   for (const c of h.cards) assert.equal(c.FindChildTraverse('SbProbeCoverChild'), null);
   for (const c of h.cards.slice(0, 2)) assert.equal(c.events.size, 0);
   assert.equal(h.cards[2].events.size, 0);
@@ -189,7 +191,7 @@ test('the panel shows one group per page, 4 s a page, in rows of at most 38 char
   for (let i = 0; i < GROUPS.length + 2; i++) {
     w.step(4000);
     const head = h.rows[0].text;
-    assert.match(head, new RegExp(`^SB probe \\d+/${GROUPS.length} `));
+    assert.match(head, new RegExp(`^d4 \\d\\d:\\d\\d:\\d\\d \\d+/${GROUPS.length} `));
     titles.add(head.split(' ').slice(3).join(' '));
     for (const r of h.rows) assert.ok(r.text.length <= 38, r.text);
     assert.ok(h.rows[1].text.length > 0, `page ${head} is empty`);
@@ -249,7 +251,7 @@ test('the 15 MB script is 15 MB, runs, and prints its first and last line', { sk
   assert.match(w.values('size.t0')[0], /small script before the big one ran/);
   assert.equal(w.values('size.first')[0], 'first line ran, 120 ms after the small script before it');
   assert.match(w.values('size.last')[0], /^last line ran 0 ms after the first, 15728640 bytes, \d+ heroes of data, \d+ entries$/);
-  assert.match(menu.FindChildTraverse('SbProbeMenu')!.text, /loaded, 15 MB script ran in 0 ms/);
+  assert.match(menu.FindChildTraverse('SbProbeMenu')!.text, /loaded, build \d{4}-\d\d-\d\d \d\d:\d\d ET, 15 MB script ran in 0 ms/);
 });
 
 test('icon classes come from the rules that set a picture; the token file is in the game\'s format', () => {

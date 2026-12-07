@@ -19,6 +19,18 @@ export const ADDON = 'sb_probe';
 /** The app repo (read only): the engine and its data are bundled from it. Override with APP_DIR. */
 export const APP = process.env.APP_DIR ?? resolve(ROOT, '..', 'deadlock-street-brawl-helper');
 
+/** A time as the US Eastern wall clock: `2026-12-07 01:42` (or `2026-12-07-0142` for a file name). */
+export function etStamp(d: Date, forFile = false): string {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(d)
+      .map((x) => [x.type, x.value]),
+  );
+  return forFile ? `${p.year}-${p.month}-${p.day}-${p.hour}${p.minute}` : `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
+}
+/** When this build was made (ET). Shown on the menu line and printed in the `script` line, to tell two 0.2.0 builds apart. */
+export const STAMP = process.env.SBP2_STAMP ?? `${etStamp(new Date())} ET`;
+
 export const S2V = join(ROOT, 'tools', 'Source2Viewer-CLI');
 export const EXTRACTED = join(ROOT, 'extracted');
 export const BUILD = join(ROOT, 'build');

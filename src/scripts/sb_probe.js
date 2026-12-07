@@ -6,6 +6,7 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
 (function () {
   'use strict';
   var VERSION = '{VERSION}';
+  var STAMP = '{STAMP}';
   var GROUPS = /*GEN:GROUPS*/[]/*END*/;
   var LOG_TESTS = /*GEN:LOG_TESTS*/[]/*END*/;
   var EVENTS = /*GEN:EVENTS*/[]/*END*/;
@@ -23,6 +24,13 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
   var ATTRS4 = ['itemname', 'abilityname', 'mod_name', 'itemid'];
   var ATTRS_MORE = ['recent_mod_name', 'item_id', 'itemID', 'abilityid', 'ability_id', 'ability_slot', 'mod_id', 'modid', 'upgrade_id', 'mod_category', 'slot', 'player_slot', 'playerslot', 'account_id', 'steamid'];
   var HERO_PROPS = ['heroname', 'heroid', 'hero_id', 'hero_name', 'heroID', 'heroName', 'hero'];
+  // Class names a top-bar entry might carry for the player's own hero, beyond the ones in the game's stylesheet.
+  var HERO_CLASSES_MORE = ['LocalPlayer', 'SpectatorTarget', 'IsInLocalPlayerLane', 'IsLocalPlayer', 'IsLocal', 'Local', 'local', 'localplayer', 'local_player', 'LocalHero', 'IsSelf', 'Self', 'self', 'IsMe', 'me', 'Controlled', 'IsControlled', 'Spectated', 'IsSpectated', 'Selected', 'selected', 'Highlighted', 'IsLocalTeam', 'LocalTeam', 'Friendly', 'Enemy'];
+  // Members every panel has: left out of the short property lists.
+  var BORING = /^(paneltype|rememberchildfocus|style|actual\w+|scrolloffset_\w|desiredlayout\w+|content(width|height)|layoutfile|id|type|selectionpos_\w|tabindex|hittestchildren|hittest|inputnamespace|defaultfocus|checked|enabled|visible)$/;
+  var SNAP_PER_TICK = 12;
+  var SNAP_WAIT_MS = 10000;
+  var LATE_MS = 2500;
   var GEO = ['actuallayoutwidth', 'actuallayoutheight', 'actualxoffset', 'actualyoffset', 'actualuiscale_x', 'actualuiscale_y', 'contentwidth', 'contentheight', 'desiredlayoutwidth', 'desiredlayoutheight'];
 
   var ctx = null;
@@ -88,18 +96,34 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
     value = clean(value);
     if (vals[test] !== value) store(test, value, false);
   }
+  /** Prints one value as lines of at most LINE_MAX characters. */
+  function put(test, value) {
+    var head = 'SBP2 ' + test + ' ';
+    var room = LINE_MAX - head.length - 9;
+    if (room < 40) room = 40;
+    var of = Math.max(1, Math.ceil(value.length / room));
+    for (var i = 0; i < of; i++) msg(head + (i + 1) + '/' + of + ': ' + value.substr(i * room, room));
+  }
+  var counts = {};
   function emit(test, value) {
     value = clean(value);
     if (value.length > VALUE_MAX) value = value.slice(0, VALUE_MAX) + ' ..cut';
     if (!value) value = '(empty)';
     var log = isLog(test);
     if (!log && vals[test] === value) return;
+    counts[test] = (counts[test] || 0) + 1;
     store(test, value, log);
-    var head = 'SBP2 ' + test + ' ';
-    var room = LINE_MAX - head.length - 9;
-    if (room < 40) room = 40;
-    var of = Math.max(1, Math.ceil(value.length / room));
-    for (var i = 0; i < of; i++) msg(head + (i + 1) + '/' + of + ': ' + value.substr(i * room, room));
+    put(test, value);
+  }
+  function two(n) {
+    return (n < 10 ? '0' : '') + n;
+  }
+  /** The PC's local time as HH:MM:SS: the clock the game stamps on console.log lines. */
+  function clock(t) {
+    var d = tryGet(function () { return new Date(t); });
+    var h = d ? tryGet(function () { return d.getHours(); }) : null;
+    if (typeof h !== 'number' || h !== h) return '--:--:--';
+    return two(h) + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds());
   }
 
   // ---- panel tree ----------------------------------------------------------------------------------------------
@@ -107,7 +131,9 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
   function find(from, id) {
     if (!from) return null;
     var p = tryGet(function () { return from.FindChildTraverse(id); });
-    if (!p) misses[id] = true;
+    var m = misses[id];
+    if (!p) { if (!m) m = misses[id] = { n: 0, found: false }; if (!m.found) m.n++; }
+    else if (m) m.found = true;
     return p;
   }
   function parentOf(p) {
@@ -221,6 +247,22 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
     if (!fns.length && !props.length) return 'no enumerable members';
     return 'props: ' + (props.join(', ') || 'none') + '; functions: ' + (fns.join(' ') || 'none');
   }
+  /** The members of a panel that are not on every panel, with their values: what this panel type adds. */
+  function propsOf(p) {
+    if (!p) return '';
+    var out = [];
+    try {
+      for (var k in p) {
+        if (BORING.test(k)) continue;
+        var v = null, t = 'throws';
+        try { v = p[k]; t = typeof v; } catch (e) { t = 'throws'; }
+        if (t === 'function') continue;
+        out.push(k + '=' + (t === 'object' ? (v === null ? 'null' : 'object') : t === 'throws' ? 'throws' : short(v, 40)));
+        if (out.length >= 20) break;
+      }
+    } catch (e2) { return ''; }
+    return out.join(', ');
+  }
   var hudRoot = null;
   function hud() {
     if (hudRoot) return hudRoot;
@@ -232,6 +274,16 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
     }
     hudRoot = p;
     return p;
+  }
+  /** A hero property set on this panel itself (no walk down). */
+  function heroProp(p) {
+    for (var i = 0; i < HERO_PROPS.length; i++) {
+      var raw = tryGet(function () { return p[HERO_PROPS[i]]; });
+      if (raw === null || typeof raw === 'function' || typeof raw === 'object') continue;
+      var v = str(raw);
+      if (v && v !== '0' && v !== '-1') return HERO_PROPS[i] + '=' + short(v, 30);
+    }
+    return '';
   }
   function heroOf(p) {
     var found = '';
@@ -310,6 +362,7 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
   var anyReveal = false;
   var cardState = [{}, {}, {}];
   var lastPick = null;
+  var draftT = T0;
   var jobs = [];
   var onceDone = {};
   function queue(name, fn) {
@@ -368,12 +421,12 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
   }
 
   // ---- R11: right card, round 1 only ---------------------------------------------------------------------------
-  var click = { live: false, draft: 0, kind: '', cover: null, card: null, handle: null, how: '', activatedAt: 0, lastOver: 0, fired: false, noted: 0 };
+  var click = { live: false, draft: 0, kind: '', cover: null, card: null, handle: null, how: '', activatedAt: 0, lastOver: 0, fired: false, noted: 0, place: '', placedAt: 0 };
   function relPos(p) {
     var x = 0, y = 0, q = p;
     for (var i = 0; i < 30 && q && q !== ctx; i++) {
       var dx = tryGet(function () { return q.actualxoffset; }), dy = tryGet(function () { return q.actualyoffset; });
-      if (typeof dx !== 'number' || typeof dy !== 'number') return null;
+      if (typeof dx !== 'number' || typeof dy !== 'number' || dx > 1e7 || dy > 1e7 || dx < -1e7 || dy < -1e7) return null;
       x += dx;
       y += dy;
       q = parentOf(q);
@@ -469,7 +522,9 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
           cover.style.width = pos.w + 'px';
           cover.style.height = pos.h + 'px';
           cover.AddClass('SbProbeCoverOn');
-          bits.push('at ' + pos.x + ',' + pos.y + ' ' + pos.w + 'x' + pos.h);
+          click.place = pos.x + ',' + pos.y + ' ' + pos.w + 'x' + pos.h;
+          click.placedAt = now();
+          bits.push('at ' + click.place);
         } catch (e3) { bits.push('placing threw ' + err(e3)); cover = null; }
       } else cover = null;
     }
@@ -490,7 +545,24 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
       if (r === 'ok') click.how = 'SetPanelEvent(onactivate)';
       bits.push('listener=SetPanelEvent onactivate ' + r);
     }
-    emit('click.setup', 'round=1 ' + where() + ' ' + bits.join('; '));
+    emit('click.setup', 'round=1 ' + where() + ' ' + bits.join('; ') + '; set up +' + (now() - draftT) + ' ms after the draft line');
+  }
+  /** The card slides in after it gets its size: the sibling cover follows it, checked 5 times a second. */
+  function followCover(t) {
+    if (click.kind !== 'sibling' || !click.cover || !click.card || t - click.placedAt < 200) return;
+    click.placedAt = t;
+    var pos = relPos(click.card);
+    if (!pos) return;
+    var key = pos.x + ',' + pos.y + ' ' + pos.w + 'x' + pos.h;
+    if (key === click.place) return;
+    try {
+      click.cover.style.marginLeft = pos.x + 'px';
+      click.cover.style.marginTop = pos.y + 'px';
+      click.cover.style.width = pos.w + 'px';
+      click.cover.style.height = pos.h + 'px';
+    } catch (e) { return; }
+    click.place = key;
+    emit('click.place', 'round=1 ' + where() + ' sibling cover moved with the card to ' + key + ', +' + (t - draftT) + ' ms after the draft line');
   }
   function clickPicked(slot, t) {
     if (!click.live || slot !== 3) return;
@@ -501,7 +573,9 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
   function clickTick(cards, t) {
     var r = roundNo();
     if (r === 1 && cards.length === 3 && draftNo > 0) {
-      if (click.draft !== draftNo) setupClick(cards[2]);
+      // A card still hidden has no size: wait for it (at most LATE_MS), or the sibling cover cannot be placed.
+      if (click.draft !== draftNo && (relPos(cards[2]) || t - draftT > LATE_MS)) setupClick(cards[2]);
+      if (click.draft === draftNo) followCover(t);
       if (click.cover && click.activatedAt && t - click.activatedAt > 1000) {
         emit('click.result', 'round=1 ' + where() + ' ' + click.kind + ' cover saw the click and no pick followed in 1 s: the cover blocks the card');
         click.activatedAt = 0;
@@ -569,12 +643,16 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
       q = parentOf(q);
     }
     var out = [];
+    iconClassSeen = [];
     for (i = 0; i < levels.length; i++) {
       var c = classesOf(levels[i][1], ICON_CLASSES);
-      if (c.length) out.push(levels[i][0] + ': ' + c.join(','));
+      if (c.length) { out.push(levels[i][0] + ': ' + c.join(',')); iconClassSeen = iconClassSeen.concat(c); }
     }
     return out.length ? out.join('; ') : 'none of ' + ICON_CLASSES.length;
   }
+  var iconClassSeen = [];
+  // The icon classes of each grid read this draft, sorted: equal lists on the player's own grid and one top-bar entry name the player.
+  var gridSigs = {};
   function gridJob(name, panel, withKeys) {
     if (!panel) {
       emit('owned.grid.' + name, 'panel not found');
@@ -582,13 +660,17 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
       return;
     }
     var icons = iconsOf(panel), a = [], b = [];
+    var sig = [];
     for (var i = 0; i < icons.length && i < 40; i++) {
       a.push('[' + i + '] ' + iconLine(icons[i]));
       b.push('[' + i + '] ' + iconClassLine(icons[i], panel));
+      if (iconClassSeen.length) sig.push(iconClassSeen.join('+'));
     }
+    sig.sort();
+    gridSigs[name] = sig;
     emit('owned.grid.' + name, icons.length + ' icons in ' + describe(panel, CLS.grid || []) + (a.length ? ' | ' + a.join(' | ') : ''));
     emit('owned.classes.' + name, icons.length + ' icons' + (b.length ? ' | ' + b.join(' | ') : ''));
-    if (withKeys && icons.length && !onceDone.keysIcon) { onceDone.keysIcon = true; emit('keys.icon', keysOf(icons[0])); }
+    if (withKeys && icons.length && !onceDone.keysIcon) { onceDone.keysIcon = true; emit('keys.icon', describe(icons[0]) + ' ' + keysOf(icons[0])); }
   }
   var selfGrid = null, lastGridCount = -1, lastGridPoll = 0;
   function gridSelfJob() {
@@ -629,15 +711,78 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
     }
     return bits.join('; ');
   }
+  var topEntries = [];
+  function entryWith(cls) {
+    var out = [];
+    for (var i = 0; i < topEntries.length; i++) if (has(topEntries[i].panel, cls)) out.push(topEntries[i].tag + ': ' + (topEntries[i].hero || 'heroOf read nothing') + (topEntries[i].name ? ' "' + topEntries[i].name + '"' : ''));
+    return out.length ? 'class ' + cls + ' on ' + out.join(' and ') : 'class ' + cls + ' on none of ' + topEntries.length + ' top-bar entries';
+  }
+  /** R6: every way to the player's own hero, each printed by name whether it read or not. */
+  function heroRoutes() {
+    var i, k;
+    emit('hero.route.localclass', entryWith('LocalPlayer'));
+    emit('hero.route.spectator', entryWith('SpectatorTarget') + ' (set on the watched player in a replay or while spectating)');
+    var list = (CLS.player || []).slice();
+    for (i = 0; i < HERO_CLASSES_MORE.length; i++) if (list.indexOf(HERO_CLASSES_MORE[i]) < 0) list.push(HERO_CLASSES_MORE[i]);
+    var per = [], on = {};
+    for (i = 0; i < topEntries.length; i++) {
+      var c = classesOf(topEntries[i].panel, list);
+      per.push(topEntries[i].tag + ': ' + (c.join('.') || 'none'));
+      for (k = 0; k < c.length; k++) (on[c[k]] = on[c[k]] || []).push(topEntries[i].tag);
+    }
+    var one = [];
+    for (var cls in on) if (on[cls].length === 1) one.push(cls + ' (' + on[cls][0] + ')');
+    emit('hero.route.classes', list.length + ' class names tried on ' + topEntries.length + ' entries; on one entry only: ' + (one.join(', ') || 'none') + ' | ' + per.join(' | '));
+    var level = find(hud(), 'LevelAmount') || find(hud(), 'PlayerLevel');
+    var img = level ? tryGet(function () { return level.FindChildTraverse('HeroImage'); }) : null;
+    emit('hero.route.levelimage', !level ? 'no panel LevelAmount or PlayerLevel' : !img ? describe(level) + ' has no HeroImage below it' :
+      describe(img) + ' in ' + chain(img, 3) + ': ' + (heroOf(img) || 'no hero read') + '; own members: ' + (propsOf(img) || 'none') + '; image ' + (short(imageSrc(img), 80) || 'no source'));
+    if (img && !onceDone.keysHeroImage) { onceDone.keysHeroImage = true; emit('keys.heroimage', describe(img) + ' ' + keysOf(img)); }
+    // The first match's pips sat under a panel with id abilities; the other ids are the layout files' names for it.
+    var boxIds = ['AbilitiesContainer', 'abilities', 'slot_signature_1'], box = null, icons = [], seen = 0;
+    for (i = 0; i < boxIds.length && !box; i++) box = find(hud(), boxIds[i]);
+    if (box) seen = walk(box, 600, function (q) { if (ptype(q) === 'CitadelAbilityIcon') { if (icons.length < 4) icons.push(q); return false; } return true; });
+    var ab = [];
+    for (i = 0; i < icons.length; i++) {
+      var at = [];
+      for (k = 0; k < ATTRS4.length; k++) { var v = attr1(icons[i], ATTRS4[k]); if (v) at.push(ATTRS4[k] + '=' + v); }
+      var src = '';
+      walk(icons[i], 40, function (q) { if (src) return false; var x = imageSrc(q); if (x) src = short(x, 70) + ' on ' + describe(q); return true; });
+      ab.push('[' + i + '] ' + describe(icons[i]) + ' ' + (heroProp(icons[i]) || 'no hero member') + '; attributes ' + (at.join(' ') || 'none') + '; own members: ' + (propsOf(icons[i]) || 'none') + '; image ' + (src || 'no source'));
+    }
+    emit('hero.route.abilities', !box ? 'no panel with id ' + boxIds.join(', ') + ' (the walk lists every CitadelAbilityIcon place in hero.route.abilityicons)' :
+      icons.length ? 'under ' + describe(box) + ': ' + ab.join(' | ') : 'no CitadelAbilityIcon among ' + seen + ' panels under ' + describe(box));
+    if (icons.length && !onceDone.keysAbility) { onceDone.keysAbility = true; emit('keys.abilityicon', keysOf(icons[0])); }
+  }
+  function gridMatchJob() {
+    var mine = gridSigs.self || [];
+    if (!mine.length) { emit('hero.route.gridmatch', 'the own grid has no icon with a picture class yet (nothing owned, or the classes did not read)'); return; }
+    var key = mine.join(' '), same = [], n = 0;
+    for (var i = 0; i < topEntries.length; i++) {
+      var s = gridSigs['top.' + topEntries[i].tag];
+      if (!s) continue;
+      n++;
+      if (s.join(' ') === key) same.push(topEntries[i].tag + ': ' + (topEntries[i].hero || 'heroOf read nothing') + (topEntries[i].name ? ' "' + topEntries[i].name + '"' : ''));
+    }
+    emit('hero.route.gridmatch', 'own grid: ' + mine.length + ' icons with a class (' + short(key, 160) + '); ' + (same.length === 1 ? 'the same list on one top-bar entry, ' + same[0] : same.length ? 'the same list on ' + same.length + ' entries (' + same.join(', ') + ')' : 'the same list on none of ' + n + ' top-bar grids'));
+  }
   function heroJob() {
     var friendly = playersOf('TeamFriendly'), enemy = playersOf('TeamEnemy'), i, local = -1;
+    topEntries = [];
+    for (i = 0; friendly && i < friendly.length; i++) topEntries.push({ tag: 'F' + i, panel: friendly[i] });
+    for (i = 0; enemy && i < enemy.length; i++) topEntries.push({ tag: 'E' + i, panel: enemy[i] });
+    for (i = 0; i < topEntries.length; i++) {
+      topEntries[i].hero = heroOf(topEntries[i].panel);
+      var nm = findByClass(topEntries[i].panel, 'HeroName', 300);
+      topEntries[i].name = nm.length ? text(nm[0]) : '';
+    }
     if (!friendly) emit('hero.local', 'TeamFriendly not found');
     else {
       for (i = 0; i < friendly.length; i++) {
         if (has(friendly[i], 'LocalPlayer')) local = i;
         emit('hero.friendly.' + i, playerLine(friendly[i]));
       }
-      if (local < 0) emit('hero.local', 'no entry with class LocalPlayer among ' + friendly.length + ' friendly entries');
+      if (local < 0) emit('hero.local', 'no entry with class LocalPlayer among ' + friendly.length + ' friendly entries; ' + entryWith('SpectatorTarget') + '; the other routes are in hero.route.*');
       else emit('hero.local', 'friendly entry ' + local + ' of ' + friendly.length + ': ' + (heroOf(friendly[local]) || 'heroOf read nothing'));
       if (friendly.length && !onceDone.keysPlayer) {
         onceDone.keysPlayer = true;
@@ -651,6 +796,8 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
     if (friendly) for (i = 0; i < friendly.length; i++) all.push(['F' + i, friendly[i]]);
     if (enemy) for (i = 0; i < enemy.length; i++) all.push(['E' + i, enemy[i]]);
     for (i = 0; i < all.length; i++) queueTop(all[i][0], all[i][1]);
+    queue('heroRoutes', heroRoutes);
+    queue('gridMatch', gridMatchJob);
   }
   function queueTop(name, player) {
     queue('top.' + name, function () {
@@ -677,7 +824,9 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
       for (var k = 1; k <= 5; k++) if (has(c, 'ModTier' + k)) tier.push('ModTier' + k);
       var rar = classesOf(c, ['isEnhanced', 'isIconEnhanced', 'isRare', 'isLegendary', 'hasBonusItems', 'isBonus']);
       bits.push('tier=' + (tier.join(',') || 'none') + ' rarity=' + (rar.join(',') || 'plain'));
-      bits.push('Item=' + (short(imageSrc(tryGet(function () { return c.FindChildTraverse('Item'); })), 110) || 'no source read'));
+      var item = tryGet(function () { return c.FindChildTraverse('Item'); });
+      bits.push('Item=' + (short(imageSrc(item), 110) || 'no source read' + (item ? ' (own members: ' + (propsOf(item) || 'none') + ')' : ' (no panel Item)')));
+      bits.push('own members of the card: ' + (propsOf(c) || 'none'));
       bits.push('BonusItem1=' + (short(imageSrc(tryGet(function () { return c.FindChildTraverse('BonusItem1'); })), 90) || 'none'));
       bits.push('BonusItem2=' + (short(imageSrc(tryGet(function () { return c.FindChildTraverse('BonusItem2'); })), 90) || 'none'));
       emit('id.card' + (i + 1), bits.join('; '));
@@ -687,8 +836,32 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
       emit('keys.card', keysOf(cards[0]));
       emit('keys.image', keysOf(tryGet(function () { return cards[0].FindChildTraverse('Item'); })));
     }
-    emit('id.localize.mod', '#SBP2_Token: $.Localize ' + localize('#SBP2_Token') + '; label text "' + text(find(ctx, 'SbProbeLocMod')) + '"');
+    emit('id.localize.mod', '#SBP2_Token (file resource/localization/sb_probe/sb_probe_english.txt): $.Localize ' + localize('#SBP2_Token') + '; label text "' + text(find(ctx, 'SbProbeLocMod')) + '"');
+    emit('id.localize.mod2', '#SBP2_Token2 (file resource/localization/citadel_vdata/econ_items/econ_items_english.txt, which the game asks for at start and does not ship): $.Localize ' + localize('#SBP2_Token2') + '; label text "' + text(find(ctx, 'SbProbeLocMod2')) + '"');
     emit('id.localize.game', '#upgrade_clip_size: $.Localize ' + localize('#upgrade_clip_size') + '; label text "' + text(find(ctx, 'SbProbeLocGame')) + '"');
+  }
+
+  /** Every panel inside one card: type, id, state and picture classes, label text, attributes, own members. */
+  function cardTreeJob(c, n) {
+    var out = [], stack = [[c, 0]], seen = 0, list = (CLS.card || []).concat(ICON_CLASSES);
+    while (stack.length && seen < 60) {
+      var e = stack.pop(), q = e[0], d = e[1];
+      seen++;
+      if (pid(q).indexOf('SbProbe') === 0) continue;
+      var bit = d + ':' + describe(q, list);
+      var tx = text(q);
+      if (tx) bit += ' "' + short(tx, 40) + '"';
+      var at = attrsOf(q).replace(/\S+=-\s?/g, '').replace(/\s+$/, '');
+      if (at) bit += ' ' + at;
+      var pr = d ? propsOf(q) : '';
+      if (pr) bit += ' [' + pr + ']';
+      var src = imageSrc(q);
+      if (src) bit += ' ' + short(src, 60);
+      out.push(bit);
+      var ks = kids(q);
+      for (var i = ks.length - 1; i >= 0; i--) stack.push([ks[i], d + 1]);
+    }
+    emit('id.card' + n + '.tree', 'd' + draftNo + ' ' + seen + ' panels' + (stack.length ? ' (more below)' : '') + ' | ' + out.join(' | '));
   }
 
   // ---- R8, R9: engine fit --------------------------------------------------------------------------------------
@@ -795,7 +968,31 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
     bits.push('in draft panel=' + (r ? r.x + ',' + r.y + ' ' + r.w + 'x' + r.h + ' (layout px)' : 'not computed'));
     return bits.join(' ');
   }
+  var late = { draft: 0, cards: null, first: '' };
+  function sizedCount(cards) {
+    var n = 0;
+    for (var i = 0; i < cards.length && i < 3; i++) if (relPos(cards[i])) n++;
+    return n;
+  }
+  /** The cards get their size one by one after the names land: the sizes are read again once all three have one. */
+  function lateTick(cards, t) {
+    if (late.draft !== draftNo || !late.cards) return;
+    var n = sizedCount(cards);
+    if (n < 3 && t - draftT < LATE_MS) return;
+    late.cards = null;
+    emit('draw.when', 'd' + draftNo + ': ' + late.first + '; read again +' + (t - draftT) + ' ms with ' + n + ' of 3 cards sized' + (n < 3 ? ' (gave up waiting)' : ''));
+    queue('draw2', function () { drawJob(cards); });
+    // The card reads too: at the draft line cards 2 and 3 were still hidden.
+    queue('cards2', function () { cardsJob(cards); });
+    for (var ci = 0; ci < cards.length && ci < 3; ci++) (function (c, k) { queue('cardTree2.' + k, function () { cardTreeJob(c, k); }); })(cards[ci], ci + 1);
+  }
   function drawJob(cards) {
+    if (late.draft !== draftNo) {
+      late.draft = draftNo;
+      late.cards = cards;
+      late.first = 'first read +' + (now() - draftT) + ' ms after the draft line with ' + sizedCount(cards) + ' of 3 cards sized';
+      emit('draw.when', 'd' + draftNo + ': ' + late.first);
+    }
     emit('draw.hud', describe(hud()) + ' ' + geo(hud()));
     emit('draw.root', describe(ctx) + ' ' + geo(ctx));
     for (var i = 0; i < cards.length && i < 3; i++) emit('draw.card' + (i + 1), geo(cards[i]));
@@ -823,7 +1020,7 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
     return false;
   }
   function walkStart() {
-    walkState = { stack: [hud()], seen: 0, types: {}, typed: 0, shop: 0, owned: [], ownedClass: 0, ownedClassTexts: [], recent: null, attrs: {}, samples: [], pips: [], header: [], images: [], t: now(), slices: 0 };
+    walkState = { stack: [hud()], seen: 0, types: {}, typed: 0, shop: 0, owned: [], ownedClass: 0, ownedClassTexts: [], recent: null, attrs: {}, samples: [], pips: [], header: [], images: [], imageChains: {}, abilityChains: {}, abilities: [], heroProps: {}, heroPropN: 0, t: now(), slices: 0 };
   }
   function walkVisit(p, w) {
     var id = pid(p);
@@ -840,7 +1037,27 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
       if (w.ownedClassTexts.length < 20) w.ownedClassTexts.push((ty || '?') + '#' + (id || '-') + ' ' + (labelTexts(p, 30, 1)[0] || ''));
     }
     if (id === 'RecentPurchasesContainer') w.recent = labelTexts(p, 300, 30);
-    if (id === 'HeroImage' && w.images.length < 6) w.images.push(chain(p, 3) + ': ' + (heroOf(p) || 'not read') + ' ' + describe(p));
+    if (id === 'HeroImage') {
+      // One sample per place in the tree (the first run spent its six samples on four copies of one place).
+      var ch = chain(p, 3);
+      w.imageChains[ch] = (w.imageChains[ch] || 0) + 1;
+      if (w.imageChains[ch] === 1 && w.images.length < 14) w.images.push(ch + ': ' + (heroOf(p) || 'not read') + ' ' + describe(p) + (propsOf(p) ? ' [' + propsOf(p) + ']' : ''));
+    }
+    if (ty === 'CitadelAbilityIcon') {
+      var ac = chain(p, 3);
+      w.abilityChains[ac] = (w.abilityChains[ac] || 0) + 1;
+      if (w.abilityChains[ac] === 1 && w.abilities.length < 8) {
+        var aa = [];
+        for (var ai = 0; ai < ATTRS4.length; ai++) { var av = attr1(p, ATTRS4[ai]); if (av) aa.push(ATTRS4[ai] + '=' + av); }
+        w.abilities.push(ac + ': ' + describe(p) + ' ' + (aa.join(' ') || 'no attribute') + (propsOf(p) ? ' [' + propsOf(p) + ']' : ''));
+      }
+    }
+    var hp = heroProp(p);
+    if (hp) {
+      var hk = (ty || '?') + '#' + (id || '-') + ' ' + hp;
+      if (w.heroProps[hk]) w.heroProps[hk].n++;
+      else if (w.heroPropN < 40) { w.heroPropN++; w.heroProps[hk] = { n: 1, where: chain(p, 4) }; }
+    }
     if (/^AbilityUnlock\d+$/.test(id) && w.pips.length < 200) w.pips.push(p);
     if ((ty === 'Label' || !ty) && has(p, 'HeroFavoritesHeaderLabel') && w.header.length < 3) w.header.push(text(p) || 'label found, text empty');
     for (var i = 0; i < ATTRS4.length; i++) {
@@ -873,7 +1090,21 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
     for (var n = 0; n < ATTRS4.length; n++) a.push(ATTRS4[n] + ' on ' + (w.attrs[ATTRS4[n]] || 0));
     emit('walk.attrs', a.join(', ') + ' panels' + (w.samples.length ? ' | ' + w.samples.join(' | ') : ''));
     emit('hero.shopheader', w.header.length ? '"' + w.header.join('", "') + '"' : 'no label with class HeroFavoritesHeaderLabel');
-    emit('hero.levelimage', w.images.length ? w.images.join(' | ') : 'no panel with id HeroImage');
+    var places = 0;
+    for (var ic in w.imageChains) places++;
+    emit('hero.levelimage', w.images.length ? places + ' places hold a panel with id HeroImage, one sample each: ' + w.images.join(' | ') : 'no panel with id HeroImage');
+    var abPlaces = 0;
+    for (var abk in w.abilityChains) abPlaces++;
+    emit('hero.route.abilityicons', w.abilities.length ? abPlaces + ' places hold a CitadelAbilityIcon, one sample each: ' + w.abilities.join(' | ') : 'no CitadelAbilityIcon in the HUD');
+    var hpList = [];
+    for (var hk in w.heroProps) hpList.push(hk + ' x' + w.heroProps[hk].n + ' in ' + w.heroProps[hk].where);
+    emit('hero.route.props', hpList.length ? hpList.length + ' kinds of panel carry a hero member: ' + hpList.join(' | ') : 'no panel in the HUD has a hero member set (' + HERO_PROPS.join(', ') + ')');
+    var owner = '';
+    for (var hi = 0; hi < w.header.length && !owner; hi++) { var hm = /^(.+?)(?:'s|\u2019s) /.exec(w.header[hi]); if (hm) owner = hm[1]; }
+    var hit = [];
+    for (var te = 0; owner && te < topEntries.length; te++) if (topEntries[te].name && topEntries[te].name.toLowerCase() === owner.toLowerCase()) hit.push(topEntries[te].tag + ': ' + (topEntries[te].hero || 'heroOf read nothing'));
+    emit('hero.route.shopheader', !w.header.length ? 'no shop header label' : !owner ? 'the header "' + w.header[0] + '" names no hero' :
+      'the shop header names "' + owner + '"; ' + (hit.length ? 'top-bar entry with that HeroName: ' + hit.join(', ') : 'no top-bar entry has that HeroName'));
     var own = [], other = [];
     for (var j = 0; j < w.pips.length; j++) (underTop(w.pips[j]) ? other : own).push(w.pips[j]);
     emit('pips.count', w.pips.length + ' AbilityUnlock containers, ' + own.length + ' outside the top bar');
@@ -907,29 +1138,49 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
     var after = tryGet(function () { return h.GetAttributeInt('sbp2count', 0); });
     emit('mem.hud', 'HUD root attribute counter was ' + str(before) + ', set ' + r + ', reads ' + str(after) + ' at draft ' + draftNo);
   }
+  var missPut = 0;
   function missJob() {
-    var out = [];
-    for (var k in misses) out.push(k);
-    out.sort();
-    emit('miss', out.length ? out.length + ' lookups returned nothing: ' + out.join(', ') : 'every lookup returned a panel');
+    // Jobs queued by other jobs (the hero routes) look panels up too: this line goes after them.
+    if (jobs.length && missPut < 8) { missPut++; queue('miss', missJob); return; }
+    missPut = 0;
+    var never = [], later = [];
+    for (var k in misses) (misses[k].found ? later : never).push(k + (misses[k].found ? ' (' + misses[k].n + ' empty lookups first)' : ' (' + misses[k].n + ' lookups)'));
+    never.sort();
+    later.sort();
+    emit('miss', !never.length && !later.length ? 'every lookup returned a panel' :
+      (never.length ? never.length + ' ids never returned a panel: ' + never.join(', ') : 'no id stayed unfound') + '; ' +
+      (later.length ? later.length + ' returned nothing at first and a panel later: ' + later.join(', ') : 'none was found late'));
   }
   function registerEvents() {
+    var alt = [];
     for (var i = 0; i < EVENTS.length; i++) (function (name) {
-      if (!fnOf($, 'RegisterForUnhandledEvent')) { emit('event.' + name, name + ': cannot register'); return; }
-      try {
-        var h = $.RegisterForUnhandledEvent(name, function () {
+      var fired = function (via) {
+        return function () {
           var a = [];
           for (var k = 0; k < arguments.length; k++) {
             var v = arguments[k];
             a.push(typeof v === 'object' && v ? (pid(v) || ptype(v) ? 'panel ' + describe(v) : short(tryGet(function () { return JSON.stringify(v); }) || v, 80)) : short(v, 80));
           }
-          emit('event.' + name, 'fired +' + (now() - T0) + ' ms, ' + (now() - revealT) + ' ms after reveal, d' + draftNo + ', args (' + a.join(', ') + ')');
-        });
-        emit('event.' + name, 'registered, handle ' + str(h));
-      } catch (e) {
-        emit('event.' + name, name + ': cannot register');
+          emit('event.' + name, 'fired +' + (now() - T0) + ' ms, ' + (now() - revealT) + ' ms after reveal, d' + draftNo + ', args (' + a.join(', ') + ')' + via);
+        };
+      };
+      var why = '$.RegisterForUnhandledEvent missing';
+      if (fnOf($, 'RegisterForUnhandledEvent')) {
+        try {
+          var h = $.RegisterForUnhandledEvent(name, fired(''));
+          emit('event.' + name, 'registered, handle ' + str(h));
+          return;
+        } catch (e) { why = '$.RegisterForUnhandledEvent threw ' + err(e); }
       }
+      emit('event.' + name, name + ': cannot register');
+      // Second way in: a handler on the draft panel itself, for an event that is sent to a panel.
+      var second = '$.RegisterEventHandler missing';
+      if (fnOf($, 'RegisterEventHandler')) {
+        try { second = '$.RegisterEventHandler on the draft panel ok, handle ' + str($.RegisterEventHandler(name, ctx, fired(' (panel handler)'))); } catch (e2) { second = '$.RegisterEventHandler threw ' + err(e2); }
+      }
+      alt.push(name + ': ' + why + '; ' + second);
     })(EVENTS[i]);
+    emit('events.alt', alt.length ? alt.join(' | ') : 'all ' + EVENTS.length + ' registered with $.RegisterForUnhandledEvent');
   }
   function loadsNote() {
     var h = hud();
@@ -940,7 +1191,15 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
 
   // ---- the panel -----------------------------------------------------------------------------------------------
   var rows = null;
-  var shownPage = -1, lastRender = 0;
+  var shownPage = -1, shownSec = -1, lastRender = 0;
+  /** Row 1: draft number and the log's clock, then the page count and title. */
+  function headLine(page, t) {
+    if (!GROUPS[page]) return ('d' + draftNo + ' ' + clock(t)).slice(0, COLS);
+    return ('d' + draftNo + ' ' + clock(t) + ' ' + (page + 1) + '/' + GROUPS.length + ' ' + GROUPS[page].title).slice(0, COLS);
+  }
+  function pageNow(t) {
+    return GROUPS.length ? Math.floor((t - T0) / PAGE_MS) % GROUPS.length : 0;
+  }
   function inGroup(g, test) {
     for (var i = 0; i < g.tests.length; i++) {
       var p = g.tests[i];
@@ -957,9 +1216,9 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
     }
     if (s.length && out.length) out[out.length - 1] = out[out.length - 1].slice(0, COLS - 2) + '..';
   }
-  function pageLines(page) {
+  function pageLines(page, t) {
     var g = GROUPS[page];
-    var lines = [('SB probe ' + (page + 1) + '/' + GROUPS.length + ' ' + g.title).slice(0, COLS)];
+    var lines = [headLine(page, t)];
     var tests = [], i;
     for (i = 0; i < order.length; i++) if (inGroup(g, order[i])) tests.push(order[i]);
     if (!tests.length) { lines.push('nothing printed yet'); return lines; }
@@ -974,14 +1233,21 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
     return lines;
   }
   function render(t) {
-    var page = GROUPS.length ? Math.floor((t - T0) / PAGE_MS) % GROUPS.length : 0;
-    if (page === shownPage && (!dirty || t - lastRender < 500)) return;
+    var page = pageNow(t), sec = Math.floor(t / 1000);
+    if (page === shownPage && (!dirty || t - lastRender < 500)) {
+      // Only the clock moved: row 1 alone is written.
+      if (sec !== shownSec && rows && rows[0] && GROUPS.length) {
+        shownSec = sec;
+        try { rows[0].text = headLine(page, t); } catch (e0) { /* stays as it was */ }
+      }
+      return;
+    }
     if (!rows) {
       rows = [];
       for (var i = 0; i < ROWS; i++) rows.push(tryGet(function () { return ctx.FindChildTraverse('SbProbeRow' + i); }));
     }
     if (!GROUPS.length) return;
-    var lines = pageLines(page);
+    var lines = pageLines(page, t);
     if (lines.length > ROWS) { lines.length = ROWS; lines[ROWS - 1] = '(more in console.log)'; }
     for (var r = 0; r < ROWS; r++) {
       if (!rows[r]) continue;
@@ -990,12 +1256,56 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
       try { rows[r].text = s; } catch (e) { /* a row that cannot be written stays as it was */ }
     }
     shownPage = page;
+    shownSec = sec;
     lastRender = t;
     dirty = false;
   }
 
+  // ---- per-draft snapshot: every test's value again, tagged with the draft, so a draft that changed nothing leaves lines
+  var snap = { want: 0, list: null, i: 0, startedAt: 0 };
+  function snapFreeze(t) {
+    var list = [];
+    for (var i = 0; i < order.length; i++) {
+      var test = order[i], v = vals[test];
+      if (v instanceof Array) v = (counts[test] || v.length) + ' lines so far; last: ' + v[v.length - 1];
+      list.push([test, v]);
+    }
+    snap.list = list;
+    snap.i = 0;
+    snap.startedAt = t;
+  }
+  function snapPrint(max, cut) {
+    var n = 0;
+    while (snap.i < snap.list.length && n < max) {
+      put('snap.d' + snap.want + '.' + snap.list[snap.i][0], snap.list[snap.i][1]);
+      snap.i++;
+      n++;
+    }
+    if (snap.i < snap.list.length) return;
+    put('snap.d' + snap.want, snap.list.length + ' tests at ' + clock(snap.startedAt) + ', +' + (snap.startedAt - draftT) + ' ms after the draft line' + (cut ? ' (printed early: the next draft came before the reads finished)' : ''));
+    snap.want = 0;
+    snap.list = null;
+  }
+  function snapTick(t) {
+    if (!snap.want) return;
+    if (!snap.list) {
+      var busy = jobs.length || walkState || late.cards || (lazy.step && !lazy.done);
+      if (busy && t - draftT < SNAP_WAIT_MS) return;
+      snapFreeze(t);
+    }
+    snapPrint(SNAP_PER_TICK, false);
+  }
+  /** The draft before is closed with what it had, before this draft's reads change the values. */
+  function snapFlush(t) {
+    if (!snap.want) return;
+    var cut = !snap.list;
+    if (cut) snapFreeze(t);
+    snapPrint(1e9, cut);
+  }
+
   // ---- the loop ------------------------------------------------------------------------------------------------
   function newDraft(cards, key, t) {
+    try { snapFlush(t); } catch (e0) { snap.want = 0; snap.list = null; emit('error.snap', err(e0)); }
     var count = countText(), reroll = rerollText();
     var rerolled = draftNo > 0 && count === lastCount && reroll !== lastReroll;
     draftNo++;
@@ -1003,12 +1313,16 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
     lastCount = count;
     lastReroll = reroll;
     if (!anyReveal) revealT = t;
+    draftT = t;
+    snap.want = draftNo;
+    emit('sync', headLine(pageNow(t), t));
     var names = [];
     for (var i = 0; i < cards.length; i++) names.push(cardName(cards[i]) || '?');
     emit('draft', '#' + draftNo + ' +' + (t - T0) + ' ms; ' + (roundText() || 'round label not read') + '; ' + (count || 'count label not read') + '; ' + (reroll || 're-roll label not read') + (rerolled ? '; re-rolled' : '') + '; cards ' + names.join(' | '));
     tagCards(cards, rerolled);
     queue('memory', memoryJob);
     queue('cards', function () { cardsJob(cards); });
+    for (var ci = 0; ci < cards.length && ci < 3; ci++) (function (c, n) { queue('cardTree' + n, function () { cardTreeJob(c, n); }); })(cards[ci], ci + 1);
     queue('draw', function () { drawJob(cards); });
     queue('engine', engineJob);
     if (!onceDone.typeofs) { onceDone.typeofs = true; queue('typeof', typeofJob); }
@@ -1035,6 +1349,7 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
         if (named === cards.length && key !== lastKey) newDraft(cards, key, t);
       }
       clickTick(cards, t);
+      lateTick(cards, t);
       gridPoll(t);
       lazyTick(t);
     } catch (e) {
@@ -1044,12 +1359,13 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
     if (job) {
       try { job.fn(); } catch (e2) { emit('error.' + job.name, err(e2)); }
     }
+    try { snapTick(t); } catch (e6) { snap.want = 0; snap.list = null; emit('error.snap', err(e6)); }
     try { render(t); } catch (e3) { /* the lines are in the log */ }
     try { $.Schedule(TICK_S, tick); } catch (e4) { msg('SBP2 error.schedule 1/1: ' + err(e4)); }
   }
 
   if (!ctx) { msg('SBP2 script 1/1: ran, no context panel'); return; }
-  emit('script', 'ran, SB probe ' + VERSION + ', context ' + describe(ctx) + ', HUD root ' + describe(hud()));
+  emit('script', 'ran, SB probe ' + VERSION + ', build ' + STAMP + ', script clock ' + clock(T0) + ', context ' + describe(ctx) + ', HUD root ' + describe(hud()));
   try { loadsNote(); } catch (e) { emit('error.loads', err(e)); }
   try { registerEvents(); } catch (e5) { emit('error.events', err(e5)); }
   tick();

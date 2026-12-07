@@ -13,7 +13,7 @@ One `.vpk` (18.4 MB, 2.8 MB zipped), Panorama files only. No program, no `gamein
 
 | File in the vpk | What it is |
 | --- | --- |
-| `panorama/layout/dashboard.vxml_c` | The menu layout plus the teal line `SB probe 0.2.0 loaded` top left, and two scripts: `sb_probe_pre` (notes the time) and `sb_probe_big` |
+| `panorama/layout/dashboard.vxml_c` | The menu layout plus the teal line `SB probe 0.2.0 loaded, build <date and time, ET>` top left (the stamp tells two 0.2.0 builds apart; the `script` line in the log prints it too), and two scripts: `sb_probe_pre` (notes the time) and `sb_probe_big` |
 | `panorama/scripts/sb_probe_big.vjs_c` | A 15 MB script (15,728,640 bytes, the app's data plus padding) that prints ms at its first and last line: can the game load a script the size of the full advice data |
 | `panorama/layout/citadel_item_draft_panel.vxml_c` | The draft layout plus the probe panel (34 rows), the right-card cover, and two scripts: `sb_probe_engine`, `sb_probe` |
 | `panorama/scripts/sb_probe_engine.vjs_c` | The app's `adviseDraft`, bundled unchanged by esbuild with Infernus data (2.6 MB). Runs once per draft on a fixed input. Offline it answers `Disarming Hex+` 3.58, the same as the app |
@@ -21,12 +21,15 @@ One `.vpk` (18.4 MB, 2.8 MB zipped), Panorama files only. No program, no `gamein
 | `panorama/layout/citadel_item_draft_option.vxml_c` | The card layout plus one sample plate (`A`, `Score: 0.00`), shown above the middle card only, not clickable |
 | `panorama/layout/sb_probe_lazy.vxml_c`, `panorama/scripts/sb_probe_lazy.vjs_c` | A second layout the probe loads at run time; its script prints `lazy: ran` |
 | `panorama/styles/sb_probe.vcss_c` | The stylesheet |
-| `resource/localization/sb_probe/sb_probe_english.txt` | One text token, to see whether a mod can ship its own texts |
+| `resource/localization/sb_probe/sb_probe_english.txt` | One text token, to see whether a mod can ship its own texts (the first run: not read) |
+| `resource/localization/citadel_vdata/econ_items/econ_items_english.txt` | A second token under a path the game asks for at every start and does not ship (its log says the file failed to load) |
 
 ## What the panel shows
 
 A charcoal panel with a teal border at the right screen edge, bottom, 352 px wide, 16 px text. Row 1 reads
-`SB probe <page>/13 <group>`. It shows one test group per page and turns the page every 4 s. If row 1 reads
+`d<draft> <HH:MM:SS> <page>/13 <group>`: the draft number and the PC's clock, the same clock the game stamps on
+`console.log` lines, so a moment in the recording can be found in the log. The probe prints the same text once per
+draft as `SBP2 sync`. The clock ticks every second. It shows one test group per page and turns the page every 4 s. If row 1 reads
 `SB probe 0.2.0: script did not run`, the layout loaded but the script did not.
 
 | Page | Group | Plan |
@@ -43,7 +46,7 @@ A charcoal panel with a teal border at the right screen edge, bottom, 352 px wid
 | 10 | drawing | R10 |
 | 11 | right card, round 1 | R11 |
 | 12 | rebuild and timing | R12 |
-| 13 | ability points, memory | R13 |
+| 13 | points, memory | R13 |
 
 Every value is also printed as `SBP2 <test> <n>/<of>: <value>`, at most 500 characters a line; a long value is split
 over several lines and the report joins them.
@@ -305,26 +308,58 @@ panorama/layout/post_game/citadel_db_post_game_progress_ranked.xml: s2r://panora
 
 ## The report
 
-`npm run report` reads `D:\SteamLibrary\steamapps\common\Deadlock\game\citadel\console.log` and writes `PROBE2.md`
-in this folder: one section per group, one row per test with its value or `not seen`, a line saying whether every
-right-card line was in round 1, any `dump_panorama_events` lines that name a draft event, and at the end the answers
-carried to the advice-mod plan. With no `SBP2` line in the log it reads
-`no probe lines in console.log; read the recording`. Another log or output file: `npm run report -- <console.log> <out.md>`.
+`npm run report` first copies the raw `D:\SteamLibrary\steamapps\common\Deadlock\game\citadel\console.log` to
+`logs/console-<yyyy-mm-dd-hhmm>.log` (the time the game last wrote it, ET; an older copy is never written over, a
+second log of the same minute gets `-2`), then writes `PROBE2.md` in this folder: the build stamp, one section per
+group, one row per test with its value or `not seen`, a line saying whether every right-card line was in round 1, a
+`per draft` section, any `dump_panorama_events` lines that name a draft event, and at the end the answers carried to
+the advice-mod plan. With no `SBP2` line in `console.log` it reads the watcher's `logs/sbp2-live.log`; with none there
+either it reads `no probe lines in console.log; read the recording`. A saved copy or another output file:
+`npm run report -- <saved log> <out.md>` (nothing is copied then).
+
+Per draft: at each draft the probe prints every test's current value again as `SBP2 snap.d<n>.<test> ...` and closes
+the list with `SBP2 snap.d<n> ...`, so a draft that changed nothing still leaves lines. The report shows one table per
+draft with every test's value, marked `new`, `changed` or `same` against the draft before (a long unchanged value is
+shortened). A test that logs events (draft, pick, event.*, time.*, click.*) shows as `<count> lines so far; last: ...`.
+A log with no snapshot lines (the first run) gets the table rebuilt from the plain lines.
+
+`npm run log:watch` follows `console.log` while the game runs (it looks once a second) and appends every `SBP2` line,
+every `[PanoramaScript]` line and every line naming one of the 11 events to `logs/sbp2-live.log`. When the game starts
+again and writes `console.log` afresh, the watcher starts a new section with a dated header; nothing already copied is
+lost. Ctrl+C stops it. The copies under `logs/` are not committed.
 
 The game writes `console.log` afresh at every start. Run the report before starting Deadlock again.
 
+## Cheap first test: a replay
+
+The probe also runs while you watch a Street Brawl replay (the first log, `logs/console-2026-12-07-0014.log`, came
+from one): the draft screen opens for the watched player and every read prints. Open a replay, let one or two drafts
+pass, close Deadlock, run `npm run report`. A replay cannot answer two things: the local hero (no top-bar entry has
+`LocalPlayer` there; the watched player has `SpectatorTarget`) and the click test on the right card (you cannot pick).
+
 ## Your steps (R17)
 
-Do these with Deadlock closed until step 4.
-
-1. Open Deadlock Mod Manager. In `Mods Library` find `SB proof` and click `Remove`.
-2. Still in `Mods Library`, click `Add Local Mod`. In the file box paste this path and confirm:
+1. Close Deadlock.
+2. Open Deadlock Mod Manager, `Mods Library`. Find `SB probe` and click `Remove` (the old build has the same version
+   number, so it must go first).
+3. Still in `Mods Library`, click `Add Local Mod`. In the file box paste this path and confirm:
    `\\wsl.localhost\Ubuntu\home\jaxon\files\deadlock-street-brawl-mod\dist\sb-probe-0.2.0.zip`
    Name it `SB probe`, confirm, then switch it on (enable) in the list.
-3. Start OBS and start recording, as for the earlier matches.
-4. Start Deadlock. In `Settings`, `Options`, switch the console on. Press F7 to open it, type `dump_panorama_events`, press Enter once, press F7 again to close it.
-5. Look at the queue screen (the main menu with the Play button), top left, for the teal line `SB probe 0.2.0 loaded`. That is where the loaded line shows. If it is missing or the menu is broken: disable `SB probe` in Mod Manager and report that.
-6. Play one Street Brawl match. On each draft look at the panel at the right edge: row 1 counts `1/13` to `13/13`, a new page every 4 s. Pick as you normally would. In round 1, pick the right card at least once if it is worth taking, and move the mouse over it either way.
-7. After the match, before starting Deadlock again, run in WSL: `cd /home/jaxon/files/deadlock-street-brawl-mod && npm run report`. It writes `PROBE2.md`.
-8. Stop OBS. Report: did the panel page on the drafts, did picking work on all three cards, did re-roll work.
-9. Leave the mod on or disable it in Mod Manager; it changes nothing but those labels.
+4. In a WSL terminal start the watcher and leave it running:
+   `cd /home/jaxon/files/deadlock-street-brawl-mod && npm run log:watch`
+5. Start OBS and start recording, as for the earlier matches.
+6. Start Deadlock. Press F7 to open the console, type `dump_panorama_events`, press Enter once, press F7 again.
+7. On the queue screen (the main menu with the Play button), top left, read the teal line. It must say
+   `SB probe 0.2.0 loaded, build 2026-12-07 00:32 ET` and then `, 15 MB script ran in <n> ms`. A line without `build` is
+   the old build: close Deadlock and do steps 2 and 3 again. If the line is missing or the menu is broken: disable
+   `SB probe` in Mod Manager and report that.
+8. Optional cheap test first: watch a Street Brawl replay through one draft and check that the panel shows.
+9. Play one Street Brawl match. On each draft look at the panel at the right edge: row 1 reads
+   `d<draft> <HH:MM:SS> <page>/13 <group>`, the clock ticks every second and the page turns every 4 s. Pick as you
+   normally would. In round 1, pick the right card at least once if it is worth taking, and move the mouse over it
+   either way.
+10. After the match, before starting Deadlock again, run in a second WSL terminal:
+    `cd /home/jaxon/files/deadlock-street-brawl-mod && npm run report`
+    It copies the raw log to `logs/console-<date>-<time>.log` and writes `PROBE2.md`. Then stop the watcher with Ctrl+C.
+11. Stop OBS. Report: did the panel page on the drafts, did picking work on all three cards, did re-roll work.
+12. Leave the mod on or disable it in Mod Manager; it changes nothing but those labels.
