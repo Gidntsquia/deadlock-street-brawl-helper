@@ -72,7 +72,7 @@ first card was picked, so the listeners were not the whole cause. What both buil
 probe's `$.RegisterForUnhandledEvent` handlers for events a pick sends and a replay never does
 (`CitadelPurchaseModItem`, `CitadelItemDraftOptionEnableTooltip`, `CitadelShopModIconClickedInPurchasePanel`,
 `CitadelItemDraftSkip`, `CitadelItemDraftReroll`, `CitadelQuickbuyItemsChanged`, `CitadelHeroSelected`). None of them
-ever printed a `fired` line: the game died before the handler ran. This is the likely cause, not a proven one: the dump
+ever printed a `fired` line: the game died before the handler ran. The 01:15 log has no `pick` and no `own.pick` line for the local player (F0, Shiv): the click crashed the game before the pick landed. This is the likely cause, not a proven one: the dump
 names the path (click, event, script), not the event.
 
 Build 2026-12-07 01:53 ET registers only the three events seen firing many times without harm
