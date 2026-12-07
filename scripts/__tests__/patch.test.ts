@@ -46,12 +46,9 @@ test('patchLayout adds several scripts in order', () => {
   assert.equal(out.match(/<scripts>/g)?.length, 1);
 });
 
-test('the mod sources carry no forbidden characters and the panel has its rows', () => {
-  const draft = readFileSync(join(ROOT, 'src/snippets/draft.xml'), 'utf8');
-  assert.match(draft, /id="SbProbeRow0" hittest="false" text="SB probe \{VERSION\}: script did not run"/);
-  assert.match(draft, /id="SbProbePanel" hittest="false" hittestchildren="false"/);
-  assert.match(readFileSync(join(ROOT, 'src/snippets/menu.xml'), 'utf8'), /text="SB probe \{VERSION\} loaded, build \{STAMP\}"/);
-  for (const f of ['draft.xml', 'menu.xml', 'option.xml', 'lazy.xml'].map((n) => 'src/snippets/' + n).concat(['sb_probe.js', 'sb_probe_pre.js', 'sb_probe_lazy.js'].map((n) => 'src/scripts/' + n), ['src/engine/entry.ts', 'scripts/probe-build.ts'])) {
+test('the mod sources carry no forbidden characters and the menu line is the one line', () => {
+  assert.equal(readFileSync(join(ROOT, 'src/layout/menu.xml'), 'utf8').trim(), '<Label id="SbHelperMenu" hittest="false" text="SB helper {VERSION} loaded" />');
+  for (const f of ['src/layout/draft.xml', 'src/layout/menu.xml', 'src/draft/main.ts', 'src/draft/core.ts', 'src/names/sb_helper_names.js']) {
     assert.deepEqual(badUiStrings(readFileSync(join(ROOT, f), 'utf8')), [], f);
   }
 });

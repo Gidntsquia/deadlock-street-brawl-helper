@@ -15,4 +15,7 @@ const out = s2v([
 rmSync(join(EXTRACTED, 'raw'), { recursive: true, force: true });
 s2v(['-i', join(CITADEL, 'pak01_dir.vpk'), '-f', 'panorama/layout/', '-e', 'vxml_c', '-o', join(EXTRACTED, 'raw') + '/', '-q']);
 s2v(['-i', join(CITADEL, 'pak01_dir.vpk'), '-f', 'panorama/scripts/', '-e', 'vts_c,vjs_c', '-o', join(EXTRACTED, 'raw') + '/', '-q']);
+// The item table: each item's icon class, type, tier and whether it is an active (R7).
+rmSync(join(EXTRACTED, 'vdata'), { recursive: true, force: true });
+s2v(['-i', join(CITADEL, 'pak01_dir.vpk'), '-f', 'scripts/abilities.vdata_c', '-o', join(EXTRACTED, 'vdata') + '/', '-d', '-q']);
 console.log(out.trim().split('\n').slice(-1)[0]);

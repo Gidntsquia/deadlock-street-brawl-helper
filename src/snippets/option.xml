@@ -1,4 +1,0 @@
-<Panel id="SbProbePlate" class="SbProbePlate" hittest="false" hittestchildren="false">
-	<Label class="SbProbeTier" hittest="false" text="A" />
-	<Label id="SbProbePlateScore" class="SbProbeScore" hittest="false" text="Score: 0.00" />
-</Panel>

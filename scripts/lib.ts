@@ -15,7 +15,7 @@ export const ADDONS = join(CITADEL, 'addons');
 export const INSTALL_NAME = 'pak06_dir.vpk';
 /** Reduced CSDK 13 (community compiler kit), unpacked outside the repo. Override with CSDK_DIR. */
 export const CSDK = process.env.CSDK_DIR ?? '/mnt/d/sb-proof-tools/Reduced_CSDK_13';
-export const ADDON = 'sb_probe';
+export const ADDON = 'sb_helper';
 /** The app repo (read only): the engine and its data are bundled from it. Override with APP_DIR. */
 export const APP = process.env.APP_DIR ?? resolve(ROOT, '..', 'deadlock-street-brawl-helper');
 
@@ -28,8 +28,8 @@ export function etStamp(d: Date, forFile = false): string {
   );
   return forFile ? `${p.year}-${p.month}-${p.day}-${p.hour}${p.minute}` : `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
 }
-/** When this build was made (ET). Shown on the menu line and printed in the `script` line, to tell two 0.2.0 builds apart. */
-export const STAMP = process.env.SBP2_STAMP ?? `${etStamp(new Date())} ET`;
+/** When this build was made (ET). Shown on the menu line and printed in the `script` line, to tell two builds of one version apart. */
+export const STAMP = process.env.SBH_STAMP ?? `${etStamp(new Date())} ET`;
 
 export const S2V = join(ROOT, 'tools', 'Source2Viewer-CLI');
 export const EXTRACTED = join(ROOT, 'extracted');

@@ -1,18 +1,17 @@
 // npm run log:watch [-- <console.log> [<out.log>]]: follows the game's console.log while the game runs and appends
-// every probe line to logs/sbp2-live.log. The game writes console.log afresh at each start; the copy here is not lost.
+// every mod line to logs/sbh-live.log. The game writes console.log afresh at each start; the copy here is not lost.
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CITADEL, ROOT, etStamp } from './lib.ts';
-import { EVENTS } from './probe-tests.ts';
 
-export const LIVE_LOG = join(ROOT, 'logs', 'sbp2-live.log');
+export const LIVE_LOG = join(ROOT, 'logs', 'sbh-live.log');
 const HEAD_BYTES = 64;
 const CHUNK = 4 * 1024 * 1024;
 
-/** A line the watcher keeps: a probe line, any Panorama script line, or a line naming one of the 11 events. */
+/** A line the watcher keeps: a mod line or any Panorama script line. */
 export function keeps(line: string): boolean {
-  return line.includes('SBP2 ') || line.includes('[PanoramaScript]') || EVENTS.some((e) => line.includes(e));
+  return line.includes('SBH ') || line.includes('[PanoramaScript]');
 }
 
 interface State {
@@ -114,7 +113,7 @@ export class LogFollower {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const src = process.argv[2] ?? process.env.SBP2_LOG ?? join(CITADEL, 'console.log');
+  const src = process.argv[2] ?? process.env.SBH_LOG ?? join(CITADEL, 'console.log');
   const dst = process.argv[3] ?? LIVE_LOG;
   const f = new LogFollower(src, dst);
   const clock = (): string => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date());

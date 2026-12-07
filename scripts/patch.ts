@@ -4,13 +4,13 @@ export interface LayoutPatch {
   /** Tag of the layout's top panel, e.g. CitadelItemDraftPanel. */
   rootTag: string;
   /** s2r:// path of the stylesheet to add to <styles>. */
-  style: string;
+  style?: string;
   /** s2r:// path of a script to add (a <scripts> block is created when the layout has none). */
   script?: string;
   /** More scripts, included in this order after `script`. */
   scripts?: string[];
   /** XML placed as the last children of the top panel, so it draws over the rest. */
-  snippet: string;
+  snippet?: string;
 }
 
 function indentOf(xml: string, at: number): string {
@@ -27,11 +27,12 @@ function reindent(snippet: string, indent: string): string {
 }
 
 export function patchLayout(xml: string, p: LayoutPatch): string {
-  if (xml.includes(p.style)) throw new Error('layout is already patched');
+  const all = [...(p.style ? [p.style] : []), ...(p.script ? [p.script] : []), ...(p.scripts ?? [])];
+  if (all.some((x) => xml.includes(x))) throw new Error('layout is already patched');
   const stylesEnd = xml.indexOf('</styles>');
   if (stylesEnd < 0) throw new Error('no <styles> block');
   const sIndent = indentOf(xml, stylesEnd);
-  let out = xml.slice(0, stylesEnd).trimEnd() + `\n${sIndent}\t<include src="${p.style}" />\n${sIndent}` + xml.slice(stylesEnd);
+  let out = p.style ? xml.slice(0, stylesEnd).trimEnd() + `\n${sIndent}\t<include src="${p.style}" />\n${sIndent}` + xml.slice(stylesEnd) : xml;
 
   for (const script of [...(p.script ? [p.script] : []), ...(p.scripts ?? [])]) {
     const scriptsEnd = out.indexOf('</scripts>');
@@ -44,6 +45,7 @@ export function patchLayout(xml: string, p: LayoutPatch): string {
     }
   }
 
+  if (!p.snippet || !p.snippet.trim()) return out;
   const close = `</${p.rootTag}>`;
   const closeAt = out.lastIndexOf(close);
   if (closeAt < 0 || out.indexOf(close) !== closeAt) throw new Error(`expected exactly one ${close}`);

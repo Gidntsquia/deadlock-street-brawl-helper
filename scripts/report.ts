@@ -1,66 +1,232 @@
-// npm run report [-- <console.log> [<out.md>]]: keeps a dated copy of the game's console.log, then writes PROBE2.md
-// from it: one section per test group, every value the probe printed, `not seen` for a test that left no line, and
-// one table per draft. With no probe line in console.log it reads the watcher's logs/sbp2-live.log.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+// npm run report [-- <console.log>]: keeps a dated copy of the game's console.log, runs the app's engine on every
+// draft the mod logged, and writes REPORT.md (every draft) and report/screen-NN.png (at most 10 phone screens of
+// at most 60 words, label lines only). The watcher's logs/sbh-live.log is read too when it holds more mod lines:
+// the game writes console.log afresh at each start, so lines from before a restart are only there.
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { callFor, gradesOf, type Reads } from '../src/draft/core.ts';
 import { CITADEL, ROOT, VERSION, etStamp } from './lib.ts';
-import { EVENTS, GROUPS, LOG_TESTS, groupOf, matches, snapOf } from './probe-tests.ts';
+import { fullData, fullInput, type FullData } from './slim.ts';
 
-export const NO_LINES = 'no probe lines in console.log; read the recording';
+export const NO_LINES = 'No mod lines in console.log';
+export const MAX_SCREENS = 10;
+export const MAX_WORDS = 60;
 
-/** The answers the user gave for the advice mod, carried from the probe plan's Ask. Not built by the probe. */
-export const CARRIED = `## Carried to the advice-mod plan (the user's answers, not built here)
-
-- Scope: "Full draft advice mod"
-- Hero: "OPtion 2; we should show an error if we can't read it, which is something I'd have to fix then."; reading confirmed: "Yes, error line, no plates"; "I don't believe that there is no way to read the player's hero; we can read the enemy and teammates heroes just fine."
-- Plate: "Tier letter and Score", "Enhanced +n cell", "Grey veil on the others", "Score breakdown on hover"
-- Proof: "Same call as the app's engine", "Side by side in a match", "My recorded video", "Plates within 400 ms"; "Side by side pictures"; reading confirmed: "Yes, two pictures per draft"
-- Publishing: "Local, upload package ready"
-`;
-
-export interface Entry {
-  test: string;
-  /** Clock text of the log line (`12/06 21:27:01`), '' when the line has none. */
+export interface Line {
+  kind: string;
+  /** Clock text of the log line (`12/07 11:27:01`), '' when the line has none. */
   at: string;
-  value: string;
-  /** False when a chunk of the value never arrived. */
-  whole: boolean;
+  /** The line's JSON, null when it did not parse (a chunk missing). */
+  value: any;
 }
 
-/** The probe's lines, long values joined back from their chunks. */
-export function parseLog(text: string): { entries: Entry[]; dump: string[] } {
-  const entries: Entry[] = [];
-  const dump: string[] = [];
-  const open = new Map<string, { at: string; of: number; parts: string[] }>();
-  const close = (test: string): void => {
-    const o = open.get(test);
-    if (!o) return;
-    open.delete(test);
-    entries.push({ test, at: o.at, value: o.parts.join(''), whole: o.parts.length === o.of });
+/** The mod's lines, long values joined back from their chunks. */
+export function parseLog(text: string): Line[] {
+  const out: Line[] = [];
+  let open: { kind: string; at: string; of: number; parts: string[] } | null = null;
+  const close = (): void => {
+    if (!open) return;
+    let value: any = null;
+    try {
+      value = JSON.parse(open.parts.join(''));
+    } catch (e) {
+      value = open.kind === 'error' ? open.parts.join('') : null;
+    }
+    out.push({ kind: open.kind, at: open.at, value });
+    open = null;
   };
   for (const raw of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
-    const m = /SBP2 (\S+) (\d+)\/(\d+): (.*)$/.exec(raw);
-    if (!m) {
-      if (!raw.includes('SBP2') && EVENTS.some((e) => raw.includes(e))) dump.push(raw.trim());
-      continue;
-    }
-    const [, test, nText, ofText, value] = m;
-    const n = Number(nText);
-    const of = Number(ofText);
+    const m = /SBH (\S+) (\d+)\/(\d+): (.*)$/.exec(raw);
+    if (!m) continue;
     const at = /^(\d\d\/\d\d \d\d:\d\d:\d\d)/.exec(raw)?.[1] ?? '';
-    const o = open.get(test);
-    if (n === 1 || !o || o.of !== of || o.parts.length !== n - 1) {
-      close(test);
-      open.set(test, { at, of, parts: n === 1 ? [value] : [] });
-    } else o.parts.push(value);
-    if (open.get(test)?.parts.length === of) close(test);
+    if (m[2] === '1') {
+      close();
+      open = { kind: m[1], at, of: Number(m[3]), parts: [m[4]] };
+    } else if (open && open.kind === m[1]) open.parts.push(m[4]);
+    if (open && open.parts.length >= open.of) close();
   }
-  for (const test of [...open.keys()]) close(test);
-  return { entries, dump };
+  close();
+  return out;
 }
 
-/** Copies the raw log to `<dir>/console-<yyyy-mm-dd-hhmm>.log` (ET, the time the game last wrote it). An older copy is never written over. */
+/** What the app's engine says for a logged draft: its call and the three scores (2 decimals, null for an unread card). */
+export type AppCall = (reads: Reads) => { call: string; scores: (number | null)[] } | null;
+
+let full: FullData | null = null;
+export const appEngine: AppCall = (reads) => {
+  full ??= fullData();
+  const input = fullInput(full, reads.hero);
+  if (!input) return null;
+  const c = callFor(input, gradesOf(full.tiers, input.items), reads);
+  return { call: c.call, scores: c.plates.map((p) => (p.score === null ? null : Math.round(p.score * 100) / 100)) };
+};
+
+export interface DraftRow {
+  /** Game start the draft belongs to (1 = first `start` line). */
+  load: number;
+  n: number;
+  at: string;
+  redraw: boolean;
+  round: number;
+  choice: number;
+  hero: number;
+  cards: string[];
+  rerolls: number | null;
+  owned: number[];
+  mod: string;
+  modScores: (number | null)[];
+  app: string;
+  appScores: (number | null)[];
+  same: boolean;
+  ms: number;
+}
+export interface Analysis {
+  lines: number;
+  drafts: DraftRow[];
+  picks: { draft: number; name: string; slot: number; enhanced: boolean }[];
+  /** One entry per grid slot and icon seen: its last naming route. */
+  slots: { slot: number; cls: string; route: string; name: string; candidates: string[] }[];
+  seen: { reroll: boolean; pips: boolean; restart: boolean; hover: boolean };
+  errors: string[];
+}
+
+const sameScores = (a: (number | null)[], b: (number | null)[]): boolean => a.length === b.length && a.every((x, i) => (x === null || b[i] === null ? x === b[i] : Math.abs(x - (b[i] as number)) < 0.011));
+
+export function analyse(lines: Line[], engine: AppCall = appEngine): Analysis {
+  const a: Analysis = { lines: lines.length, drafts: [], picks: [], slots: [], seen: { reroll: false, pips: false, restart: false, hover: false }, errors: [] };
+  let load = 0;
+  let firstOfLoad = true;
+  const slots = new Map<string, Analysis['slots'][number]>();
+  for (const l of lines) {
+    const v = l.value;
+    if (l.kind === 'start') {
+      load++;
+      firstOfLoad = true;
+      continue;
+    }
+    if (l.kind === 'error') a.errors.push(String(v));
+    if (!v || typeof v !== 'object') continue;
+    if (l.kind === 'draft') {
+      // The script started in the middle of a match: the game was restarted (console.log starts afresh, so the
+      // lines from before are only in the watcher's copy).
+      if (firstOfLoad && !v.redraw && (v.round > 1 || v.choice > 1 || a.drafts.length > 0)) a.seen.restart = true;
+      firstOfLoad = false;
+      const reads: Reads = { hero: v.hero, enemies: v.enemies ?? [], cards: v.cards ?? [], round: v.round, choice: v.choice, rerolls: v.rerolls ?? null, owned: v.owned ?? [] };
+      const modHasCall = !/^none/.test(String(v.call));
+      const app = modHasCall || reads.hero ? engine(reads) : null;
+      a.drafts.push({
+        load: Math.max(1, load),
+        n: v.draft,
+        at: l.at,
+        redraw: !!v.redraw,
+        round: v.round,
+        choice: v.choice,
+        hero: v.hero,
+        cards: reads.cards.map((c) => c.name + (c.enhanced ? ' (enhanced)' : '')),
+        rerolls: reads.rerolls,
+        owned: reads.owned,
+        mod: String(v.call),
+        modScores: v.scores ?? [],
+        app: app ? app.call : 'no call (no data for this hero)',
+        appScores: app ? app.scores : [],
+        same: !!app && modHasCall && app.call === v.call && sameScores(v.scores ?? [], app.scores),
+        ms: Number(v.ms) || 0,
+      });
+    } else if (l.kind === 'pick') a.picks.push({ draft: v.draft, name: v.name, slot: v.slot, enhanced: !!v.enhanced });
+    else if (l.kind === 'slot') slots.set(`${Math.max(1, load)}:${v.slot}:${v.cls}:${v.type}:${v.tier}`, { slot: v.slot, cls: v.cls, route: v.route, name: v.name ?? '', candidates: v.candidates ?? [] });
+    else if (l.kind === 'reroll' && v.plate) a.seen.reroll = true;
+    else if (l.kind === 'pips' && Array.isArray(v.outlined) && v.outlined.length) a.seen.pips = true;
+    else if (l.kind === 'hover') a.seen.hover = true;
+  }
+  a.slots = [...slots.values()];
+  return a;
+}
+
+const words = (s: string): number => s.split(/\s+/).filter(Boolean).length;
+const yes = (b: boolean): string => (b ? 'seen' : 'not seen');
+const nums = (xs: (number | null)[]): string => (xs.length ? xs.map((x) => (x === null ? '?' : x.toFixed(2))).join(', ') : 'none');
+/** Keeps a screen's label lines inside the word limit: the longest value is cut until they fit. */
+export function fit(lines: string[]): string[] {
+  const out = [...lines];
+  for (let guard = 0; guard < 200 && words(out.join(' ')) > MAX_WORDS; guard++) {
+    let k = 0;
+    out.forEach((l, i) => {
+      if (words(l) > words(out[k])) k = i;
+    });
+    const w = out[k].split(/\s+/);
+    out[k] = w.slice(0, Math.max(2, w.length - 2)).join(' ');
+  }
+  return out;
+}
+
+/** The phone screens, in the plan's order. Every line is `Label: value`. */
+export function screens(a: Analysis): string[][] {
+  if (!a.lines) return [[NO_LINES]];
+  const out: string[][] = [];
+  const named = a.slots.filter((s) => s.route !== 'none').length;
+  const same = a.drafts.filter((d) => d.same).length;
+  const slowest = a.drafts.filter((d) => !d.redraw).reduce((m, d) => Math.max(m, d.ms), 0);
+  out.push([`Drafts: ${same} of ${a.drafts.length} same as app`, `Slowest: ${slowest} ms`, `Owned: ${named} of ${a.slots.length} slots named`]);
+  const differ = a.drafts.filter((d) => !d.same);
+  const room = MAX_SCREENS - 3;
+  differ.slice(0, room).forEach((d, i) => {
+    const s = [`Draft: ${d.n}, round ${d.round} choice ${d.choice}`, `Cards: ${d.cards.join(', ')}`, `Mod: ${d.mod}`, `App: ${d.app}`, `Mod scores: ${nums(d.modScores)}`, `App scores: ${nums(d.appScores)}`];
+    if (i === room - 1 && differ.length > room) s.push(`More differing drafts: ${differ.length - room} in REPORT.md`);
+    out.push(s);
+  });
+  const by = (r: string): number => a.slots.filter((s) => s.route === r).length;
+  const unnamed = a.slots.filter((s) => s.route === 'none');
+  const owned = [`By class: ${by('class')}`, `By icon name: ${by('localize')}`, `By tooltip: ${by('tooltip')}`, `Not named: ${unnamed.length}`];
+  if (unnamed.length) owned.push(`First not named: slot ${unnamed[0].slot}, ${unnamed[0].candidates.slice(0, 3).join(' or ') || 'no item fits'}`);
+  out.push(owned);
+  out.push([`Re-roll: ${yes(a.seen.reroll)}`, `Pip outline: ${yes(a.seen.pips)}`, `Restart: ${yes(a.seen.restart)}`, `Hover: ${yes(a.seen.hover)}`]);
+  return out.map(fit);
+}
+
+const cell = (s: string): string => s.replace(/\|/g, '/').replace(/\n/g, ' ');
+/** REPORT.md: the verdict lines, then every draft. */
+export function reportMd(a: Analysis, source: string, when: string): string {
+  const out = [`# SB helper ${VERSION} report`, '', `Read from \`${source}\` at ${when}.`, ''];
+  if (!a.lines) return out.concat([NO_LINES, '']).join('\n');
+  const sc = screens(a);
+  out.push(...sc[0].map((l) => `- ${l}`), ...sc[sc.length - 2].map((l) => `- ${l}`), ...sc[sc.length - 1].map((l) => `- ${l}`), '');
+  out.push('## Drafts', '', '| start | draft | at | round | choice | cards | re-rolls | owned ids | mod call | app call | mod scores | app scores | same | ms |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  for (const d of a.drafts) {
+    out.push(
+      `| ${d.load} | ${d.n}${d.redraw ? ' (redraw)' : ''} | ${d.at} | ${d.round} | ${d.choice} | ${cell(d.cards.join(', '))} | ${d.rerolls ?? 'unread'} | ${d.owned.join(' ') || 'none'} | ${cell(d.mod)} | ${cell(d.app)} | ${nums(d.modScores)} | ${nums(d.appScores)} | ${d.same ? 'yes' : '**no**'} | ${d.ms} |`,
+    );
+  }
+  out.push('', '## Picks', '', a.picks.length ? '| draft | card | slot | enhanced |\n| --- | --- | --- | --- |' : 'No pick line.');
+  for (const p of a.picks) out.push(`| ${p.draft} | ${cell(p.name)} | ${p.slot} | ${p.enhanced ? 'yes' : 'no'} |`);
+  out.push('', '## Owned slots', '', a.slots.length ? '| slot | icon class | route | name | candidates when not named |\n| --- | --- | --- | --- | --- |' : 'No slot line.');
+  for (const s of a.slots) out.push(`| ${s.slot} | ${s.cls} | ${s.route} | ${cell(s.name)} | ${cell(s.candidates.join(', '))} |`);
+  if (a.errors.length) out.push('', '## Script errors', '', ...a.errors.map((e) => `- ${cell(e)}`));
+  out.push('');
+  return out.join('\n');
+}
+
+const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** One phone screen as a page exactly one screen tall (390x844 css px, 780x1688 at 2x). */
+export function screenHtml(lines: string[], n: number, of: number): string {
+  const rows = lines
+    .map((l) => {
+      const i = l.indexOf(': ');
+      return i < 0 ? `<p class="one">${esc(l)}</p>` : `<p><span>${esc(l.slice(0, i))}</span>${esc(l.slice(i + 2))}</p>`;
+    })
+    .join('');
+  return (
+    '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>' +
+    'html,body{margin:0;height:844px;overflow:hidden;background:#101314;color:#ece6da;font:22px/1.3 system-ui,sans-serif}' +
+    'main{box-sizing:border-box;height:844px;padding:28px 22px}p{margin:0 0 20px}span{display:block;font-size:15px;color:#2ec4b6;text-transform:uppercase;letter-spacing:1px}' +
+    '.one{font-size:26px}' +
+    `</style></head><body><main data-screen="${n} of ${of}">${rows}</main></body></html>`
+  );
+}
+
+/** Keeps a dated copy of the raw log: the game writes console.log afresh at its next start. */
 export function keepCopy(src: string, dir: string): { path: string; fresh: boolean } {
   mkdirSync(dir, { recursive: true });
   const data = readFileSync(src);
@@ -75,188 +241,49 @@ export function keepCopy(src: string, dir: string): { path: string; fresh: boole
   }
 }
 
-export interface DraftRow {
-  test: string;
-  value: string;
-  mark: 'new' | 'changed' | 'same';
-}
-export interface DraftTable {
-  /** Which load of the probe script (a new HUD loads it again and its draft count starts over). */
-  load: number;
-  draft: number;
-  at: string;
-  line: string;
-  /** `snapshot`: the probe printed these values at the draft. `rebuilt`: worked out from the plain lines (a log with no snapshot). */
-  from: 'snapshot' | 'rebuilt';
-  note: string;
-  rows: DraftRow[];
-}
-
-const isLogTest = (test: string): boolean => LOG_TESTS.some((p) => matches(p, test));
-const groupIndex = (test: string): number => {
-  const i = GROUPS.findIndex((g) => g.tests.some((t) => matches(t, test)));
-  return i < 0 ? GROUPS.length : i;
-};
-
-/** One table per draft: every test's value at that draft, marked against the draft before. */
-export function draftTables(entries: Entry[]): DraftTable[] {
-  const out: DraftTable[] = [];
-  let load = 0;
-  let state = new Map<string, string>();
-  let counts = new Map<string, number>();
-  let open: { table: DraftTable; snap: Map<string, string> } | null = null;
-  let before: Map<string, string> | null = null;
-  const close = (): void => {
-    if (!open) return;
-    const values = open.snap.size ? open.snap : new Map(state);
-    open.table.from = open.snap.size ? 'snapshot' : 'rebuilt';
-    const names = [...values.keys()].map((t, i) => ({ t, i })).sort((a, b) => groupIndex(a.t) - groupIndex(b.t) || a.i - b.i);
-    for (const { t } of names) {
-      const value = values.get(t)!;
-      const old = before?.get(t);
-      open.table.rows.push({ test: t, value, mark: old === undefined ? 'new' : old === value ? 'same' : 'changed' });
-    }
-    before = values;
-    out.push(open.table);
-    open = null;
-  };
-  for (const e of entries) {
-    const s = snapOf(e.test);
-    if (s) {
-      if (open && open.table.draft === s.draft) {
-        if (s.test) open.snap.set(s.test, e.value);
-        else open.table.note = e.value;
-      }
-      continue;
-    }
-    if (e.test === 'script') {
-      close();
-      load++;
-      state = new Map();
-      counts = new Map();
-      before = null;
-    }
-    if (e.test === 'draft') {
-      close();
-      open = { table: { load: Math.max(1, load), draft: Number(/^#(\d+)/.exec(e.value)?.[1] ?? out.length + 1), at: e.at, line: e.value, from: 'rebuilt', note: '', rows: [] }, snap: new Map() };
-    }
-    counts.set(e.test, (counts.get(e.test) ?? 0) + 1);
-    state.set(e.test, isLogTest(e.test) ? `${counts.get(e.test)} lines so far; last: ${e.value}` : e.value);
-  }
-  close();
-  return out;
+/** Writes REPORT.md and the screens' pages; `shoot` turns one page into a PNG. Returns the PNG paths. */
+export function writeReport(text: string | null, source: string, outDir: string, mdPath: string, shoot: (base: string, html: string) => void, engine: AppCall = appEngine): { a: Analysis; pngs: string[] } {
+  const a = analyse(text === null ? [] : parseLog(text), engine);
+  writeFileSync(mdPath, reportMd(a, source, `${etStamp(new Date())} ET`));
+  mkdirSync(outDir, { recursive: true });
+  for (const f of readdirSync(outDir)) if (/^screen-\d+/.test(f)) rmSync(join(outDir, f));
+  const sc = screens(a);
+  if (sc.length > MAX_SCREENS) throw new Error(`${sc.length} screens`);
+  const pngs: string[] = [];
+  sc.forEach((lines, i) => {
+    const base = join(outDir, `screen-${String(i + 1).padStart(2, '0')}`);
+    writeFileSync(`${base}.html`, screenHtml(lines, i + 1, sc.length));
+    shoot(base, `${base}.html`);
+    pngs.push(`${base}.png`);
+  });
+  return { a, pngs };
 }
 
-const SAME_MAX = 160;
-
-const cell = (s: string): string => s.replace(/\|/g, '\\|').replace(/[<>]/g, (c) => (c === '<' ? '&lt;' : '&gt;'));
-
-/** Whether every right-card line (R11) was printed while the round label read round 1. */
-export function rightCardRounds(entries: Entry[]): { lines: number; outside: Entry[] } {
-  const click = entries.filter((e) => /^click\.(over|activate|listener|setup|result)$/.test(e.test) && !e.value.includes('not set up'));
-  return { lines: click.length, outside: click.filter((e) => !/\bround=1\b/.test(e.value)) };
+export function phoneShot(base: string, html: string): void {
+  const tool = join(homedir(), '.claude', 'local-tools', 'phone-shot.sh');
+  execFileSync(tool, [base, 'html', html], { stdio: ['ignore', 'pipe', 'inherit'] });
+  rmSync(`${base}.cuts.json`, { force: true });
 }
 
-export function report(logText: string | null, source: string): string {
-  const head = `# SB probe ${VERSION}: what the match printed\n\nSource: \`${source}\`\n\n`;
-  const parsed = logText === null ? { entries: [], dump: [] } : parseLog(logText);
-  if (!parsed.entries.length) return `${head}${NO_LINES}\n\n${CARRIED}`;
-  const { entries, dump } = parsed;
-  const out: string[] = [head.trimEnd(), ''];
-  const all = entries.length;
-  const snapLines = entries.filter((e) => snapOf(e.test)).length;
-  const tables = draftTables(entries);
-  const plain = entries.filter((e) => !snapOf(e.test));
-  const builds = [...new Set(plain.filter((e) => e.test === 'script').map((e) => /build ([^,]+),/.exec(e.value)?.[1] ?? 'a build with no stamp'))];
-  return reportBody(out, plain, dump, tables, all, snapLines, builds);
-}
-
-function reportBody(out: string[], entries: Entry[], dump: string[], tables: DraftTable[], all: number, snapLines: number, builds: string[]): string {
-  const drafts = entries.filter((e) => e.test === 'draft');
-  out.push(`Build: ${builds.join('; ') || 'no script line'}. Per-draft snapshot lines: ${snapLines}.`, '');
-  out.push(`${all - snapLines} probe values, ${new Set(entries.map((e) => e.test)).size} tests, ${drafts.length} drafts, first at ${entries[0].at || 'no clock'}, last at ${entries[entries.length - 1].at || 'no clock'}.`, '');
-  const rc = rightCardRounds(entries);
-  out.push(
-    rc.lines
-      ? `Right card (R11): ${rc.lines} lines, ${rc.outside.length === 0 ? 'all in round 1' : `${rc.outside.length} NOT in round 1`}.`
-      : 'Right card (R11): no lines.',
-    '',
-  );
-  for (const g of GROUPS) {
-    out.push(`## ${g.title} (${g.req})`, '', '| test | at | value |', '| --- | --- | --- |');
-    for (const pattern of g.tests) {
-      const names = [...new Set(entries.filter((e) => matches(pattern, e.test)).map((e) => e.test))];
-      if (!names.length) {
-        out.push(`| \`${pattern}\` |  | not seen |`);
-        continue;
-      }
-      for (const name of names) {
-        for (const e of entries.filter((x) => x.test === name)) out.push(`| \`${name}\` | ${e.at} | ${cell(e.value)}${e.whole ? '' : ' (a part of this value is missing from the log)'} |`);
-      }
-    }
-    out.push('');
-  }
-  const other = [...new Set(entries.filter((e) => !groupOf(e.test)).map((e) => e.test))];
-  if (other.length) {
-    out.push('## other lines', '', '| test | at | value |', '| --- | --- | --- |');
-    for (const e of entries.filter((x) => other.includes(x.test))) out.push(`| \`${e.test}\` | ${e.at} | ${cell(e.value)} |`);
-    out.push('');
-  }
-  out.push('## per draft', '');
-  if (!tables.length) out.push('no draft line in the log', '');
-  const loads = new Set(tables.map((t) => t.load)).size;
-  for (const t of tables) {
-    const n = (m: DraftRow['mark']): number => t.rows.filter((r) => r.mark === m).length;
-    out.push(`### ${loads > 1 ? `load ${t.load}, ` : ''}draft ${t.draft}${t.at ? ` at ${t.at}` : ''}`, '');
-    out.push(`\`${t.line.replace(/\`/g, "'")}\``, '');
-    out.push(
-      t.from === 'snapshot'
-        ? `Snapshot printed by the probe: ${t.note || 'its closing line is missing, so the list may be cut short'}.`
-        : 'No snapshot lines for this draft: the table is rebuilt from the plain lines printed up to the next draft.',
-      `${t.rows.length} tests: ${n('new')} new, ${n('changed')} changed, ${n('same')} same as the draft before.`,
-      '',
-      '| test | change | value |',
-      '| --- | --- | --- |',
-    );
-    for (const r of t.rows) {
-      const v = r.mark === 'same' && r.value.length > SAME_MAX ? `${r.value.slice(0, SAME_MAX)} ... (${r.value.length} characters, same as the draft before)` : r.value;
-      out.push(`| \`${r.test}\` | ${r.mark === 'same' ? 'same' : `**${r.mark}**`} | ${cell(v)} |`);
-    }
-    out.push('');
-  }
-  out.push('## dump_panorama_events (console lines that name one of the 11 events)', '');
-  if (dump.length) out.push('```', ...dump.slice(0, 200), '```');
-  else out.push('not seen (the command was not run, or its output names none of the 11 events)');
-  out.push('', CARRIED);
-  return out.join('\n');
-}
-
-const count = (file: string): number => (existsSync(file) ? parseLog(readFileSync(file, 'utf8')).entries.length : 0);
+const count = (file: string): number => (existsSync(file) ? parseLog(readFileSync(file, 'utf8')).length : 0);
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const given = process.argv[2];
-  const dst = process.argv[3] ?? process.env.SBP2_OUT ?? join(ROOT, 'PROBE2.md');
-  const logsDir = process.env.SBP2_LOGS ?? join(ROOT, 'logs');
-  const live = join(logsDir, 'sbp2-live.log');
-  let log = given ?? process.env.SBP2_LOG ?? join(CITADEL, 'console.log');
-  const notes: string[] = [];
+  const logsDir = process.env.SBH_LOGS ?? join(ROOT, 'logs');
+  const live = join(logsDir, 'sbh-live.log');
+  let log = given ?? process.env.SBH_LOG ?? join(CITADEL, 'console.log');
   if (!given) {
-    // The raw log first: the game writes console.log afresh at its next start.
     if (existsSync(log)) {
       const kept = keepCopy(log, logsDir);
-      notes.push(kept.fresh ? `raw log copied to ${kept.path}` : `raw log already kept as ${kept.path}`);
+      console.log(kept.fresh ? `raw log copied to ${kept.path}` : `raw log already kept as ${kept.path}`);
     }
-    const inLog = count(log);
-    const inLive = count(live);
-    if (!inLog && inLive) {
-      notes.push(`console.log has no probe line; reading the watcher's ${live}`);
+    if (count(live) > count(log)) {
+      console.log(`reading the watcher's ${live}: it holds more mod lines than console.log (lines from before a restart)`);
       log = live;
-    } else if (inLive > inLog) notes.push(`${live} holds ${inLive - inLog} more probe values (earlier game starts): npm run report -- "${live}" reads them`);
+    }
   }
   const text = existsSync(log) ? readFileSync(log, 'utf8') : null;
-  const md = report(text, log);
-  writeFileSync(dst, md);
-  const n = text === null ? 0 : parseLog(text).entries.length;
-  for (const l of notes) console.log(l);
-  console.log(text === null ? `${log} not found; ${dst} written: ${NO_LINES}` : n ? `${dst} written: ${n} probe values` : `${dst} written: ${NO_LINES}`);
+  const { a, pngs } = writeReport(text, log, process.env.SBH_REPORT_DIR ?? join(ROOT, 'report'), process.env.SBH_OUT ?? join(ROOT, 'REPORT.md'), phoneShot);
+  console.log(a.lines ? screens(a)[0].join('; ') : NO_LINES);
+  console.log(`REPORT.md written; ${pngs.length} screens: ${pngs.join(', ')}`);
 }

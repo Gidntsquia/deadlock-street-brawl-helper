@@ -1,0 +1,49 @@
+<Panel id="SbhRoot" hittest="false">
+	<Panel id="SbhVeil1" class="SbhVeil" hittest="false" />
+	<Panel id="SbhVeil2" class="SbhVeil" hittest="false" />
+	<Panel id="SbhVeil3" class="SbhVeil" hittest="false" />
+	<Panel id="SbhRing1" class="SbhRing" hittest="false" />
+	<Panel id="SbhRing2" class="SbhRing" hittest="false" />
+	<Panel id="SbhRing3" class="SbhRing" hittest="false" />
+	<Panel id="SbhRerollRing" hittest="false" />
+	<Panel id="SbhSlot1" class="SbhSlot" hittest="false">
+		<Panel id="SbhPlate1" class="SbhPlate" hittest="true">
+			<Label id="SbhTier1" class="SbhTier" hittest="false" text="" />
+			<Label id="SbhScore1" class="SbhScore" hittest="false" text="" />
+			<Label id="SbhEnh1" class="SbhEnh" hittest="false" text="" />
+		</Panel>
+	</Panel>
+	<Panel id="SbhSlot2" class="SbhSlot" hittest="false">
+		<Panel id="SbhPlate2" class="SbhPlate" hittest="true">
+			<Label id="SbhTier2" class="SbhTier" hittest="false" text="" />
+			<Label id="SbhScore2" class="SbhScore" hittest="false" text="" />
+			<Label id="SbhEnh2" class="SbhEnh" hittest="false" text="" />
+		</Panel>
+	</Panel>
+	<Panel id="SbhSlot3" class="SbhSlot" hittest="false">
+		<Panel id="SbhPlate3" class="SbhPlate" hittest="true">
+			<Label id="SbhTier3" class="SbhTier" hittest="false" text="" />
+			<Label id="SbhScore3" class="SbhScore" hittest="false" text="" />
+			<Label id="SbhEnh3" class="SbhEnh" hittest="false" text="" />
+		</Panel>
+	</Panel>
+	<Panel id="SbhRerollSlot" class="SbhSlot" hittest="false" hittestchildren="false">
+		<Panel id="SbhRerollPlate" class="SbhPlate SbhTake" hittest="false">
+			<Label class="SbhTier" hittest="false" text="RE-ROLL" />
+		</Panel>
+	</Panel>
+	<Label id="SbhLine" hittest="false" text="" />
+	<Panel id="SbhTip" hittest="false" hittestchildren="false">
+		<Label id="SbhTipRow0" hittest="false" text="" />
+		<Label id="SbhTipRow1" hittest="false" text="" />
+		<Label id="SbhTipRow2" hittest="false" text="" />
+		<Label id="SbhTipRow3" hittest="false" text="" />
+		<Label id="SbhTipRow4" hittest="false" text="" />
+		<Label id="SbhTipRow5" hittest="false" text="" />
+		<Label id="SbhTipRow6" hittest="false" text="" />
+		<Label id="SbhTipRow7" hittest="false" text="" />
+		<Label id="SbhTipRow8" hittest="false" text="" />
+		<Label id="SbhTipRow9" hittest="false" text="" />
+		<Label id="SbhTipRow10" hittest="false" text="" />
+	</Panel>
+</Panel>

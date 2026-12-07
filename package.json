@@ -1,9 +1,9 @@
 {
   "name": "deadlock-street-brawl-mod",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Probe mod 2: one match that settles every read and limit the Street Brawl advice mod depends on",
+  "description": "Street Brawl advice mod: plates, re-roll call and pip marks in game, owned items read from the grid",
   "scripts": {
     "setup": "tsx scripts/setup.ts",
     "extract": "tsx scripts/extract.ts",
@@ -14,7 +14,7 @@
     "hashes": "tsx scripts/hashes.ts",
     "install:direct": "tsx scripts/install.ts",
     "uninstall": "tsx scripts/uninstall.ts",
-    "test": "tsx --test scripts/__tests__/*.test.ts",
+    "test": "tsx --test scripts/__tests__/*.test.ts src/draft/__tests__/*.test.ts",
     "check": "tsc --noEmit && npm test"
   },
   "devDependencies": {

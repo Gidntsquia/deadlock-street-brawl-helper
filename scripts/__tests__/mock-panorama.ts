@@ -1,5 +1,9 @@
 // A small stand-in for Panorama: panels, `$`, a clock the test moves, so the built scripts run in Node.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import vm from 'node:vm';
+import { parseXml } from '../compile.ts';
+import { ROOT } from '../lib.ts';
 
 export class P {
   id: string;
@@ -7,6 +11,7 @@ export class P {
   text = '';
   style: Record<string, string> = {};
   hittest = true;
+  visible = true;
   actuallayoutwidth = 100;
   actuallayoutheight = 50;
   actualxoffset = 0;
@@ -131,7 +136,7 @@ export class World {
       UnregisterEventHandler: (event: string, panel: P) => {
         this.handlers = this.handlers.filter((h) => !(h.event === event && h.panel === panel));
       },
-      Localize: (t: string) => (t === '#upgrade_clip_size' ? 'Extended Magazine' : t),
+      Localize: (t: string, p?: P) => (p instanceof P && p.attrs.has('modname') ? String(p.attrs.get('modname')) : t),
     };
   }
   /** The right-card click tests are off in the shipped probe; the unit tests of that code turn them on here. */
@@ -166,7 +171,7 @@ export class World {
   values(test: string): string[] {
     const out: string[] = [];
     for (const l of this.lines) {
-      const m = /^SBP2 (\S+) (\d+)\/(\d+): (.*)$/.exec(l);
+      const m = /^SBH (\S+) (\d+)\/(\d+): (.*)$/.exec(l);
       if (!m || m[1] !== test) continue;
       if (m[2] === '1') out.push(m[4]);
       else out[out.length - 1] += m[4];
@@ -182,89 +187,92 @@ export interface Hud {
   round: P;
   count: P;
   rerolls: P;
+  rerollPanel: P;
   grid: P;
-  rows: P[];
-  cover: P;
+  icons: P[];
+  local: P;
+  /** AbilityUnlock containers, `pips[ability][tier - 1]`. */
+  pips: P[][];
 }
 
-/** `inner`: the picture class sits on #modIconContainer, as the game's own grid has it, not on the icon. */
-function icon(cls: string, name: string, inner = false): P {
-  return new P('CitadelModIcon', '', inner ? [] : [cls]).attr('itemname', name).add(new P('Panel', 'modIconContainer', inner ? [cls] : []).add(new P('Panel', 'mod_icon_background').add(new P('Panel', 'mod_icon'), new P('Image', 'ModIconImage'))));
+interface El {
+  tag: string;
+  attrs: [string, string][];
+  children: El[];
+}
+function fromXml(el: El): P {
+  const a = new Map(el.attrs);
+  const p = new P(el.tag, a.get('id') ?? '', (a.get('class') ?? '').split(' ').filter(Boolean), a.get('text') ?? '');
+  if (a.get('hittest') === 'false') p.hittest = false;
+  p.add(...el.children.map(fromXml));
+  return p;
 }
 function player(local: boolean, hero: number): P {
-  const mods = new P('CitadelModsPurchasedPanel', 'mod_universal').add(new P('Panel', 'ModIconsContainer').add(icon('clipSize', 'upgrade_clip_size')));
-  return new P('CitadelHudTopBarPlayer', '', local ? ['LocalPlayer'] : []).add(
-    new P('Panel', 'HeroImageArea').add(new P('CitadelHeroBadge', 'HeroBadge').attr('heroid', hero)),
-    new P('Label', '', ['HeroName'], 'Hero ' + hero),
-    new P('Panel', 'PlayerModsContainer').add(mods, new P('CitadelModsPurchasedPanel', 'mod_universal_locked')),
-  );
+  const badge = Object.assign(new P('CitadelHeroBadge', 'HeroBadge'), { heroid: hero });
+  return new P('CitadelHudTopBarPlayer', '', local ? ['LocalPlayer'] : []).add(new P('Panel', 'HeroImageArea').add(badge));
 }
-function card(i: number, rows: number): P {
-  void rows;
-  return new P('CitadelItemDraftOption', 'DraftOption' + i, ['DraftOption', 'ModTier2'])
-    .at(300 + i * 320, 0, 300, 500)
-    .add(new P('Label', 'ItemName'), new P('Image', 'Item'), new P('Image', 'BonusItem1'), new P('Image', 'BonusItem2'), new P('Panel', 'SbProbePlate').add(new P('Label', 'SbProbePlateScore')));
+/** One slot of the owned grid: `cls` on #modIconContainer, the tier on the tier label. */
+export function setIcon(icon: P, on: { cls?: string; type?: string; tier?: number; active?: boolean; enhanced?: boolean; modname?: string } | null): void {
+  icon.classes.clear();
+  const box = icon.FindChildTraverse('modIconContainer')!;
+  const tier = icon.FindChildTraverse('TierLabel')!;
+  box.classes.clear();
+  tier.classes.clear();
+  icon.attrs.delete('modname');
+  if (!on) return;
+  icon.classes.add('hasAbility');
+  if (on.type) icon.classes.add(on.type);
+  if (on.active) icon.classes.add('isActiveItem');
+  if (on.enhanced) icon.classes.add('isEnhanced');
+  box.classes.add(on.cls || 'item_passive');
+  if (on.tier) tier.classes.add('ModTierLevel' + on.tier);
+  if (on.modname) icon.attrs.set('modname', on.modname);
 }
 
-/** A HUD in the shape of the game's layouts, with the mod's own panels in the draft. */
-export function makeHud(rows: number): Hud {
+/** A HUD in the shape the probe confirmed, with the mod's own panels (src/layout/draft.xml) in the draft. */
+export function makeHud(hero = 1, enemies = [2, 3, 4, 6]): Hud {
   const round = new P('Label', '', ['roundTitle'], 'ROUND 1');
-  const cards = [1, 2, 3].map((i) => card(i, rows));
+  const cards = [1, 2, 3].map((i) =>
+    new P('CitadelItemDraftOption', 'DraftOption' + i, ['DraftOption', 'hidden'])
+      .at([334, 760, 1186][i - 1], i === 2 ? 229 : 475, 400, 400)
+      .add(new P('Label', 'ItemName'), new P('Image', 'Item')),
+  );
   const count = new P('Label', 'CountLabel', [], 'CHOICE 1 OF 3');
-  const rerolls = new P('Label', 'ReRollCount', [], '1 Remaining');
-  const rowLabels = Array.from({ length: rows }, (_, i) => new P('Label', 'SbProbeRow' + i));
-  const cover = new P('Panel', 'SbProbeCover');
-  const draft = new P('CitadelItemDraftPanel', 'ItemDraft').add(
-    new P('Panel', 'DraftPanelContents').at(0, 200, 1920, 600).add(
-      new P('Label', 'DraftTitle', [], 'Select Items'),
-      count,
-      new P('Panel', 'OptionsContainer').at(0, 80, 1920, 500).add(...cards),
-      new P('Panel', 'ReRollPanel').add(new P('Button', 'ReRollButton'), rerolls),
-    ),
-    cover,
-    new P('Panel', 'SbProbePanel').add(
-      ...rowLabels,
-      new P('Panel', 'SbProbeLazyHolder'),
-      new P('Panel', 'SbProbeHidden').add(new P('Label', 'SbProbeEngineLoad'), new P('Label', 'SbProbeEngineOut'), new P('Label', 'SbProbeLocMod', [], '#SBP2_Token'), new P('Label', 'SbProbeLocMod2', [], 'SB probe token 2 read'), new P('Label', 'SbProbeLocGame', [], 'Extended Magazine')),
-    ),
+  const rerolls = new P('Label', 'ReRollCount', [], '1 Re-Roll Remaining');
+  const rerollPanel = new P('Panel', 'ReRollPanel').at(760, 900, 400, 100).add(new P('Panel', 'ReRollDescArea').at(0, 0, 400, 100).add(new P('Button', 'ReRollButton').at(100, 20, 200, 60), rerolls));
+  const ours = parseXml(readFileSync(join(ROOT, 'src', 'layout', 'draft.xml'), 'utf8').trim()).map(fromXml);
+  const draft = new P('CitadelItemDraftPanel', 'ItemDraft').at(0, 0, 1920, 1080).add(count, new P('Panel', 'OptionsContainer').at(0, 0, 1920, 1080).add(...cards), rerollPanel, ...ours);
+  const icons = Array.from({ length: 15 }, (_, i) =>
+    new P('CitadelModIcon', 'ModIcon' + i).add(new P('Panel', 'modIconContainer').add(new P('Panel', 'TierContainer').add(new P('Label', 'TierLabel', ['mod_tier_label'])))),
   );
-  draft.at(0, 0, 1920, 1080);
-  const grid = new P('CitadelModsPurchasedPanel', 'ModPurchasedPanelUniversal').add(new P('Panel', 'ModIconsContainer').add(new P('Panel', '', ['ModIconColumn']).add(icon('clipSize', 'upgrade_clip_size'), icon('titanicMagazine', 'upgrade_titanic_magazine', true)), new P('Panel', '', ['ModIconColumn'])));
-  const pips = new P('CitadelHudAbilityUpgradePips', 'AbilityUpgradePips').add(
-    ...[1, 2, 3].map((i) => new P('Panel', 'AbilityUnlock' + i, i === 1 ? ['hasAbilityUpgrade'] : []).add(new P('Panel', '', ['abilityLevelPip']), new P('Label', '', ['abilityUpgradeCostLabel'], String([1, 2, 5][i - 1])))),
+  const grid = new P('CitadelModsPurchasedPanel', 'ModPurchasedPanelUniversal').add(
+    new P('Panel', 'ModIconsContainer').add(...[0, 1, 2].map((c) => new P('Panel', '', ['ModIconColumn']).add(...icons.slice(c * 5, c * 5 + 5)))),
   );
-  const shop = new P('CitadelHudHeroShop', 'CitadelHudHeroShop').add(
-    new P('Label', '', ['HeroFavoritesHeaderLabel'], "Infernus's Recommended Mods"),
-    new P('Panel', 'RecentPurchasesContainer').add(new P('Label', '', ['recentModPurchaseName'], 'Extended Magazine')),
-    new P('CitadelShopMod', '', ['owned']).add(new P('Label', '', [], 'Extended Magazine')),
-    new P('CitadelShopMod', '').add(new P('Label', '', [], 'Close Quarters')),
+  const pips = [1, 2, 3, 4].map(() => [1, 2, 3].map((t) => new P('Panel', 'AbilityUnlock' + t, ['abilityUpgradeContainer']).add(new P('Panel', '', ['abilityLevelPip']))));
+  const abilities = new P('Panel', 'abilities').add(
+    ...pips.map((three, a) => new P('Panel', 'slot_signature_' + (a + 1)).add(new P('Panel', 'AbilityButton').add(new P('Panel', 'AbilityUpgradePips').add(...three)))),
   );
-  const root = new P('CitadelHud', 'Hud').add(
+  const local = player(true, hero);
+  const root = new P('CitadelHud', 'Hud').at(0, 0, 1920, 1080).add(
     new P('Panel', 'TopBar').add(
       new P('Panel', 'StretBrawlContainer').add(round),
-      new P('CitadelHudTopBarTeam', 'TeamFriendly').add(new P('Panel', 'PlayersContainer').add(player(false, 80), player(true, 1))),
-      new P('CitadelHudTopBarTeam', 'TeamEnemy').add(new P('Panel', 'PlayersContainer').add(player(false, 65), player(false, 3))),
+      new P('CitadelHudTopBarTeam', 'TeamFriendly').add(new P('Panel', 'PlayersContainer').add(player(false, 80), local)),
+      new P('CitadelHudTopBarTeam', 'TeamEnemy').add(new P('Panel', 'PlayersContainer').add(...enemies.map((e) => player(false, e)))),
     ),
-    new P('Panel', 'LowerLeft').add(
-      grid,
-      new P('CitadelModsPurchasedPanel', 'ModPurchasedPanelUniversalLocked'),
-      new P('Panel', 'AbilitiesContainer').add(pips, ...[1, 2].map((i) => new P('CitadelAbilityIcon', 'Ability' + i).attr('abilityname', 'ability_hero1_' + i).add(new P('Image', 'AbilityImage')))),
-      new P('CitadelPlayerLevel', 'PlayerLevel').add(new P('Panel', 'LevelAmount').add(Object.assign(new P('CitadelHeroImage', 'HeroImage').attr('heroid', 1), { heroid: 1 }))),
-    ),
-    // A second HeroImage somewhere else, and four copies of one place: the walk samples each place once.
-    new P('Panel', 'ModifierMessages').add(...[1, 2, 3, 4].map(() => new P('Panel', 'Message').add(new P('CitadelHeroImage', 'HeroImage')))),
+    grid,
+    abilities,
     draft,
-    shop,
   );
-  root.at(0, 0, 1920, 1080);
-  return { root, draft, cards, round, count, rerolls, grid, rows: rowLabels, cover };
+  return { root, draft, cards, round, count, rerolls, rerollPanel, grid, icons, local, pips };
 }
 
-/** Puts three named cards up, the way the game deals a set. */
-export function deal(h: Hud, names: string[]): void {
+/** Sets three names at once on hidden cards, the way the game deals a set. */
+export function deal(h: Hud, names: string[], enhanced: boolean[] = []): void {
   h.cards.forEach((c, i) => {
     c.FindChildTraverse('ItemName')!.text = names[i];
-    for (const s of ['selected', 'dismiss', 'hidden']) c.classes.delete(s);
-    c.classes.add('reveal');
+    for (const s of ['selected', 'dismiss', 'reveal']) c.classes.delete(s);
+    c.classes.add('hidden');
+    if (enhanced[i]) c.classes.add('isEnhanced');
+    else c.classes.delete('isEnhanced');
   });
 }

@@ -1,0 +1,171 @@
+// Builds the data the draft script carries (src/draft/data.ts) from the app repo's data files and the user's own
+// extracted abilities.vdata. Nothing of the game's is stored in this repo: the class table is made at build time.
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { abilityPanelFor, brawlAbilityOrder } from '@app/src/brawl/abilities';
+import type { BrawlInput } from '@app/src/brawl/types';
+import type { ClassRow, Packed, SlimData, SlimHeroStats } from '../src/draft/data.ts';
+import { APP, EXTRACTED, VERSION } from './lib.ts';
+
+type Row = { item_id: number; wins: number; matches: number };
+const json = (...rel: string[]): any => JSON.parse(readFileSync(join(APP, 'public', 'data', ...rel), 'utf8'));
+
+/** Item class name -> its top-level `m_strCSSClass` in a decompiled abilities.vdata ('' when it has none). */
+export function cssClasses(vdata: string): Map<string, string> {
+  const out = new Map<string, string>();
+  let key = '';
+  for (const line of vdata.split('\n')) {
+    const top = /^\t([A-Za-z0-9_]+) = *$/.exec(line.replace(/\r$/, ''));
+    if (top) {
+      key = top[1];
+      out.set(key, '');
+      continue;
+    }
+    const cls = /^\t\tm_strCSSClass = "([^"]*)"/.exec(line);
+    if (cls && key) out.set(key, cls[1]);
+  }
+  return out;
+}
+
+export const VDATA = join(EXTRACTED, 'vdata', 'scripts', 'abilities.vdata');
+
+/** The items a draft can deal or the grid can hold, with what the grid shows for each. */
+export function classRows(items: any[], css: Map<string, string>): ClassRow[] {
+  return items
+    .filter((i) => !i.disabled && i.item_tier >= 1 && i.shopable !== false && !/^upgrade_|Disabled/.test(i.name))
+    .map((i) => ({ id: i.id, cls: css.get(i.class_name) ?? '', type: String(i.item_slot_type ?? ''), tier: i.item_tier, active: !!i.is_active_item }));
+}
+
+export interface FullData {
+  items: any[];
+  heroes: any[];
+  abilities: any[];
+  config: any;
+  tiers: any;
+  analytics: Record<string, any>;
+}
+
+/** The app's data files, whole. */
+export function fullData(): FullData {
+  const analytics: Record<string, any> = {};
+  for (const f of readdirSync(join(APP, 'public', 'data', 'analytics', 'brawl'))) {
+    const m = /^(\d+)\.json$/.exec(f);
+    if (m) analytics[m[1]] = json('analytics', 'brawl', f);
+  }
+  return { items: json('items.json'), heroes: json('heroes.json'), abilities: json('abilities.json'), config: json('brawl-config.json'), tiers: json('analytics', 'brawl', 'tier-list.json'), analytics };
+}
+
+export function fullInput(full: FullData, heroId: number): BrawlInput | null {
+  const hero = full.heroes.find((h) => h.id === heroId);
+  const analytics = full.analytics[String(heroId)];
+  return hero && analytics ? ({ hero, abilities: full.abilities, items: full.items, analytics, config: full.config } as BrawlInput) : null;
+}
+
+/** Round that buys each pill (4 abilities x tier 1, 2, 3) in the app's standard order; null with no reliable order. */
+export function pillRoundsOf(input: BrawlInput): number[] | null {
+  const order = brawlAbilityOrder(input);
+  const out: number[] = new Array(12).fill(0);
+  let any = false;
+  for (let round = 1; round <= 5; round++) {
+    const panel = abilityPanelFor(order, input.hero, input.abilities, round);
+    panel.slots.forEach((s, a) => {
+      // tiers: [tier 3, tier 2, tier 1]
+      s.tiers.forEach((state, k) => {
+        if (state === 'now') {
+          out[a * 3 + (2 - k)] = round;
+          any = true;
+        }
+      });
+    });
+  }
+  return any ? out : null;
+}
+
+export function slimData(full: FullData = fullData(), vdata?: string): SlimData {
+  if (vdata === undefined) {
+    if (!existsSync(VDATA)) throw new Error(`${VDATA} is missing: run npm run extract`);
+    vdata = readFileSync(VDATA, 'utf8');
+  }
+  const ids: number[] = [];
+  const at = new Map<number, number>();
+  const ix = (id: number): number => {
+    let i = at.get(id);
+    if (i === undefined) {
+      i = ids.length;
+      ids.push(id);
+      at.set(id, i);
+    }
+    return i;
+  };
+  const pack = (rows: Row[] | undefined | null): Packed => (rows ?? []).flatMap((r) => [ix(r.item_id), r.wins, r.matches]);
+  const items = full.items.map((i) => ({
+    id: i.id,
+    class_name: i.class_name,
+    name: i.name,
+    item_tier: i.item_tier,
+    item_slot_type: i.item_slot_type,
+    disabled: i.disabled,
+    is_active_item: i.is_active_item,
+    component_items: i.component_items,
+    properties: Object.fromEntries(Object.entries(i.properties ?? {}).map(([k, p]: [string, any]) => [k, { value: p?.value }])),
+  }));
+  const sigClasses = new Set<string>(full.heroes.flatMap((h) => h.abilities as string[]));
+  const abilities = full.abilities
+    .filter((a) => sigClasses.has(a.class_name))
+    .map((a) => ({
+      id: a.id,
+      class_name: a.class_name,
+      name: a.name,
+      description: a.description,
+      properties: Object.fromEntries(
+        Object.entries(a.properties ?? {})
+          .filter(([, p]: [string, any]) => p && p.scale !== undefined && p.scale !== null)
+          .map(([k, p]: [string, any]) => [k, { scale: p.scale }]),
+      ),
+    }));
+  const heroes = full.heroes.map((h) => ({ id: h.id, name: h.name, abilities: h.abilities, standard_level_up_upgrades: h.standard_level_up_upgrades }));
+  const config = {
+    item_draft_rerolls_per_round: full.config.item_draft_rerolls_per_round,
+    item_draft_rounds_per_game_round: full.config.item_draft_rounds_per_game_round,
+    item_drafts: full.config.item_drafts,
+  };
+  let po: Packed | null = null;
+  let pp: Packed | null = null;
+  let pooledKey = '';
+  const stats: Record<string, SlimHeroStats> = {};
+  for (const [id, a] of Object.entries(full.analytics)) {
+    const es = a.enhanced_stats;
+    if (es) {
+      const key = JSON.stringify([es.pooled_only ?? [], es.pooled_plain ?? []]);
+      if (pooledKey && key !== pooledKey) throw new Error(`hero ${id}: the pooled enhanced rows differ from the other heroes' (the data stores them once)`);
+      if (!pooledKey) {
+        pooledKey = key;
+        po = pack(es.pooled_only);
+        pp = pack(es.pooled_plain);
+      }
+    }
+    const input = fullInput(full, Number(id));
+    stats[id] = {
+      is: pack(a.item_stats),
+      pm: (a.permutation_stats as any[]).filter((p) => p.item_ids.length === 2).flatMap((p) => [ix(p.item_ids[0]), ix(p.item_ids[1]), p.wins, p.matches]),
+      vs: Object.fromEntries(Object.entries(a.vs ?? {}).map(([e, rows]) => [e, pack(rows as Row[])])),
+      eo: es ? pack(es.only) : null,
+      ep: es ? pack(es.plain) : null,
+      pills: input ? pillRoundsOf(input) : null,
+    };
+  }
+  return {
+    version: VERSION,
+    ids,
+    items,
+    heroes,
+    abilities,
+    config,
+    tierGames: full.tiers.hero_games,
+    tierItems: pack(full.tiers.items),
+    po,
+    pp,
+    stats,
+    classes: classRows(full.items, cssClasses(vdata)),
+  };
+}

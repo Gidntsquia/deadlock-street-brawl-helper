@@ -1,0 +1,228 @@
+// The part of the draft script that touches no panel: one draft's reads in, the plates to draw out. The report runs
+// the same function on the app's whole data files, so "same as app" compares the mod's data and reads, not this code.
+import { breakdownRows, formatSigned } from '@app/src/brawl/breakdown';
+import { adviseDraft, unknownCeiling } from '@app/src/brawl/engine';
+import { itemTiers } from '@app/src/brawl/tierlist';
+import type { BrawlInput, Offer } from '@app/src/brawl/types';
+import type { ClassRow } from './data.ts';
+
+export interface CardRead {
+  name: string;
+  enhanced: boolean;
+}
+
+/** What the mod read for one draft: the engine's inputs. */
+export interface Reads {
+  hero: number;
+  enemies: number[];
+  cards: CardRead[];
+  round: number;
+  choice: number;
+  /** Re-rolls left as the label says; null when it did not read. */
+  rerolls: number | null;
+  owned: number[];
+}
+
+export interface Plate {
+  /** Card slot, 1 to 3. */
+  slot: number;
+  name: string;
+  /** null: the name matched no item (grey `?` plate). */
+  itemId: number | null;
+  grade: string;
+  score: number | null;
+  enhanced: boolean;
+  enhancedBonus: number;
+  /** Tooltip lines, summing to the score. */
+  rows: string[];
+  /** take: teal plate and circle; other: grey and veiled; plain: grey, no veil (nothing to take and no re-roll). */
+  look: 'take' | 'other' | 'plain';
+}
+
+export interface Call {
+  plates: Plate[];
+  /** Slot to take, 0 when none. */
+  take: number;
+  reroll: boolean;
+  /** `take <name>`, `re-roll` or `none`. */
+  call: string;
+}
+
+const norm = (s: string): string =>
+  String(s || '')
+    .toLowerCase()
+    .replace(/[‘’`]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+
+type AnyItem = BrawlInput['items'][number];
+const draftable = (i: AnyItem): boolean => !i.disabled && i.item_tier >= 1 && !/^upgrade_|Disabled/.test(i.name);
+
+const nameMaps = new WeakMap<object, Map<string, AnyItem>>();
+/** Item by the exact name a card prints (case and spacing aside); the first of two items under one name. */
+export function itemByName(items: AnyItem[], name: string): AnyItem | null {
+  let m = nameMaps.get(items);
+  if (!m) {
+    m = new Map();
+    for (const i of items) if (draftable(i) && !m.has(norm(i.name))) m.set(norm(i.name), i);
+    nameMaps.set(items, m);
+  }
+  return m.get(norm(name)) ?? null;
+}
+
+const gradeMaps = new WeakMap<object, Map<number, string>>();
+/** The plate's letter: the app's tier list grade of the item among its own tier. */
+export function gradesOf(tiers: unknown, items: AnyItem[]): Map<number, string> {
+  let m = gradeMaps.get(tiers as object);
+  if (!m) {
+    m = new Map(itemTiers(tiers as Parameters<typeof itemTiers>[0], items).map((r) => [r.subject.id, r.grade as string]));
+    gradeMaps.set(tiers as object, m);
+  }
+  return m;
+}
+
+export const scoreText = (score: number | null): string => (score === null ? '?' : `Score: ${score.toFixed(2)}`);
+export const enhancedText = (bonus: number): string => `Enhanced +${(Math.round(bonus * 100) / 100).toFixed(2)}`;
+
+/** The app's call for one draft, as BrawlView makes it: the cards go in as the set of this choice. */
+export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads): Call {
+  const matched = r.cards.map((c) => itemByName(input.items, c.name));
+  const cards: Offer[] = [];
+  matched.forEach((it, i) => {
+    if (it) cards.push({ itemId: it.id, enhanced: r.cards[i].enhanced });
+  });
+  const unsure = r.cards.length - cards.length;
+  const plates: Plate[] = r.cards.map((c, i) => ({
+    slot: i + 1,
+    name: c.name,
+    itemId: matched[i]?.id ?? null,
+    grade: matched[i] ? (grades.get(matched[i]!.id) ?? '-') : '?',
+    score: null,
+    enhanced: c.enhanced,
+    enhancedBonus: 0,
+    rows: [],
+    look: 'plain',
+  }));
+  if (!cards.length) return { plates, take: 0, reroll: false, call: 'none' };
+  const sets: Offer[][] = [[], [], []];
+  const at = Math.min(3, Math.max(1, r.choice)) - 1;
+  sets[at] = cards;
+  const state = { round: r.round, owned: r.owned, enemies: r.enemies, sets };
+  const advice = adviseDraft(input, { ...state, rerollsLeft: r.rerolls });
+  const ranked = advice.sets[at] ?? [];
+  // no re-roll call on a set with an unread card
+  const reroll = !unsure && !!advice.reroll;
+  const top = ranked[0];
+  const takeOk = !unsure || (top ? top.score > unknownCeiling(input, state, at) : false);
+  let take = 0;
+  for (const p of plates) {
+    const ro = ranked.find((x) => x.item.id === p.itemId && x.enhanced === p.enhanced) ?? ranked.find((x) => x.item.id === p.itemId);
+    if (!ro) continue;
+    p.score = ro.score;
+    p.enhancedBonus = ro.enhancedBonus;
+    p.rows = breakdownRows(ro.parts, ro.score, ro.known, ro.enhancedBonus, ro.enhancedNote).map((row) => `${row.label} ${formatSigned(row.cents)}${row.note ? ` (${row.note})` : ''}`);
+    if (!reroll && takeOk && top && ro === top && !take) take = p.slot;
+  }
+  for (const p of plates) p.look = reroll ? 'other' : take ? (p.slot === take ? 'take' : 'other') : 'plain';
+  return { plates, take, reroll, call: reroll ? 're-roll' : take ? `take ${plates[take - 1].name}` : 'none' };
+}
+
+// ---- owned items ----------------------------------------------------------------------------------------------
+
+/** What the script reads off one filled slot of the owned grid. */
+export interface SlotRead {
+  /** Slot number in the grid, 0 to 14. */
+  i: number;
+  /** The table class found on #modIconContainer; '' when none of the table's classes is on it. */
+  cls: string;
+  /** weapon | vitality | spirit, '' when no type class is on the icon. */
+  type: string;
+  /** 1 to 5, 0 when the tier label did not read. */
+  tier: number;
+  active: boolean;
+  enhanced: boolean;
+  /** `$.Localize('{s:mod_name}', icon)`, '' when empty. */
+  localized: string;
+}
+
+export interface SlotName extends SlotRead {
+  id: number | null;
+  name: string;
+  /** class: one candidate; localize: the icon's own name; tooltip: a name seen in a tooltip, sell popup or quickbuy row; none. */
+  route: 'class' | 'localize' | 'tooltip' | 'none';
+  candidates: string[];
+}
+
+/** The table's items a slot can be: same class (or no class), and the same type, tier and active flag where they read. */
+export function candidatesOf(table: ClassRow[], s: SlotRead): ClassRow[] {
+  return table.filter((c) => c.cls === s.cls && (!s.type || c.type === s.type) && (!s.tier || c.tier === s.tier) && c.active === s.active);
+}
+
+/** Names every filled slot. `seen`: item names shown this match by a tooltip, the sell popup or a quickbuy row. */
+export function nameSlots(table: ClassRow[], nameOf: (id: number) => string, slots: SlotRead[], seen: string[]): SlotName[] {
+  const seenSet = new Set(seen.map(norm));
+  const out: SlotName[] = slots.map((s) => {
+    const cands = candidatesOf(table, s);
+    const base = { ...s, candidates: cands.map((c) => nameOf(c.id)) };
+    if (cands.length === 1) return { ...base, id: cands[0].id, name: nameOf(cands[0].id), route: 'class' as const };
+    const loc = norm(s.localized);
+    const byLoc = loc ? cands.find((c) => norm(nameOf(c.id)) === loc) : undefined;
+    if (byLoc) return { ...base, id: byLoc.id, name: nameOf(byLoc.id), route: 'localize' as const };
+    return { ...base, id: null, name: '', route: 'none' as const };
+  });
+  // The seen names: slots that share a candidate list are named together, since the list of owned ids has no order.
+  const groups = new Map<string, SlotName[]>();
+  for (const s of out) {
+    if (s.route !== 'none' || !s.candidates.length) continue;
+    const key = s.candidates.join('|');
+    groups.set(key, [...(groups.get(key) ?? []), s]);
+  }
+  for (const group of groups.values()) {
+    const cands = candidatesOf(table, group[0]);
+    const taken = new Set(out.filter((s) => s.id !== null).map((s) => s.id));
+    const hits = cands.filter((c) => seenSet.has(norm(nameOf(c.id))) && !taken.has(c.id));
+    if (hits.length !== group.length) continue;
+    group.forEach((s, k) => {
+      s.id = hits[k].id;
+      s.name = nameOf(hits[k].id);
+      s.route = 'tooltip';
+    });
+  }
+  return out;
+}
+
+/** The line under the cards for the first slot that has no name; '' when every slot is named. */
+export function unnamedLine(slots: SlotName[]): string {
+  const s = slots.find((x) => x.route === 'none');
+  if (!s) return '';
+  return `Owned item not identified: ${s.candidates.length ? s.candidates.join(' or ') : 'no item fits its icon'}. Hover it in the item grid`;
+}
+
+// ---- small reads ----------------------------------------------------------------------------------------------
+
+/** `ROUND 2` -> 2; 0 when it does not read. */
+export const roundOf = (text: string): number => {
+  const m = /(\d+)/.exec(String(text || ''));
+  return m ? Number(m[1]) : 0;
+};
+/** `CHOICE 2 OF 3` -> 2; 0 when it does not read. */
+export const choiceOf = (text: string): number => {
+  const m = /(\d+)\s+OF\s+\d+/i.exec(String(text || ''));
+  return m ? Number(m[1]) : 0;
+};
+/** `1 Re-Roll Remaining` -> 1; a depleted panel -> 0; null when neither reads. */
+export const rerollsOf = (text: string, depleted: boolean): number | null => {
+  const m = /^\s*(\d+)\b/.exec(String(text || ''));
+  if (m) return Number(m[1]);
+  return depleted ? 0 : null;
+};
+
+/** Pills (ability 0-3, tier 1-3) the standard order buys in `round`. */
+export function pillsFor(pills: number[] | null, round: number): { ability: number; tier: number }[] {
+  const out: { ability: number; tier: number }[] = [];
+  if (!pills) return out;
+  pills.forEach((r, k) => {
+    if (r === round) out.push({ ability: Math.floor(k / 3), tier: (k % 3) + 1 });
+  });
+  return out;
+}

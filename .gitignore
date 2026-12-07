@@ -5,3 +5,6 @@ build/
 dist/
 logs/console-*.log
 logs/sbp2-live*
+logs/sbh-live*
+report/
+scripts/crash/__pycache__/
