@@ -145,7 +145,7 @@ export class World {
         return world.clock;
       }
     }
-    const sandbox = vm.createContext({ $: dollar, Date: Clock, ...(this.clickTests ? { SBP2_CLICK_TESTS: true } : {}) });
+    const sandbox = vm.createContext({ $: dollar, Date: Clock, ...(this.clickTests ? { SBP2_CLICK_TESTS: true, SBP2_ALL_EVENTS: true } : {}) });
     vm.runInContext(js, sandbox);
     return sandbox;
   }

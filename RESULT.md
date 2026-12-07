@@ -11,18 +11,18 @@ probe is for is answered only by your match: follow "Your steps" at the end.
 
 One `.vpk` (18.4 MB, 2.8 MB zipped), Panorama files only. No program, no `gameinfo.gi` change.
 
-| File in the vpk | What it is |
-| --- | --- |
-| `panorama/layout/dashboard.vxml_c` | The menu layout plus the teal line `SB probe 0.2.0 loaded, build <date and time, ET>` top left (the stamp tells two 0.2.0 builds apart; the `script` line in the log prints it too), and two scripts: `sb_probe_pre` (notes the time) and `sb_probe_big` |
-| `panorama/scripts/sb_probe_big.vjs_c` | A 15 MB script (15,728,640 bytes, the app's data plus padding) that prints ms at its first and last line: can the game load a script the size of the full advice data |
-| `panorama/layout/citadel_item_draft_panel.vxml_c` | The draft layout plus the probe panel (34 rows), the right-card cover, and two scripts: `sb_probe_engine`, `sb_probe` |
-| `panorama/scripts/sb_probe_engine.vjs_c` | The app's `adviseDraft`, bundled unchanged by esbuild with Infernus data (2.6 MB). Runs once per draft on a fixed input. Offline it answers `Disarming Hex+` 3.58, the same as the app |
-| `panorama/scripts/sb_probe.vjs_c` | The probe itself: 13 test groups |
-| `panorama/layout/citadel_item_draft_option.vxml_c` | The card layout plus one sample plate (`A`, `Score: 0.00`), shown above the middle card only, not clickable |
-| `panorama/layout/sb_probe_lazy.vxml_c`, `panorama/scripts/sb_probe_lazy.vjs_c` | A second layout the probe loads at run time; its script prints `lazy: ran` |
-| `panorama/styles/sb_probe.vcss_c` | The stylesheet |
-| `resource/localization/sb_probe/sb_probe_english.txt` | One text token, to see whether a mod can ship its own texts (the first run: not read) |
-| `resource/localization/citadel_vdata/econ_items/econ_items_english.txt` | A second token under a path the game asks for at every start and does not ship (its log says the file failed to load) |
+| File in the vpk                                                                | What it is                                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `panorama/layout/dashboard.vxml_c`                                             | The menu layout plus the teal line `SB probe 0.2.0 loaded, build <date and time, ET>` top left (the stamp tells two 0.2.0 builds apart; the `script` line in the log prints it too), and two scripts: `sb_probe_pre` (notes the time) and `sb_probe_big` |
+| `panorama/scripts/sb_probe_big.vjs_c`                                          | A 15 MB script (15,728,640 bytes, the app's data plus padding) that prints ms at its first and last line: can the game load a script the size of the full advice data                                                                                    |
+| `panorama/layout/citadel_item_draft_panel.vxml_c`                              | The draft layout plus the probe panel (34 rows), the right-card cover, and two scripts: `sb_probe_engine`, `sb_probe`                                                                                                                                    |
+| `panorama/scripts/sb_probe_engine.vjs_c`                                       | The app's `adviseDraft`, bundled unchanged by esbuild with Infernus data (2.6 MB). Runs once per draft on a fixed input. Offline it answers `Disarming Hex+` 3.58, the same as the app                                                                   |
+| `panorama/scripts/sb_probe.vjs_c`                                              | The probe itself: 13 test groups                                                                                                                                                                                                                         |
+| `panorama/layout/citadel_item_draft_option.vxml_c`                             | The card layout plus one sample plate (`A`, `Score: 0.00`), shown above the middle card only, not clickable                                                                                                                                              |
+| `panorama/layout/sb_probe_lazy.vxml_c`, `panorama/scripts/sb_probe_lazy.vjs_c` | A second layout the probe loads at run time; its script prints `lazy: ran`                                                                                                                                                                               |
+| `panorama/styles/sb_probe.vcss_c`                                              | The stylesheet                                                                                                                                                                                                                                           |
+| `resource/localization/sb_probe/sb_probe_english.txt`                          | One text token, to see whether a mod can ship its own texts (the first run: not read)                                                                                                                                                                    |
+| `resource/localization/citadel_vdata/econ_items/econ_items_english.txt`        | A second token under a path the game asks for at every start and does not ship (its log says the file failed to load)                                                                                                                                    |
 
 ## What the panel shows
 
@@ -32,21 +32,21 @@ A charcoal panel with a teal border at the right screen edge, bottom, 352 px wid
 draft as `SBP2 sync`. The clock ticks every second. It shows one test group per page and turns the page every 4 s. If row 1 reads
 `SB probe 0.2.0: script did not run`, the layout loaded but the script did not.
 
-| Page | Group | Plan |
-| --- | --- | --- |
-| 1 | run | R14 |
-| 2 | owned: grid | R1 |
-| 3 | owned: icon classes | R2 |
-| 4 | owned: shop | R3 |
-| 5 | owned: pick log | R4 |
-| 6 | owned: events | R5 |
-| 7 | hero | R6 |
-| 8 | item identity | R7 |
-| 9 | engine fit | R8, R9 |
-| 10 | drawing | R10 |
-| 11 | right card, round 1 | R11 |
-| 12 | rebuild and timing | R12 |
-| 13 | points, memory | R13 |
+| Page | Group               | Plan   |
+| ---- | ------------------- | ------ |
+| 1    | run                 | R14    |
+| 2    | owned: grid         | R1     |
+| 3    | owned: icon classes | R2     |
+| 4    | owned: shop         | R3     |
+| 5    | owned: pick log     | R4     |
+| 6    | owned: events       | R5     |
+| 7    | hero                | R6     |
+| 8    | item identity       | R7     |
+| 9    | engine fit          | R8, R9 |
+| 10   | drawing             | R10    |
+| 11   | right card, round 1 | R11    |
+| 12   | rebuild and timing  | R12    |
+| 13   | points, memory      | R13    |
 
 Every value is also printed as `SBP2 <test> <n>/<of>: <value>`, at most 500 characters a line; a long value is split
 over several lines and the report joins them.
@@ -57,6 +57,30 @@ and the clicks and blocked the pick (10 clicks, none reached the card). Once the
 reached the card, the three `Activated` handlers the probe had added to it with `$.RegisterEventHandler` fired, and
 the game crashed at once (`v8.dll+0x409821`, read of address 0). There is no `$.UnregisterEventHandler`, so such a
 handler cannot be taken off a card again. For the advice mod: no click handler on a game card, and no panel over one.
+
+## Crashes with the probe installed (2026-12-07)
+
+| Time (ET) | Where                        | Fault                                       | What the stack shows                                                                                               |
+| --------- | ---------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| 00:39     | replay                       | `engine2.dll+0x1074a0`, read of 0x600000005 | a network thread, no Panorama or script frame; did not repeat in the next replay; cause unknown                    |
+| 00:52     | live match, round 1 choice 1 | `v8.dll+0x409821`, read of 0                | main thread: mouse input, Panorama event dispatch, a `client.dll` handler, a second dispatch, a call into a script |
+| 01:15     | live match, round 1 choice 1 | `v8.dll+0x409821`, read of 0                | the same stack, frame for frame                                                                                    |
+
+The 00:52 crash was first put down to the `Activated` listeners on the right card. The 01:15 build had no listener and
+no cover (`click.setup: off in this build`) and crashed at the same address on the same stack, about a second after the
+first card was picked, so the listeners were not the whole cause. What both builds still had on a click's path were the
+probe's `$.RegisterForUnhandledEvent` handlers for events a pick sends and a replay never does
+(`CitadelPurchaseModItem`, `CitadelItemDraftOptionEnableTooltip`, `CitadelShopModIconClickedInPurchasePanel`,
+`CitadelItemDraftSkip`, `CitadelItemDraftReroll`, `CitadelQuickbuyItemsChanged`, `CitadelHeroSelected`). None of them
+ever printed a `fired` line: the game died before the handler ran. This is the likely cause, not a proven one: the dump
+names the path (click, event, script), not the event.
+
+Build 2026-12-07 01:53 ET registers only the three events seen firing many times without harm
+(`CitadelItemDraftEnterState`, `CitadelExitItemDraft`, `CitadelOpenItemDraft`); the others print `not registered in
+this build`. Not run in the game yet. If a pick still crashes with this build, the probe's remaining suspects are the
+script it adds to the draft layout itself and the sample plate in the card layout.
+
+`python3 -I scripts/dump-stack.py <dump.mdmp>...` prints the crashing thread and the modules on its stack.
 
 ## Watch lines (build 2026-12-07 01:05 ET)
 
@@ -336,7 +360,7 @@ either it reads `no probe lines in console.log; read the recording`. A saved cop
 Per draft: at each draft the probe prints every test's current value again as `SBP2 snap.d<n>.<test> ...` and closes
 the list with `SBP2 snap.d<n> ...`, so a draft that changed nothing still leaves lines. The report shows one table per
 draft with every test's value, marked `new`, `changed` or `same` against the draft before (a long unchanged value is
-shortened). A test that logs events (draft, pick, event.*, time.*, click.*) shows as `<count> lines so far; last: ...`.
+shortened). A test that logs events (draft, pick, event._, time._, click.*) shows as `<count> lines so far; last: ...`.
 A log with no snapshot lines (the first run) gets the table rebuilt from the plain lines.
 
 `npm run log:watch` follows `console.log` while the game runs (it looks once a second) and appends every `SBP2` line,
@@ -366,7 +390,7 @@ pass, close Deadlock, run `npm run report`. A replay cannot answer two things: t
 5. Start OBS and start recording, as for the earlier matches.
 6. Start Deadlock. Press F7 to open the console, type `dump_panorama_events`, press Enter once, press F7 again.
 7. On the queue screen (the main menu with the Play button), top left, read the teal line. It must say
-   `SB probe 0.2.0 loaded, build 2026-12-07 01:05 ET` and then `, 15 MB script ran in <n> ms`. A line without `build` is
+   `SB probe 0.2.0 loaded, build 2026-12-07 01:53 ET` and then `, 15 MB script ran in <n> ms`. A line without `build` is
    the old build: close Deadlock and do steps 2 and 3 again. If the line is missing or the menu is broken: disable
    `SB probe` in Mod Manager and report that.
 8. Optional cheap test first: watch a Street Brawl replay through one draft and check that the panel shows.

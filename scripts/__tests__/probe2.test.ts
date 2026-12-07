@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { ROOT, STAMP, etStamp } from '../lib.ts';
 import { probeScript, type ClassLists } from '../probe-build.ts';
-import { GROUPS, ROWS, snapOf } from '../probe-tests.ts';
+import { EVENTS, GROUPS, ROWS, snapOf } from '../probe-tests.ts';
 import { draftTables, keepCopy, parseLog, report } from '../report.ts';
 import { LogFollower, keeps } from '../watch.ts';
 import { P, World, deal, makeHud, type Hud } from './mock-panorama.ts';
@@ -372,6 +372,15 @@ test('the shipped probe puts no listener and no cover on a card: the click tests
   assert.equal(w.values('click.setup').length, 1);
   assert.match(w.values('click.setup')[0], /^off in this build: no cover and no listener on any card/);
   for (const t of ['click.over', 'click.activate', 'click.listener', 'click.result', 'click.removed', 'click.place']) assert.deepEqual(w.values(t), []);
+  // Only the three events seen firing safely have a handler; the rest say why not (crashes of 00:52 and 01:15 ET).
+  const safe = ['CitadelItemDraftEnterState', 'CitadelExitItemDraft', 'CitadelOpenItemDraft'];
+  for (const e of EVENTS) {
+    const v = w.values(`event.${e}`)[0];
+    if (safe.includes(e)) assert.match(v, /^registered/, e);
+    else assert.match(v, /^not registered in this build/, e);
+  }
+  assert.deepEqual([...w.unhandled.keys()].sort(), [...safe].sort(), 'no other event has a script handler');
+  assert.deepEqual(w.handlers, [], 'no panel handler either');
 });
 
 test('the watch lines: state changes, a pick landing in the local entry by item name, a re-roll, a pip change, heartbeat and job lines', () => {

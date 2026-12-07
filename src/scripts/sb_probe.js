@@ -7,6 +7,8 @@ var SBP2_TOP = typeof SBP2_TOP === 'number' ? SBP2_TOP : 0;
 // and the game crashed (v8.dll, null read) the moment a click reached a card carrying $.RegisterEventHandler('Activated')
 // handlers. With them off the probe adds no listener to a game card and no cover. Only the unit tests turn them on.
 var SBP2_CLICK_TESTS = typeof SBP2_CLICK_TESTS === 'boolean' ? SBP2_CLICK_TESTS : false;
+var SBP2_ALL_EVENTS = typeof SBP2_ALL_EVENTS === 'boolean' ? SBP2_ALL_EVENTS : false;
+var SAFE_EVENTS = ['CitadelItemDraftEnterState', 'CitadelExitItemDraft', 'CitadelOpenItemDraft'];
 (function () {
   'use strict';
   var VERSION = '{VERSION}';
@@ -1168,6 +1170,14 @@ var SBP2_CLICK_TESTS = typeof SBP2_CLICK_TESTS === 'boolean' ? SBP2_CLICK_TESTS 
   function registerEvents() {
     var alt = [];
     for (var i = 0; i < EVENTS.length; i++) (function (name) {
+      // Only the three events seen firing in the game without harm get a handler. Both live-match crashes
+      // (2026-12-07 00:52 and 01:15 ET, v8.dll+0x409821, same stack) came from a mouse click whose event the game
+      // handed to a script handler; with the card listeners already off at 01:15, the handlers left on that path
+      // were these registrations (a card pick sends purchase and tooltip events that never fire in a replay).
+      if (!SBP2_ALL_EVENTS && SAFE_EVENTS.indexOf(name) < 0) {
+        emit('event.' + name, 'not registered in this build: a click that sends an event to a script handler crashed the game twice');
+        return;
+      }
       var fired = function (via) {
         return function () {
           var a = [];
