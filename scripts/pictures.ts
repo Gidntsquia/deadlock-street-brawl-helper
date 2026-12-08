@@ -159,7 +159,6 @@ export function appFilter(call: Call, w: number, h: number): string {
   cardSquares(w, h).forEach((sq, i) => {
     const p = call.plates[i];
     if (!p) return;
-    f = [];
     const take = p.look === 'take';
     const label =
       scoreText(p.score) +
@@ -200,6 +199,7 @@ export function newFilter(call: Call, w: number, h: number, slots: string[], at?
   cardSquares(w, h).forEach((sq, i) => {
     const p = call.plates[i];
     if (!p) return;
+    f = [];
     const take = p.look === 'take';
     const col = CATEGORY[slots[i]] ?? OFF_WHITE;
     const label =
