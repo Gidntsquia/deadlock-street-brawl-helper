@@ -4,6 +4,8 @@
 //     one pair for every draft row the report counts (a draft's later redraws are rows too)
 //   report/pictures/bar-round-N.png   the ability bar after round N's last draft: of the 40 seconds after it, the
 //     frame with the most teal there (the pips show while Tab is held)
+//   report/pictures/draft-NN-compare.png  the same frame twice, side by side: left the 0.4.0 look (teal plates and
+//     ring), right the 0.5.0 look (game colours and font, a glow in the card's colour, the other cards dimmed)
 //   report/pictures/imbue-NN-<item>.png  the frame of each imbue suggestion; -picker when the picker logged it
 // The app's plates come from the app's own engine on the logged reads, placed by the app's own
 // `cardSquares` and `plateGeometry`. ffmpeg draws them: boxes for the plates and the veil (the app
@@ -25,6 +27,12 @@ const FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf';
 const TEAL = '0x2ec4b6';
 const BG = '0x101314';
 const GREY = '0x8a9092';
+/** 0.5.0: the game's colours (citadel_base_styles.css) and its oracle font from the install. */
+const OFF_BLACK = '0x10130D';
+const OFF_WHITE = '0xFFEFD7';
+const GOLD = '0xFFD277';
+const CATEGORY: Record<string, string> = { weapon: '0xEC9719', vitality: '0x7BBA1D', spirit: '0xCE90FF' };
+const ORACLE = join(CITADEL, 'panorama', 'fonts', 'valveoracle-semibold.ttf');
 
 /** Seconds since the year began for a log clock (`12/07 11:27:01`) or an OBS file name (`2026-12-07 11-06-31.mkv`). */
 export function clock(text: string): number | null {
@@ -180,6 +188,52 @@ export function appFilter(call: Call, w: number, h: number): string {
   return f.join(',') || 'null';
 }
 
+/** The ffmpeg filter that draws the 0.5.0 look for `call`: `slots` gives each card's category (weapon, vitality, spirit). */
+export function newFilter(call: Call, w: number, h: number, slots: string[]): string {
+  const f: string[] = [];
+  const font = existsSync(ORACLE) ? ORACLE : FONT;
+  const text = (s: string, x: number, y: number, size: number, color: string): void =>
+    void f.push(`drawtext=fontfile=${font}:text='${esc(s.toUpperCase())}':x=${Math.round(x)}:y=${Math.round(y)}:fontsize=${size}:fontcolor=${color}`);
+  cardSquares(w, h).forEach((sq, i) => {
+    const p = call.plates[i];
+    if (!p) return;
+    const take = p.look === 'take';
+    const col = CATEGORY[slots[i]] ?? OFF_WHITE;
+    const label =
+      scoreText(p.score) +
+      (p.enhanced && p.score !== null ? ' ' + enhancedText(p.enhancedBonus) : '') +
+      (p.bonus !== null && p.score !== null ? ' ' + bonusText(p.bonus, p.bonusCounted) : '');
+    const fs = Math.max(14, Math.round(sq.edge * 0.2));
+    const g = plateGeometry(sq.edge, sq.x + sq.edge / 2, sq.y, 1, 1, label.length * fs * 0.62);
+    const x = Math.round(sq.x);
+    const y = Math.round(sq.y);
+    const e = Math.round(sq.edge);
+    if (p.look === 'other') f.push(`drawbox=x=${x}:y=${y}:w=${e}:h=${e}:color=${OFF_BLACK}@0.6:t=fill`);
+    // the glow: rings of the card's colour fading outwards, no hard ring
+    if (take)
+      for (let k = 1; k <= 6; k++)
+        f.push(`drawbox=x=${x - 4 * k}:y=${y - 4 * k}:w=${e + 8 * k}:h=${e + 8 * k}:color=${col}@${(0.5 - k * 0.07).toFixed(2)}:t=4`);
+    f.push(`drawbox=x=${g.x}:y=${g.y}:w=${g.w}:h=${g.h}:color=${OFF_BLACK}@0.9:t=fill`);
+    f.push(`drawbox=x=${g.x}:y=${g.y}:w=${g.w}:h=${g.h}:color=${take ? col : OFF_WHITE + '@0.2'}:t=1`);
+    const ty = g.y + (g.h - g.font) / 2;
+    text(p.score === null ? '?' : p.grade, g.x + g.h * 0.3, ty, g.font, take ? col : `${OFF_WHITE}@0.67`);
+    text(label, g.x + g.h + g.pad, ty, g.font, take ? OFF_WHITE : `${OFF_WHITE}@0.67`);
+  });
+  if (call.reroll) {
+    const b = rerollButtonRect(w, h);
+    const r = { x: Math.round(b.x0), y: Math.round(b.y0), w: Math.round(b.x1 - b.x0), h: Math.round(b.y1 - b.y0) };
+    const sq = cardSquares(w, h)[1];
+    const fs = Math.max(14, Math.round(sq.edge * 0.2));
+    const g = plateGeometry(sq.edge, r.x + r.w / 2, r.y, 1, 1, 'RE-ROLL'.length * fs * 0.7 - fs * 1.7);
+    for (let k = 1; k <= 4; k++)
+      f.push(`drawbox=x=${r.x - 3 * k}:y=${r.y - 3 * k}:w=${r.w + 6 * k}:h=${r.h + 6 * k}:color=${GOLD}@${(0.5 - k * 0.1).toFixed(2)}:t=3`);
+    f.push(`drawbox=x=${g.x}:y=${g.y}:w=${g.w}:h=${g.h}:color=${OFF_BLACK}@0.9:t=fill`);
+    f.push(`drawbox=x=${g.x}:y=${g.y}:w=${g.w}:h=${g.h}:color=${GOLD}:t=1`);
+    text('RE-ROLL', g.x + g.pad, g.y + (g.h - g.font) / 2, g.font, GOLD);
+  }
+  return f.join(',') || 'null';
+}
+
 /** The newest recording that started before the first draft. */
 export function findVideo(dir: string, firstDraft: number): string | null {
   if (!existsSync(dir)) return null;
@@ -194,6 +248,11 @@ export function appCall(reads: Reads): Call | null {
   full ??= fullData();
   const input = fullInput(full, reads.hero);
   return input ? callFor(input, gradesOf(full.tiers, input.items), reads) : null;
+}
+/** Each card's category for the glow colour, from the item's slot type. */
+export function slotsOf(reads: Reads): string[] {
+  full ??= fullData();
+  return reads.cards.map((c) => String((full!.items.find((i) => i.name === c.name) as any)?.item_slot_type ?? ''));
 }
 
 /** Writes the pictures; returns their paths. `call` is the app's engine. */
@@ -225,6 +284,12 @@ export function writePictures(logText: string, video: string, outDir: string, of
     grab(s.t, join(outDir, `draft-${nn}-mod.png`), 'null');
     const c = call(s.reads);
     grab(s.t, join(outDir, `draft-${nn}-app.png`), c ? appFilter(c, size[0], size[1]) : 'null');
+    if (c)
+      grab(
+        s.t,
+        join(outDir, `draft-${nn}-compare.png`),
+        `split[a][b];[a]${appFilter(c, size[0], size[1])},drawtext=fontfile=${FONT}:text='0.4.0':x=20:y=20:fontsize=48:fontcolor=white[l];[b]${newFilter(c, size[0], size[1], slotsOf(s.reads))},drawtext=fontfile=${FONT}:text='0.5.0':x=20:y=20:fontsize=48:fontcolor=white[r];[l][r]hstack`,
+      );
   }
   const bar = barCrop(size[0], size[1]);
   for (const r of roundEnds(lines, start)) {

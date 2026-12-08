@@ -4,7 +4,7 @@
 # Writes data/model.json (int8 weights, shipped in the vpk), data/model-eval.json (held-out agreement, read by the
 # report), data/model-check.json (one forward pass the TypeScript runtime must reproduce) and data/winner-picks.json
 # (per hero, each item's pick count among winners and among winners in the top quarter by badge, for the report).
-#   uv run --with torch --with numpy python scripts/train/train.py
+#   npm run train   (uv run with torch from the CPU index)
 import base64, gzip, json, math, os, random, sys, time
 from collections import defaultdict
 

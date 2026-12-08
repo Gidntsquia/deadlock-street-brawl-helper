@@ -1,7 +1,7 @@
 // Builds the advice mod: adds our nodes and script includes to copies of the user's own extracted compiled layouts,
 // wraps our stylesheet and scripts in the same container, checks the result by decompiling it, and packs
 // build/pak06_dir.vpk and dist/sb-helper-<version>.zip.
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compileScript, compileStyle, minifyCss, patchLayoutFile } from './compile.ts';
 import { draftScript, imbueScript, namesScript } from './draft-build.ts';
@@ -128,6 +128,26 @@ const listed = s2v(['-i', vpk, '-l'])
   .filter((l) => l.startsWith('panorama/') || l.startsWith('resource/'))
   .sort();
 if (JSON.stringify(listed) !== JSON.stringify([...want].sort())) throw new Error(`vpk holds ${listed.join(', ')}`);
+// 0.5.0 (R9): the build model may add at most 1 MB to the 0.4.0 vpk (6,508,610 bytes).
+const VPK_040_BYTES = 6508610;
+const grew = statSync(vpk).size - VPK_040_BYTES;
+if (grew > 1024 * 1024) throw new Error(`the vpk grew ${grew} bytes over 0.4.0, more than 1 MB`);
+console.log(`vpk ${statSync(vpk).size} bytes, ${grew >= 0 ? '+' : ''}${grew} over 0.4.0`);
+// 0.5.0 (R15): the game's colours only; the 0.4.0 teal nowhere.
+for (const [name, text] of [['stylesheet', css], ...Object.entries(scripts)] as [string, string][])
+  if (/2ec4b6/i.test(text)) throw new Error(`${name} still holds the 0.4.0 teal #2ec4b6`);
+{
+  // every colour the stylesheet uses is one the game's own stylesheets use (alpha aside)
+  const gameCss = readdirSync(join(EXTRACTED, 'panorama', 'styles'))
+    .filter((f) => f.endsWith('.css'))
+    .map((f) => readFileSync(join(EXTRACTED, 'panorama', 'styles', f), 'utf8'))
+    .join('\n')
+    .toLowerCase();
+  const foreign = [...new Set([...css.matchAll(/#([0-9a-f]{6})(?:[0-9a-f]{2})?\b/gi)].map((m) => m[1].toLowerCase()))].filter(
+    (c) => !gameCss.includes(`#${c}`),
+  );
+  if (foreign.length) throw new Error(`the stylesheet uses colours the game does not: ${foreign.join(', ')}`);
+}
 const back = join(BUILD, 'decompiled');
 s2v(['-i', vpk, '-o', back + '/', '-d', '-q']);
 for (const [name, xml] of Object.entries(patched)) {

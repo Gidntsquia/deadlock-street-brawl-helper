@@ -7,7 +7,9 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync,
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { callFor, gradesOf, imbueStats, itemByName, suggestImbue, type Reads } from '../src/draft/core.ts';
+import { callFor, gradesOf, imbueStats, itemByName, suggestImbue, withPopularity, type Reads } from '../src/draft/core.ts';
+import type { ModelFile } from '../src/draft/model.ts';
+import { before05, extra05, extra05Lines, gapMd, infernusTable, modelLines, type Extra05 } from './report-05.ts';
 import { CITADEL, ROOT, VERSION, etStamp } from './lib.ts';
 import { fullData, fullInput, slimData, type FullData } from './slim.ts';
 
@@ -53,14 +55,26 @@ export function parseLog(text: string): Line[] {
 }
 
 /** What the app's engine says for a logged draft: its call and the three scores (2 decimals, null for an unread card). */
-export type AppCall = (reads: Reads) => { call: string; scores: (number | null)[] } | null;
+export type AppCall = (reads: Reads, version?: string) => { call: string; scores: (number | null)[] } | null;
 
 let full: FullData | null = null;
-export const appEngine: AppCall = (reads) => {
+let model: ModelFile | null | undefined;
+/**
+ * The engine as the build that wrote the log ran it: before 0.5.0 at popularity weight 1.0 with no build fit or bonus
+ * picture; from 0.5.0 at 0.5 with the model the mod carries and the pictures. So old logs still compare like for like.
+ */
+export const appEngine: AppCall = (reads, version) => {
   full ??= fullData();
   const input = fullInput(full, reads.hero);
   if (!input) return null;
-  const c = callFor(input, gradesOf(full.tiers, input.items), reads);
+  const grades = gradesOf(full.tiers, input.items);
+  let c;
+  if (before05(version)) c = withPopularity(1.0, () => callFor(input, grades, { ...reads, seq: undefined }));
+  else {
+    if (model === undefined) model = existsSync(join(ROOT, 'data', 'model.json')) ? JSON.parse(readFileSync(join(ROOT, 'data', 'model.json'), 'utf8')) : null;
+    slim ??= slimData(full);
+    c = callFor(input, grades, reads, { model, images: slim.images });
+  }
   return { call: c.call, scores: c.plates.map((p) => (p.score === null ? null : Math.round(p.score * 100) / 100)) };
 };
 
@@ -122,14 +136,42 @@ export interface Analysis {
   errors: string[];
   /** Every diagnostic line (see DIAG_KINDS), in log order, as logged. */
   diag: { kind: string; at: string; text: string }[];
+  /** The version of the last `start` line. */
+  version: string;
+  /** 0.5.0: bonus pictures, buyable points, cost outside drafts. */
+  extra: Extra05;
 }
 /** Lines REPORT.md prints whole under Diagnostics: what one match says about hover, pips, card timing and script cost. */
-export const DIAG_KINDS = ['start', 'api', 'state', 'set', 'card', 'plate', 'hover', 'reroll', 'pips', 'pipdump', 'imbue', 'picker', 'resume', 'perf'];
+export const DIAG_KINDS = [
+  'start',
+  'api',
+  'state',
+  'set',
+  'card',
+  'plate',
+  'hover',
+  'reroll',
+  'pips',
+  'pipdump',
+  'imbue',
+  'picker',
+  'resume',
+  'perf',
+  'ability',
+  'bonusprobe',
+];
+/** Pictures and items for naming bonus pictures; lazy, since it needs the extracted vdata. */
+export type ImageSource = () => { images: Record<string, number[]>; items: any[] };
+const imageSource: ImageSource = () => {
+  full ??= fullData();
+  slim ??= slimData(full);
+  return { images: slim.images, items: full.items };
+};
 
 const sameScores = (a: (number | null)[], b: (number | null)[]): boolean =>
   a.length === b.length && a.every((x, i) => (x === null || b[i] === null ? x === b[i] : Math.abs(x - (b[i] as number)) < 0.011));
 
-export function analyse(lines: Line[], engine: AppCall = appEngine, lookup: ImbueLookup = imbueLookup): Analysis {
+export function analyse(lines: Line[], engine: AppCall = appEngine, lookup: ImbueLookup = imbueLookup, pictures: ImageSource = imageSource): Analysis {
   const a: Analysis = {
     lines: lines.length,
     drafts: [],
@@ -139,6 +181,8 @@ export function analyse(lines: Line[], engine: AppCall = appEngine, lookup: Imbu
     imbue: [],
     errors: [],
     diag: [],
+    version: '',
+    extra: { bonus: [], marked: 0, buyable: 0, buyableBy: 'none marked', bought: 0, idle: null },
   };
   let hero = 0;
   let load = 0;
@@ -148,6 +192,7 @@ export function analyse(lines: Line[], engine: AppCall = appEngine, lookup: Imbu
     const v = l.value;
     if (DIAG_KINDS.indexOf(l.kind) >= 0) a.diag.push({ kind: l.kind, at: l.at, text: v === null ? 'line did not parse' : JSON.stringify(v) });
     if (l.kind === 'start') {
+      a.version = v?.version ?? a.version;
       load++;
       firstOfLoad = true;
       continue;
@@ -169,9 +214,10 @@ export function analyse(lines: Line[], engine: AppCall = appEngine, lookup: Imbu
         rerolls: v.rerolls ?? null,
         owned: v.owned ?? [],
         ownedEnhanced: v.ownedEnhanced ?? [],
+        seq: Array.isArray(v.seq) ? v.seq : undefined,
       };
       const modHasCall = !/^none/.test(String(v.call));
-      const app = modHasCall || reads.hero ? engine(reads) : null;
+      const app = modHasCall || reads.hero ? engine(reads, a.version) : null;
       a.drafts.push({
         load: Math.max(1, load),
         n: v.draft,
@@ -218,6 +264,10 @@ export function analyse(lines: Line[], engine: AppCall = appEngine, lookup: Imbu
     }
   }
   a.slots = [...slots.values()];
+  if (lines.some((l) => l.kind === 'draft' || l.kind === 'pips' || l.kind === 'perf')) {
+    const p = pictures();
+    a.extra = extra05(lines, p.images, p.items);
+  }
   return a;
 }
 
@@ -256,6 +306,7 @@ export function screens(a: Analysis): string[][] {
     `Slowest: ${slowest} ms`,
     `Plate delay: ${plateDelay(a)}`,
     `Owned: ${named} of ${a.slots.length} slots named`,
+    `Advised points buyable: ${a.extra.buyable} of ${a.extra.marked}`,
   ]);
   const differ = a.drafts.filter((d) => !d.same);
   // one screen per imbue suggestion (at most 4 when drafts differ too), the differing drafts in what is left
@@ -366,6 +417,16 @@ export function reportMd(a: Analysis, source: string, when: string): string {
       `| ${d.load} | ${d.n}${d.redraw ? ' (redraw)' : ''} | ${d.at} | ${d.round} | ${d.choice} | ${cell(d.cards.join(', '))} | ${d.rerolls ?? 'unread'} | ${d.owned.join(' ') || 'none'} | ${cell(d.mod)} | ${cell(d.app)} | ${nums(d.modScores)} | ${nums(d.appScores)} | ${d.same ? 'yes' : '**no**'} | ${d.ms} | ${d.revealMs ?? 'none'} |`,
     );
   }
+  out.push('', '## 0.5.0', '', `Log written by: ${a.version || 'unknown'}`, '', ...extra05Lines(a.extra).map((l) => `- ${l}`), '');
+  if (a.extra.bonus.length) {
+    out.push('| draft | card | bonus | item read |', '| --- | --- | --- | --- |');
+    for (const b of a.extra.bonus) out.push(`| ${b.draft} | ${b.slot} | ${b.n} | ${cell(b.name)} |`);
+    out.push('');
+  }
+  out.push(...modelLines().map((l) => `- ${l}`), '');
+  full ??= fullData();
+  out.push('## Infernus tier 4 at popularity weight 1.0 and 0.5', '', ...infernusTable(full), '');
+  out.push('## Gap list', '', ...gapMd(full));
   out.push('', '## Picks', '', a.picks.length ? '| draft | card | slot | enhanced |\n| --- | --- | --- | --- |' : 'No pick line.');
   for (const p of a.picks) out.push(`| ${p.draft} | ${cell(p.name)} | ${p.slot} | ${p.enhanced ? 'yes' : 'no'} |`);
   out.push(

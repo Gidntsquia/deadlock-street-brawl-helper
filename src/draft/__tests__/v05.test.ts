@@ -1,0 +1,152 @@
+// 0.5.0: the bonus picture, the points to mark, the build-fit model and the popularity weight.
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { BRAWL_WEIGHTS } from '@app/src/brawl/engine';
+import { fullData, imageIds, slimData } from '../../../scripts/slim.ts';
+import { POPULARITY_WEIGHT, bonusProbe, callFor, gradesOf, imageKey, imageSrcOf, itemByName, pipsToMark, type PipState, type Reads } from '../core.ts';
+import { inputFor, tierData } from '../data.ts';
+import { abilityToken, nextChances, nextLogits, tokenAbility, type ModelFile } from '../model.ts';
+
+const VDATA = `{
+\tupgrade_test_a =
+\t{
+\t\tm_strAbilityImage = panorama:"file://{images}/upgrades/mods_weapon/ricochet.psd"
+\t}
+}`;
+const full = fullData();
+const slim = slimData(full, VDATA);
+
+test('the popularity weight is 0.5 in the engine the mod runs', () => {
+  assert.equal(POPULARITY_WEIGHT, 0.5);
+  assert.equal(BRAWL_WEIGHTS.popularity, 0.5);
+});
+
+test('a picture source names its item by file', () => {
+  for (const src of [
+    'file://{images}/upgrades/mods_weapon/ricochet.psd',
+    's2r://panorama/images/upgrades/mods_weapon/ricochet_psd.vtex',
+    'url("file://{images}/upgrades/mods_weapon/ricochet_psd.vtex")',
+  ])
+    assert.equal(imageKey(src), 'mods_weapon/ricochet', src);
+  const ids = imageIds([{ id: 7, class_name: 'upgrade_test_a' }], VDATA);
+  assert.deepEqual(ids, { 'mods_weapon/ricochet': [7] });
+  // every route is tried; the first one with a file wins
+  const img = { GetImage: () => '', src: '', defaultsrc: 'file://{images}/upgrades/mods_weapon/ricochet.psd', style: {} };
+  assert.deepEqual([imageSrcOf(img).src, imageSrcOf(img).via], ['file://{images}/upgrades/mods_weapon/ricochet.psd', 'defaultsrc']);
+  assert.equal(imageSrcOf(null).src, '');
+  const probe = bonusProbe({ id: 'BonusItem1', GetAttributeString: () => '' }, ['a'], ['x']);
+  assert.ok('reads' in probe && 'children' in probe, JSON.stringify(probe));
+});
+
+// The Leech draft of the 16:06 ET match of 2026-12-07 (hero 66): Leech uses up the owned Spirit Lifesteal.
+const LEECH: Reads = {
+  hero: 66,
+  enemies: [19, 87, 25, 58],
+  cards: [
+    { name: 'Fury Trance', enhanced: false },
+    { name: 'Leech', enhanced: true },
+    { name: 'Tesla Bullets', enhanced: false },
+  ],
+  round: 2,
+  choice: 3,
+  rerolls: 1,
+  owned: [968099481, 2081037738, 876563814, 2947183272, 3919289022],
+};
+
+test('a bonus picture that reads gives two rows, the bonus by name and the item used up', () => {
+  const input = inputFor(slim, 66)!;
+  const grades = gradesOf(tierData(slim), input.items);
+  const lifesteal = itemByName(input.items, 'Spirit Lifesteal')!;
+  const speed = itemByName(input.items, 'Enduring Speed')!;
+  assert.equal(speed.item_tier, lifesteal.item_tier);
+  const images = { 'mods_vitality/enduring_speed': [speed.id] };
+  const card = (src?: string): Reads => ({ ...LEECH, cards: LEECH.cards.map((c, i) => (i === 1 ? { ...c, bonus: [{ name: '', active: false, src }] } : c)) });
+  const read = callFor(input, grades, card('file://{images}/upgrades/mods_vitality/enduring_speed.psd'), { images }).plates[1];
+  const rows = read.rows.filter((r) => /^(Bonus|Uses up)/.test(r));
+  assert.equal(rows.length, 2, read.rows.join(' | '));
+  assert.match(rows[0], /^Bonus Enduring Speed [+−-]\d/);
+  assert.match(rows[1], /^Uses up Spirit Lifesteal [−-]\d/);
+  // no picture read: the 0.4.0 score (the average of the items it can be)
+  const old = callFor(input, grades, card(undefined), { images }).plates[1];
+  const old04 = callFor(input, grades, card(undefined)).plates[1];
+  assert.equal(old.score, old04.score);
+  assert.ok(old.rows.some((r) => /^Bonus, average of/.test(r)));
+});
+
+const pills = (order: number[]): number[] => order;
+// hero order: 1:1 in round 1, 2:1 in round 1, 3:1 in round 2, 1:2 in round 2, the rest later
+const ORDER = pills([1, 2, 5, 1, 3, 6, 2, 4, 7, 8, 9, 10]);
+const state = (bought: string[], buyable: string[]): PipState[] =>
+  Array.from({ length: 12 }, (_, i) => {
+    const k = `${Math.floor(i / 3) + 1}:${(i % 3) + 1}`;
+    return { bought: bought.includes(k), buyable: buyable.includes(k) };
+  });
+const keys = (w: { ability: number; tier: number }[]): string[] => w.map((x) => `${x.ability + 1}:${x.tier}`);
+
+test('only points buyable now are marked, in the hero order with bought points skipped', () => {
+  // round 2 owes 4 points; one bought out of order (4:1): three to mark, from what the game says is buyable
+  const s = state(['4:1'], ['1:1', '2:1', '3:1', '1:2']);
+  assert.deepEqual(keys(pipsToMark(ORDER, 2, s)), ['1:1', '2:1', '1:2']);
+  // 1:2 is not buyable before 1:1: the game leaves it off, so it is never marked
+  assert.deepEqual(keys(pipsToMark(ORDER, 2, state(['4:1'], ['1:1', '2:1', '3:1']))), ['1:1', '2:1', '3:1']);
+  // all owed points bought: nothing
+  assert.deepEqual(pipsToMark(ORDER, 1, state(['1:1', '2:1'], ['3:1'])), []);
+  // pills not read: nothing (a mark must be a point the player can buy)
+  assert.deepEqual(pipsToMark(ORDER, 2, null), []);
+  // the model's order when given
+  assert.deepEqual(keys(pipsToMark(ORDER, 1, state([], ['1:1', '2:1', '3:1']), (a) => (a === 2 ? 1 : 0))), ['3:1', '1:1']);
+});
+
+/** A model with random weights, the size train.py makes, over every draftable item and the 12 points. */
+function randomModel(hero: number, E = 16, H = 32): ModelFile {
+  const items = (slim.items as any[]).filter((i) => !i.disabled && i.item_tier >= 1).map((i) => i.id as number);
+  const tokens = [...items, ...Array.from({ length: 12 }, (_, k) => -(k + 1))];
+  const V = tokens.length;
+  const n = (V + 1) * E + 3 * H * E + 3 * H * H + 6 * H + V * H + V;
+  let s = 12345;
+  const bytes = Array.from({ length: n }, () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return (s >>> 24) & 255;
+  });
+  const q = Buffer.from(bytes).toString('base64');
+  return { version: 'test', tokens, embed: E, hidden: H, heroes: { [hero]: { q, s: [0.02, 0.01, 0.01, 0.01, 0.01, 0.02, 0.01], abilities: true } } };
+}
+
+test('Build fit: shares of the three cards times 0.5, and it moves with the order of the picks', () => {
+  const model = randomModel(66);
+  const input = inputFor(slim, 66)!;
+  const grades = gradesOf(tierData(slim), input.items);
+  const a = callFor(input, grades, { ...LEECH, seq: [LEECH.owned[0], LEECH.owned[1], abilityToken(0, 1)] }, { model });
+  const b = callFor(input, grades, { ...LEECH, seq: [abilityToken(0, 1), LEECH.owned[1], LEECH.owned[0]] }, { model });
+  const fits = (c: typeof a): number[] => c.plates.map((p) => p.fit);
+  assert.ok(Math.abs(fits(a).reduce((x, y) => x + y, 0) - 0.5) < 1e-9, String(fits(a)));
+  assert.notDeepEqual(fits(a), fits(b));
+  for (const p of a.plates)
+    assert.ok(
+      p.rows.some((r) => /^Build fit [+−-]?\d/.test(r)),
+      p.rows.join(' | '),
+    );
+  // no model: no row and the 0.4.0 rows
+  const none = callFor(input, grades, LEECH);
+  assert.ok(none.plates.every((p) => p.fit === 0 && !p.rows.some((r) => /^Build fit/.test(r))));
+  assert.deepEqual(tokenAbility(abilityToken(2, 3)), { ability: 2, tier: 3 });
+});
+
+test('the model runs in under 5 ms per draft', () => {
+  const file = existsSync('data/model.json') ? (JSON.parse(readFileSync('data/model.json', 'utf8')) as ModelFile) : randomModel(66);
+  const hero = Number(Object.keys(file.heroes)[0]);
+  const seq = file.tokens.slice(0, 30);
+  nextLogits(file, hero, seq);
+  const t = performance.now();
+  for (let k = 0; k < 20; k++) nextChances(file, hero, seq, file.tokens.slice(0, 3));
+  const ms = (performance.now() - t) / 20;
+  assert.ok(ms < 5, `${ms.toFixed(2)} ms`);
+});
+
+test('the TypeScript forward pass gives the trained model its own logits', { skip: !existsSync('data/model-check.json') }, () => {
+  const file = JSON.parse(readFileSync('data/model.json', 'utf8')) as ModelFile;
+  const check = JSON.parse(readFileSync('data/model-check.json', 'utf8')) as { hero: number; seq: number[]; logits: number[] };
+  const r = nextLogits(file, check.hero, check.seq)!;
+  check.logits.forEach((v, i) => assert.ok(Math.abs(r.logits[i] - v) < 2e-3, `logit ${i}: ${r.logits[i]} vs ${v}`));
+});
