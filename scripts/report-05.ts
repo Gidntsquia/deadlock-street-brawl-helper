@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { baseScores } from '@app/src/brawl/engine';
-import { itemByImage, withPopularity } from '../src/draft/core.ts';
+import { POPULARITY_WEIGHT, UNBACKED_SHARE, itemByImage, unbackedPopularity, withPopularity } from '../src/draft/core.ts';
 import { ROOT } from './lib.ts';
 import { fullInput, type FullData } from './slim.ts';
 import type { Line } from './report.ts';
@@ -131,28 +131,38 @@ export function modelLines(): string[] {
   ];
 }
 
-/** Items of one tier for a hero, best first, by the engine's base score at popularity weight `w`. */
-export function advisedRanks(full: FullData, hero: number, tier: number, w: number): { id: number; name: string; base: number }[] {
+/**
+ * Items of one tier for a hero, best first, by the engine's base score at popularity weight `w`, less `share` of the
+ * popularity that neither wins nor the kit back (0: the rule of builds before 0.5.1, none).
+ */
+export function advisedRanks(full: FullData, hero: number, tier: number, w: number, share = 0): { id: number; name: string; base: number }[] {
   const input = fullInput(full, hero);
   if (!input) return [];
-  return withPopularity(w, () =>
-    [...baseScores(input).values()]
-      .filter((b) => b.item.item_tier === tier)
-      .sort((a, b) => b.base - a.base)
-      .map((b) => ({ id: b.item.id, name: b.item.name, base: b.base })),
+  return withPopularity(
+    w,
+    () =>
+      [...baseScores(input).values()]
+        .filter((b) => b.item.item_tier === tier)
+        .map((b) => ({ id: b.item.id, name: b.item.name, base: b.base - unbackedPopularity(input, b.item.id) }))
+        .sort((a, b) => b.base - a.base),
+    share,
   );
 }
+/** The ranks the current build advises by. */
+export const currentRanks = (full: FullData, hero: number, tier: number) => advisedRanks(full, hero, tier, POPULARITY_WEIGHT, UNBACKED_SHARE);
 
 export const INFERNUS = 1;
-/** Infernus's tier-4 items ranked at popularity weight 1.0 and 0.5, side by side (R11). */
+/** Infernus's tier-4 items ranked as 0.4.0 (weight 1.0), 0.5.0 (0.5) and the current build ranks them, side by side (R11). */
 export function infernusTable(full: FullData): string[] {
   const one = advisedRanks(full, INFERNUS, 4, 1.0);
   const half = advisedRanks(full, INFERNUS, 4, 0.5);
+  const now = currentRanks(full, INFERNUS, 4);
   if (!one.length) return ['Infernus: no Street Brawl data'];
-  const out = ['| item | rank at 1.0 | rank at 0.5 | moved |', '| --- | --- | --- | --- |'];
+  const out = ['| item | rank at 1.0 | rank at 0.5 | rank now | moved since 0.4.0 |', '| --- | --- | --- | --- | --- |'];
   for (const [k, r] of one.entries()) {
-    const at = half.findIndex((x) => x.id === r.id) + 1;
-    out.push(`| ${r.name} | ${k + 1} | ${at} | ${at === k + 1 ? 'same' : at < k + 1 ? `up ${k + 1 - at}` : `down ${at - k - 1}`} |`);
+    const mid = half.findIndex((x) => x.id === r.id) + 1;
+    const at = now.findIndex((x) => x.id === r.id) + 1;
+    out.push(`| ${r.name} | ${k + 1} | ${mid} | ${at} | ${at === k + 1 ? 'same' : at < k + 1 ? `up ${k + 1 - at}` : `down ${at - k - 1}`} |`);
   }
   return out;
 }
@@ -165,7 +175,7 @@ export interface Gap {
   winners: number;
 }
 /**
- * Per hero and tier, the items whose advised rank (popularity weight 0.5) and winners' pick rank differ by 5 places or
+ * Per hero and tier, the items whose advised rank (the current build's) and winners' pick rank differ by 5 places or
  * more (R12). Winners in the top quarter by badge when the data has a badge, else every winner.
  */
 export function gapList(full: FullData): { gaps: Gap[]; basis: string } {
@@ -178,7 +188,7 @@ export function gapList(full: FullData): { gaps: Gap[]; basis: string } {
     if (!row) continue;
     const counts: Record<string, number> = useTop ? row.top : row.picks;
     for (const tier of [1, 2, 3, 4, 5]) {
-      const adv = advisedRanks(full, h.id, tier, 0.5);
+      const adv = currentRanks(full, h.id, tier);
       if (adv.length < 6) continue;
       const won = [...adv].sort((a, b) => (counts[String(b.id)] ?? 0) - (counts[String(a.id)] ?? 0) || a.name.localeCompare(b.name));
       adv.forEach((a, k) => {

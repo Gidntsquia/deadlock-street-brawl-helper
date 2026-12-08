@@ -34,6 +34,7 @@ npm run check      # Typecheck, lint, formatting and tests
 
 - Draws a plate above each card with a tier letter and a score, fading in as that card lands, in the game's own fonts and colours. The card to take glows in its category's colour (orange, green or purple), and the others dim.
 - Weighs an item's pick rate at half what the app does, so a popular item no longer beats a better one on popularity alone.
+- Takes off popularity that neither a better win rate nor the hero's kit backs, so Ricochet no longer rates high on Infernus just for being picked a lot.
 - Adds a Build fit score: a small model, trained on the order winners picked their items in, rates how well each card follows your picks so far.
 - Shows a gold RE-ROLL plate on the re-roll button when a re-roll is the better call. It only does that while the game says a re-roll is left.
 - Reads your hero, the enemy heroes, the card names, the round and your owned items from the game's own HUD.

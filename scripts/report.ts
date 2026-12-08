@@ -7,7 +7,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync,
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { callFor, gradesOf, imbueStats, itemByName, suggestImbue, withPopularity, type Reads } from '../src/draft/core.ts';
+import { POPULARITY_WEIGHT, callFor, gradesOf, imbueStats, itemByName, suggestImbue, withPopularity, type Reads } from '../src/draft/core.ts';
 import type { ModelFile } from '../src/draft/model.ts';
 import { before05, extra05, extra05Lines, gapMd, infernusTable, modelLines, type Extra05 } from './report-05.ts';
 import { CITADEL, ROOT, VERSION, etStamp } from './lib.ts';
@@ -73,7 +73,9 @@ export const appEngine: AppCall = (reads, version) => {
   else {
     if (model === undefined) model = existsSync(join(ROOT, 'data', 'model.json')) ? JSON.parse(readFileSync(join(ROOT, 'data', 'model.json'), 'utf8')) : null;
     slim ??= slimData(full);
-    c = callFor(input, grades, reads, { model, images: slim.images });
+    const run = () => callFor(input, grades, reads, { model, images: slim!.images });
+    // 0.5.0 halved the popularity weight; the unbacked-popularity rule came with 0.5.1
+    c = /^0\.5\.0\b/.test(String(version)) ? withPopularity(POPULARITY_WEIGHT, run) : run();
   }
   return { call: c.call, scores: c.plates.map((p) => (p.score === null ? null : Math.round(p.score * 100) / 100)) };
 };
@@ -425,7 +427,12 @@ export function reportMd(a: Analysis, source: string, when: string): string {
   }
   out.push(...modelLines().map((l) => `- ${l}`), '');
   full ??= fullData();
-  out.push('## Infernus tier 4 at popularity weight 1.0 and 0.5', '', ...infernusTable(full), '');
+  out.push(
+    '## Infernus tier 4 at popularity weight 1.0 (0.4.0), 0.5 alone (0.5.0) and 0.5 with unbacked popularity taken off (0.5.1)',
+    '',
+    ...infernusTable(full),
+    '',
+  );
   out.push('## Gap list', '', ...gapMd(full));
   out.push('', '## Picks', '', a.picks.length ? '| draft | card | slot | enhanced |\n| --- | --- | --- | --- |' : 'No pick line.');
   for (const p of a.picks) out.push(`| ${p.draft} | ${cell(p.name)} | ${p.slot} | ${p.enhanced ? 'yes' : 'no'} |`);

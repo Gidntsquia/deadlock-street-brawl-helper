@@ -1,7 +1,7 @@
 // The part of the draft script that touches no panel: one draft's reads in, the plates to draw out. The report runs
 // the same function on the app's whole data files, so "same as app" compares the mod's data and reads, not this code.
 import { breakdownRows, formatSigned } from '@app/src/brawl/breakdown';
-import { BRAWL_WEIGHTS, adviseDraft, unknownCeiling } from '@app/src/brawl/engine';
+import { BRAWL_WEIGHTS, adviseDraft, baseScores, unknownCeiling } from '@app/src/brawl/engine';
 import { itemTiers } from '@app/src/brawl/tierlist';
 import type { BrawlInput, Offer } from '@app/src/brawl/types';
 import type { ClassRow } from './data.ts';
@@ -10,15 +10,52 @@ import { nextChances, type ModelFile, type Token } from './model.ts';
 /** The popularity weight of the mod's scores (the app's engine has 1.0): the user's call after the 0.4.0 matches. */
 export const POPULARITY_WEIGHT = 0.5;
 BRAWL_WEIGHTS.popularity = POPULARITY_WEIGHT;
-/** Runs `fn` with another popularity weight (the report's side by side, and logs of builds before 0.5.0). */
-export function withPopularity<T>(w: number, fn: () => T): T {
+/**
+ * The share of an item's popularity points that has to be backed, by wins or by the hero's kit (0.5.1). Halving the
+ * weight alone left Ricochet 7th of Infernus's tier-4 items: nearly everyone picks it, it wins at the hero's average
+ * and the kit term rates it a poor fit, and every item below it is picked far less. So popularity now counts in full
+ * only for an item that wins a point or more above the hero's average or fits the kit; with neither, a quarter counts.
+ */
+export const UNBACKED_SHARE = 0.75;
+let unbackedShare = UNBACKED_SHARE;
+/**
+ * Runs `fn` with another popularity weight (the report's side by side, and logs of earlier builds). `share` is the
+ * unbacked-popularity share: 0 for builds before 0.5.1, which had no such rule.
+ */
+export function withPopularity<T>(w: number, fn: () => T, share = 0): T {
   const was = BRAWL_WEIGHTS.popularity;
+  const wasShare = unbackedShare;
   BRAWL_WEIGHTS.popularity = w;
+  unbackedShare = share;
   try {
     return fn();
   } finally {
     BRAWL_WEIGHTS.popularity = was;
+    unbackedShare = wasShare;
   }
+}
+const lackCache = new WeakMap<BrawlInput, Map<number, number>>();
+/**
+ * Per item, sqrt(popularity) times the part of it nothing backs, 0 to 1. Backing is the larger of the kit fit (0 to 1)
+ * and the win backing: 0.5 at the hero's average win rate, 1 at one point above it, 0 at one point below (the engine's
+ * shrunk rate, so a handful of matches backs nothing).
+ */
+function popularityLack(input: BrawlInput): Map<number, number> {
+  let m = lackCache.get(input);
+  if (m) return m;
+  m = new Map();
+  for (const b of baseScores(input).values()) {
+    if (!(b.pop > 0)) continue;
+    const points = (b.winLift / b.pop) * 10;
+    const backing = Math.max(b.kit, Math.min(1, Math.max(0, 0.5 + points / 2)));
+    m.set(b.item.id, Math.sqrt(b.pop) * (1 - Math.min(1, backing)));
+  }
+  lackCache.set(input, m);
+  return m;
+}
+/** Points the unbacked-popularity rule takes off an item's score, 0 or more, at the weight and share in force. */
+export function unbackedPopularity(input: BrawlInput, itemId: number): number {
+  return BRAWL_WEIGHTS.popularity * unbackedShare * (popularityLack(input).get(itemId) ?? 0);
 }
 /** What the build-fit ratings of the three cards add in all: shares summing to 1, times this. */
 export const BUILD_FIT_WEIGHT = 0.5;
@@ -350,6 +387,13 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
     p.rows = breakdownRows(ro.parts, ro.score, ro.known, ro.enhancedBonus, ro.enhancedNote).map(
       (row) => `${row.label} ${formatSigned(row.cents)}${row.note ? ` (${row.note})` : ''}`,
     );
+    // popularity that neither wins nor the kit back (see UNBACKED_SHARE); taken off the re-roll scale as well
+    const lackCents = Math.round(unbackedPopularity(input, ro.item.id) * 100);
+    if (lackCents) {
+      moved = true;
+      p.score = (Math.round(p.score * 100) - lackCents) / 100;
+      p.rows.push(`Popularity not backed by wins or kit ${formatSigned(-lackCents)}`);
+    }
     const bonus = r.cards[p.slot - 1].bonus;
     if (bonus && bonus.length) {
       // the plate's score is the rows' sum, so the tooltip still adds up to it
@@ -357,7 +401,7 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
       p.bonus = adj.cents / 100;
       p.bonusCounted = adj.rows.some((row) => !/not counted/.test(row.label));
       if (adj.cents) moved = true;
-      p.score = (Math.round(ro.score * 100) + adj.cents) / 100;
+      p.score = (Math.round(p.score * 100) + adj.cents) / 100;
       for (const row of adj.rows) p.rows.push(/not counted/.test(row.label) ? row.label : `${row.label} ${formatSigned(row.cents)}`);
     }
     if (chances && total > 0) {
@@ -367,7 +411,7 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
       p.rows.push(`Build fit ${formatSigned(cents)}`);
     }
     // the card to take is the best by plate score; the engine's order breaks a tie
-    poolBest = Math.max(poolBest, ro.score - ro.parts.synergy - ro.parts.counter - ro.parts.upgrade + (p.bonus ?? 0));
+    poolBest = Math.max(poolBest, ro.score - ro.parts.synergy - ro.parts.counter - ro.parts.upgrade + (p.bonus ?? 0) - lackCents / 100);
     const rank = ranked.indexOf(ro);
     if (!best || p.score > (best.score as number) || (p.score === best.score && rank < bestRank)) {
       best = p;

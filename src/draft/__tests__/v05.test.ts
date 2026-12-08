@@ -3,8 +3,22 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { BRAWL_WEIGHTS } from '@app/src/brawl/engine';
+import { INFERNUS, advisedRanks, currentRanks } from '../../../scripts/report-05.ts';
 import { fullData, imageIds, slimData } from '../../../scripts/slim.ts';
-import { POPULARITY_WEIGHT, bonusProbe, callFor, gradesOf, imageKey, imageSrcOf, itemByName, pipsToMark, type PipState, type Reads } from '../core.ts';
+import {
+  POPULARITY_WEIGHT,
+  bonusProbe,
+  callFor,
+  gradesOf,
+  imageKey,
+  imageSrcOf,
+  itemByName,
+  pipsToMark,
+  unbackedPopularity,
+  withPopularity,
+  type PipState,
+  type Reads,
+} from '../core.ts';
 import { inputFor, tierData } from '../data.ts';
 import { abilityToken, nextChances, nextLogits, tokenAbility, type ModelFile } from '../model.ts';
 
@@ -149,4 +163,22 @@ test('the TypeScript forward pass gives the trained model its own logits', { ski
   const check = JSON.parse(readFileSync('data/model-check.json', 'utf8')) as { hero: number; seq: number[]; logits: number[] };
   const r = nextLogits(file, check.hero, check.seq)!;
   check.logits.forEach((v, i) => assert.ok(Math.abs(r.logits[i] - v) < 2e-3, `logit ${i}: ${r.logits[i]} vs ${v}`));
+});
+
+test('popularity that neither wins nor the kit back is taken off: Ricochet falls among Infernus tier-4 items, rows still sum', () => {
+  const rank = (ranks: { name: string }[]) => ranks.findIndex((x) => x.name === 'Ricochet') + 1;
+  const was = rank(advisedRanks(full, INFERNUS, 4, 1.0));
+  const now = rank(currentRanks(full, INFERNUS, 4));
+  assert.ok(was > 0 && now > was, `0.4.0 rank ${was}, now ${now}`);
+  const input = inputFor(slim, INFERNUS)!;
+  const grades = gradesOf(tierData(slim), input.items);
+  const id = itemByName(input.items, 'Ricochet')!.id;
+  assert.ok(unbackedPopularity(input, id) > 0.1);
+  const reads: Reads = { hero: INFERNUS, enemies: [], cards: [{ name: 'Ricochet', enhanced: false }], round: 4, choice: 1, rerolls: 0, owned: [] };
+  const p = callFor(input, grades, reads).plates[0];
+  const row = p.rows.find((x) => /^Popularity not backed by wins or kit \D0\.\d\d$/.test(x));
+  assert.ok(row, p.rows.join(' | '));
+  const old = withPopularity(POPULARITY_WEIGHT, () => callFor(input, grades, reads).plates[0]);
+  assert.ok(!old.rows.some((x) => /not backed/.test(x)));
+  assert.equal(Math.round((old.score! - p.score!) * 100), Math.round(Number(row.replace(/^.*\D(?=0\.)/, '')) * 100));
 });
