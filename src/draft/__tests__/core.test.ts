@@ -242,7 +242,7 @@ test('a card with a bonus item counts the bonus and subtracts the owned item it 
     p.rows.join(' | '),
   );
   assert.ok(
-    p.rows.some((r) => /^Replaces Spirit Lifesteal \(enhanced\) [−-]\d/.test(r)),
+    p.rows.some((r) => /^Uses up Spirit Lifesteal \(enhanced\) [−-]\d/.test(r)),
     p.rows.join(' | '),
   );
   assert.equal(Math.round(p.score! * 100), Math.round(plain.plates[1].score! * 100) + Math.round(p.bonus! * 100));

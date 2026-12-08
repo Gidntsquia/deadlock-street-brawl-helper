@@ -11,7 +11,6 @@ import {
   imbueText,
   itemByName,
   nameSlots,
-  pillsFor,
   plateWidth,
   platesTouch,
   suggestImbue,
@@ -20,13 +19,18 @@ import {
   scoreText,
   enhancedText,
   unnamedLine,
+  pipsToMark,
+  imageSrcOf,
+  bonusProbe,
   type BonusRead,
+  type PipState,
   type Call,
   type Reads,
   type SlotName,
   type SlotRead,
 } from './core.ts';
 import { inputFor, tierData, type SlimData } from './data.ts';
+import { abilityToken, modelHasAbilities, nextChances, type Token } from './model.ts';
 
 declare const $: any;
 declare const SBH_VERSION: string;
@@ -34,9 +38,19 @@ declare const SBH_STAMP: string;
 declare const GameUI: any;
 
 const data = slim as unknown as SlimData;
-const TEAL = '#2ec4b6';
+/** The game's ability point colour (apCurrencyColor) and its off-black, for a marked pill. */
+const AP = '#d8b8ff';
 const TICK_S = 0.05;
+/** While the draft panel is up but no set is dealt (buy phase). */
 const IDLE_S = 0.1;
+/** While the draft panel is hidden: one visibility read, 4 times a second, and nothing else. */
+const HIDDEN_S = 0.25;
+/**
+ * The game's reveal of one card (DraftOptionRevealDuration): a card's plate fades in this long after the card takes
+ * the `reveal` class, so the cards finish at about 0.6, 1.0 and 1.4 s (rare and legendary later by their
+ * anticipation, which the card spends before it takes `reveal`).
+ */
+const REVEAL_MS = 400;
 /** Layout px of the three cards at 1920x1080 (11:06 match), used until the game has sized them. */
 const CARD_BOX = [
   { x: 334, y: 475, w: 400, h: 400 },
@@ -51,7 +65,9 @@ const NAMES_ATTR = 'sbh_names';
 const PICKS_ATTR = 'sbh_picks';
 /** The hero's imbue suggestions, `item name=bar number` joined by `|`, on the topmost panel for the picker's script. */
 const IMBUE_ATTR = 'sbh_imbue';
-const CHARCOAL = '#101314';
+const CHARCOAL = '#10130D';
+/** This match's picks in order as model tokens, `,`-joined, on the topmost panel (outlives a script reload). */
+const SEQ_ATTR = 'sbh_seq';
 /** Plates show this long after the third card gains `reveal` (the game's reveal animation runs 400 ms). */
 const REVEAL_WAIT_MS = 400;
 const PIP_COST = [1, 2, 5];
@@ -395,6 +411,7 @@ function bonusOf(card: Panel): Record<string, unknown>[] | undefined {
       ])
         if (has(img, c)) cls.push(c);
     }
+    const read = imageSrcOf(img);
     out.push({
       n,
       found: !!img,
@@ -402,6 +419,8 @@ function bonusOf(card: Panel): Record<string, unknown>[] | undefined {
       w: tryGet(() => img.contentwidth),
       h: tryGet(() => img.contentheight),
       name: tryGet(() => $.Localize(`{s:bonus_mod_name_${n}}`, card)),
+      src: read.src || undefined,
+      via: read.via || undefined,
     });
   }
   return out.length ? out : undefined;
@@ -411,16 +430,53 @@ function bonusOf(card: Panel): Record<string, unknown>[] | undefined {
  * script one that is an item's name (none has been seen: the bonus is a picture); the score then uses the average of
  * the items the bonus can be.
  */
-function bonusRead(card: Panel): BonusRead[] | undefined {
+const probed = new Set<string>();
+function bonusRead(card: Panel, key: string, slot: number): BonusRead[] | undefined {
   const out: BonusRead[] = [];
   for (const n of [1, 2]) {
     if (!has(card, `hasBonus${n}`)) continue;
     const img = find(card, `BonusItem${n}`);
     const loc = tryGet(() => $.Localize(`{s:bonus_mod_name_${n}}`, card));
     const name = typeof loc === 'string' && !/[{}#]/.test(loc) && itemByName(data.items as any, loc.trim()) ? loc.trim() : '';
-    out.push({ name, active: has(img, 'isActiveItem') });
+    const src = imageSrcOf(img).src;
+    out.push({ name, active: has(img, 'isActiveItem'), src: src || undefined });
+    // no source names a file: everything a script can read of the picture goes to the log, once per card of a set
+    if (!src && !probed.has(`${key}:${slot}:${n}`)) {
+      probed.add(`${key}:${slot}:${n}`);
+      say('bonusprobe', { slot, n, ...bonusProbe(img, ATTR_TRY, BONUS_CLS) });
+    }
   }
   return out.length ? out : undefined;
+}
+
+const BONUS_CLS = [
+  'BonusItem',
+  'isActiveItem',
+  'isIconEnhanced',
+  'isEnhanced',
+  'isWeapon',
+  'isArmor',
+  'isTech',
+  'ModTier1',
+  'ModTier2',
+  'ModTier3',
+  'ModTier4',
+  'ModTier5',
+  'IconEnhanced',
+];
+
+// ---- this match's picks, for the build-fit model -------------------------------------------------------------
+function seqOf(): Token[] {
+  const raw = tryGet(() => hud().GetAttributeString(SEQ_ATTR, ''));
+  return typeof raw === 'string' && raw
+    ? raw
+        .split(',')
+        .map(Number)
+        .filter((n) => n && isFinite(n))
+    : [];
+}
+function pushSeq(t: Token): void {
+  tryGet(() => hud().SetAttributeString(SEQ_ATTR, [...seqOf(), t].slice(-80).join(',')));
 }
 
 // ---- the mod's own panels -------------------------------------------------------------------------------------
@@ -436,9 +492,9 @@ const ui = {
   pip: Array.from({ length: 12 }, (_, i) => find(ctx, `SbhPip${i}`)),
   pipCost: Array.from({ length: 12 }, (_, i) => find(ctx, `SbhPipCost${i}`)),
   veil: [1, 2, 3].map((i) => find(ctx, `SbhVeil${i}`)),
-  ring: [1, 2, 3].map((i) => find(ctx, `SbhRing${i}`)),
+  glow: [1, 2, 3].map((i) => find(ctx, `SbhGlow${i}`)),
   rerollSlot: find(ctx, 'SbhRerollSlot'),
-  rerollRing: find(ctx, 'SbhRerollRing'),
+  rerollGlow: find(ctx, 'SbhRerollGlow'),
   line: find(ctx, 'SbhLine'),
   tip: find(ctx, 'SbhTip'),
   tipRows: Array.from({ length: 15 }, (_, i) => find(ctx, `SbhTipRow${i}`)),
@@ -446,6 +502,8 @@ const ui = {
 
 interface Shown {
   key: string;
+  /** Per card: its reveal has ended and its plate is up. */
+  revealed: boolean[];
   sig: string;
   call: Call | null;
   line: string;
@@ -497,10 +555,10 @@ function hideAll(): void {
   for (let i = 0; i < 3; i++) {
     setClass(ui.slot[i], 'SbhOn', false);
     setClass(ui.veil[i], 'SbhOn', false);
-    setClass(ui.ring[i], 'SbhOn', false);
+    setClass(ui.glow[i], 'SbhOn', false);
   }
   setClass(ui.rerollSlot, 'SbhOn', false);
-  setClass(ui.rerollRing, 'SbhOn', false);
+  setClass(ui.rerollGlow, 'SbhOn', false);
   setClass(ui.line, 'SbhOn', false);
   setClass(ui.tip, 'SbhOn', false);
   hovered = 0;
@@ -522,7 +580,7 @@ function layout(cards: Panel[]): void {
     const sw = Math.max(b.w, Math.min(SLOT_W, pitch));
     place(ui.slot[i], { x: b.x - o.x - Math.round((sw - b.w) / 2), y: Math.round(cy - PLATE_H - 6), w: sw, h: PLATE_H });
     place(ui.veil[i], { x: Math.round(cx), y: Math.round(cy), w: d, h: d });
-    place(ui.ring[i], { x: Math.round(cx) - 3, y: Math.round(cy) - 3, w: d + 6, h: d + 6 });
+    place(ui.glow[i], { x: Math.round(cx), y: Math.round(cy), w: d, h: d });
     bottom = Math.max(bottom, b.y + b.h - o.y);
     if (hovered === i + 1)
       place(ui.tip, { x: b.x - o.x + Math.round((b.w - tipW) / 2), y: Math.round(cy), w: tipW, h: 26 * (1 + (shown.call?.plates[i].rows.length ?? 0)) + 12 });
@@ -530,11 +588,13 @@ function layout(cards: Panel[]): void {
   const btn = relPos(find(ctx, 'ReRollButton'));
   if (btn) {
     place(ui.rerollSlot, { x: Math.round(btn.x + btn.w / 2 - 200 - o.x), y: btn.y - PLATE_H - 10 - o.y, w: 400, h: PLATE_H });
-    place(ui.rerollRing, { x: btn.x - 4 - o.x, y: btn.y - 4 - o.y, w: btn.w + 8, h: btn.h + 8 });
+    place(ui.rerollGlow, { x: btn.x - o.x, y: btn.y - o.y, w: btn.w, h: btn.h });
     bottom = Math.max(bottom, btn.y + btn.h - o.y);
   }
-  setClass(ui.rerollSlot, 'SbhOn', !!shown.call && shown.call.reroll && !!btn);
-  setClass(ui.rerollRing, 'SbhOn', !!shown.call && shown.call.reroll && !!btn);
+  // the re-roll call shows with the third card, like the plates
+  const rr = !!shown.call && shown.call.reroll && !!btn && shown.revealed.every(Boolean);
+  setClass(ui.rerollSlot, 'SbhOn', rr);
+  setClass(ui.rerollGlow, 'SbhOn', rr);
   place(ui.line, { x: 0, y: bottom + 8, w: Math.max(1920, o.x), h: 40 });
 }
 function draw(cards: Panel[]): void {
@@ -566,11 +626,13 @@ function draw(cards: Panel[]): void {
     const im = p ? shown.imbue[i] : null;
     setText(ui.imb[i], im ? imbueText(im.bar, im.ability, short) : '');
     setClass(ui.imb[i], 'SbhOn', !!im);
-    setClass(ui.slot[i], 'SbhOn', !!p);
-    if (!p) {
+    // each card's plate, glow and veil come when that card's reveal ends, and fade in (sb_helper.css)
+    const on = !!p && shown.revealed[i];
+    setClass(ui.slot[i], 'SbhOn', on);
+    if (!p || !on) {
       setClass(ui.bon[i], 'SbhOn', false);
       setClass(ui.veil[i], 'SbhOn', false);
-      setClass(ui.ring[i], 'SbhOn', false);
+      setClass(ui.glow[i], 'SbhOn', false);
       continue;
     }
     setText(ui.tier[i], p.grade);
@@ -583,7 +645,12 @@ function draw(cards: Panel[]): void {
     setClass(ui.plate[i], 'SbhTake', p.look === 'take');
     setClass(ui.plate[i], 'SbhDim', p.look === 'other');
     setClass(ui.veil[i], 'SbhOn', p.look === 'other');
-    setClass(ui.ring[i], 'SbhOn', p.look === 'take');
+    setClass(ui.glow[i], 'SbhOn', p.look === 'take');
+    // the glow and the take plate wear the card's own category colour
+    for (const [c] of TYPE_CLASS) {
+      setClass(ui.glow[i], `Sbh${c}`, has(cards[i], c));
+      setClass(ui.plate[i], `Sbh${c}`, has(cards[i], c));
+    }
   }
   setText(ui.line, shown.line);
   setClass(ui.line, 'SbhOn', !!shown.line);
@@ -670,7 +737,7 @@ ui.plate.forEach((p, i) => {
 });
 
 // ---- pips -----------------------------------------------------------------------------------------------------
-// A mark is the game's own pill restyled inline (teal fill, charcoal cost). When the pill is not found or the style
+// A mark is the game's own pill restyled inline (ability point fill, off-black cost). When the pill is not found or the style
 // call throws, one of the mod's own panels (SbhPip0..11, in SbhRoot) is drawn over the pill's place instead.
 interface PipMark {
   ability: number;
@@ -700,6 +767,13 @@ let pipWalk = { walked: 0, roots: 0, slots: 0, outside: 0, ms: 0 };
  * `slot_signature_N` with an `AbilityUpgradePips` child counts (the bar has a second set with these ids and no pips).
  */
 let slotKeep: Panel[] = [];
+/** The HUD walk runs once per match (0.5.0): set on the walk, cleared at round 1 choice 1. Its ability-panel census is kept for pipDump. */
+let walkedThisMatch = false;
+let walkHits = new Map<string, number>();
+function newMatchWalk(): void {
+  walkedThisMatch = false;
+  pipDumps = 0;
+}
 function pipSlots(): Panel[] {
   const t0 = Date.now();
   // the four slots found by an earlier walk are used again while the game still has them: a walk costs 0.2 to 0.9 s
@@ -707,8 +781,19 @@ function pipSlots(): Panel[] {
     pipWalk = { walked: 0, roots: 0, slots: 4, outside: 0, ms: Date.now() - t0 };
     return slotKeep;
   }
-  slotKeep = [];
+  // slots found earlier in the match but no longer valid: looked up again under their own `abilities` roots only
   const out: Panel[] = [null, null, null, null];
+  if (walkedThisMatch) {
+    pipWalk = { walked: 0, roots: 0, slots: 0, outside: 0, ms: Date.now() - t0 };
+    const again = slotKeep.map((p, i) => {
+      const up = p ? parentOf(p) : null;
+      return up ? find(up, `slot_signature_${i + 1}`) : null;
+    });
+    if (again.length === 4 && again.every((p) => p && find(p, 'AbilityUpgradePips'))) slotKeep = again;
+    return slotKeep.length === 4 ? slotKeep : out;
+  }
+  walkedThisMatch = true;
+  walkHits = new Map();
   const top = hud();
   const roots: Panel[] = [];
   let walked = 0;
@@ -719,6 +804,7 @@ function pipSlots(): Panel[] {
     const p = all.pop();
     if (p === ctx) continue;
     const id = tryGet(() => p.id);
+    if (typeof id === 'string' && /abilit|signature|AbilityUnlock|UpgradePips/i.test(id)) census(p, id);
     if (id === 'abilities') {
       roots.push(p);
       continue;
@@ -736,7 +822,9 @@ function pipSlots(): Panel[] {
     while (stack.length && seen++ < 20000) {
       const p = stack.pop();
       walked++;
-      const m = /^slot_signature_([1-4])$/.exec(String(tryGet(() => p.id) ?? ''));
+      const rid = String(tryGet(() => p.id) ?? '');
+      if (p !== root && /abilit|signature|AbilityUnlock|UpgradePips/i.test(rid)) census(p, rid);
+      const m = /^slot_signature_([1-4])$/.exec(rid);
       if (m) {
         if (!out[Number(m[1]) - 1] && find(p, 'AbilityUpgradePips')) out[Number(m[1]) - 1] = p;
         continue;
@@ -756,31 +844,22 @@ function pipSlots(): Panel[] {
  * shown and placed: logged on the first draft of a load and whenever a pip is not found (three times at most).
  */
 let pipDumps = 0;
-function pipDump(n: number): void {
-  if (pipDumps >= 3) return;
-  pipDumps++;
-  const t = Date.now();
-  const hits = new Map<string, number>();
-  const stack: Panel[] = [hud()];
-  let walked = 0;
-  while (stack.length && walked++ < 60000) {
-    const p = stack.pop();
-    if (p === ctx) continue;
-    const id = String(tryGet(() => p.id) ?? '');
-    const ks = kids(p);
-    if (/abilit|signature|AbilityUnlock|UpgradePips/i.test(id)) {
-      let path = `${tryGet(() => p.paneltype) ?? ''}#${id}`;
-      let q = parentOf(p);
-      for (let i = 0; i < 4 && q; i++) {
-        path += '<' + (tryGet(() => q.id) || tryGet(() => q.paneltype) || '?');
-        q = parentOf(q);
-      }
-      path += ` k${ks.length}${tryGet(() => p.visible) === false ? ' hidden' : ''}${absPos(p) ? '' : ' unplaced'}`;
-      hits.set(path, (hits.get(path) ?? 0) + 1);
-    }
-    for (let k = ks.length - 1; k >= 0; k--) stack.push(ks[k]);
+function census(p: Panel, id: string): void {
+  if (walkHits.size >= 200) return;
+  let path = `${tryGet(() => p.paneltype) ?? ''}#${id}`;
+  let q = parentOf(p);
+  for (let i = 0; i < 4 && q; i++) {
+    path += '<' + (tryGet(() => q.id) || tryGet(() => q.paneltype) || '?');
+    q = parentOf(q);
   }
-  say('pipdump', { draft: n, walked, ms: Date.now() - t, kinds: hits.size, hits: [...hits].slice(0, 80).map(([k, c]) => (c > 1 ? `${k} x${c}` : k)) });
+  path += ` k${kids(p).length}${tryGet(() => p.visible) === false ? ' hidden' : ''}`;
+  walkHits.set(path, (walkHits.get(path) ?? 0) + 1);
+}
+/** Logs the census the match's one HUD walk took (0.5.0: no walk of its own), once per match. */
+function pipDump(n: number): void {
+  if (pipDumps >= 1) return;
+  pipDumps++;
+  say('pipdump', { draft: n, walked: pipWalk.walked, kinds: walkHits.size, hits: [...walkHits].slice(0, 80).map(([k, c]) => (c > 1 ? `${k} x${c}` : k)) });
 }
 function costLabel(box: Panel): Panel {
   const stack: Panel[] = kids(box);
@@ -825,21 +904,21 @@ function placeOver(m: PipMark): boolean {
   return true;
 }
 /**
- * The look of a marked pill: teal fill, off-white edge, a teal glow outside it and drawn a third larger than the game's
+ * The look of a marked pill: the game's ability point colour, off-white edge, a glow of that colour outside it and drawn a third larger than the game's
  * pill. The edge, glow and size do not depend on the fill, which the game's own "can upgrade" look painted over.
  */
 const PIP_STYLE: [string, string][] = [
-  ['backgroundColor', TEAL],
+  ['backgroundColor', AP],
   ['backgroundImage', 'none'],
-  ['border', '2px solid #ece6da'],
-  ['boxShadow', `fill ${TEAL} 0px 0px 8px 5px`],
+  ['border', '2px solid #FFEFD7'],
+  ['boxShadow', `fill ${AP} 0px 0px 8px 5px`],
   ['preTransformScale2d', '1.35'],
   ['zIndex', '50'],
   ['opacity', '1'],
 ];
 /**
  * The game's `.upgradeReadyFlash` child fills the whole pill with a pulsing light green while the pill can be bought,
- * over the pill's own fill and edge: it is hidden on a marked pill so the teal shows.
+ * over the pill's own fill and edge: it is hidden on a marked pill so the mark shows.
  */
 function flashOf(box: Panel): Panel {
   return kids(box).find((k) => has(k, 'upgradeReadyFlash')) ?? null;
@@ -902,15 +981,40 @@ function clearPips(why: string): void {
 }
 /** A draft whose pips were not all found is tried again 1, 3 and 8 s later: the bar may be built or placed after the draft. */
 let pipRetry: { hero: number; round: number; n: number; due: number[]; k: number } | null = null;
+/** Bought and buyable for the 12 pills, ability * 3 + tier - 1; null when a pill was not found. */
+function pipStates(slots: Panel[]): PipState[] | null {
+  const out: PipState[] = [];
+  for (let a = 0; a < 4; a++)
+    for (let t = 1; t <= 3; t++) {
+      const box = find(find(slots[a], 'AbilityUpgradePips'), `AbilityUnlock${t}`);
+      if (!box) return null;
+      out.push({ bought: pipBought(box), buyable: has(box, 'canAffordUpgrade') || has(box, 'canUnlock') || kids(box).some((k) => has(k, 'canAffordUpgrade')) });
+    }
+  return out;
+}
+/** The model's chance for an ability point next, or null when the hero's model has no ability points. */
+function pointRate(hero: number): ((ability: number, tier: number) => number) | null {
+  if (!data.model || !modelHasAbilities(data.model, hero)) return null;
+  const seq = seqOf();
+  const toks = [] as Token[];
+  for (let a = 0; a < 4; a++) for (let t = 1; t <= 3; t++) toks.push(abilityToken(a, t));
+  const ch = tryGet(() => nextChances(data.model!, hero, seq, toks));
+  if (!ch) return null;
+  return (a, t) => ch[a * 3 + t - 1] ?? 0;
+}
+/** The 12 pill states at the last read, to log the point bought when one turns bought. */
+let lastPipStates: PipState[] | null = null;
 function markPips(hero: number, round: number, n: number, retry = 0): void {
-  const want = pillsFor(data.stats[String(hero)]?.pills ?? null, round);
+  const states = pipStates(pipSlots());
+  lastPipStates = states;
+  const want = pipsToMark(data.stats[String(hero)]?.pills ?? null, round, states, pointRate(hero));
   const outlined: { pip: string; how: string }[] = [];
   const bought: string[] = [];
   const missing: { pip: string; why: string }[] = [];
   /** Per pip not marked, how far the search got: slot, pip column, pill, a spare panel of the mod, and both places. */
   const diag: Record<string, unknown>[] = [];
   const refused: string[] = [];
-  const slots = pipSlots();
+  const slots = slotKeep.length === 4 ? slotKeep : pipSlots();
   const next: PipMark[] = [];
   for (const w of want) {
     const pip = `${w.ability + 1}:${w.tier}`;
@@ -932,7 +1036,7 @@ function markPips(hero: number, round: number, n: number, retry = 0): void {
     let why = box ? '' : 'lookup';
     if (box) {
       try {
-        box.style.backgroundColor = TEAL;
+        box.style.backgroundColor = AP;
         // each extra is set on its own: one the game refuses must not cost the others
         for (const [k, v] of PIP_STYLE.slice(1)) {
           try {
@@ -998,6 +1102,8 @@ function markPips(hero: number, round: number, n: number, retry = 0): void {
     retry: retry || undefined,
     round,
     want: want.map((w) => `${w.ability + 1}:${w.tier}`),
+    buyable: states ? states.map((x, i) => (x.buyable && !x.bought ? `${Math.floor(i / 3) + 1}:${(i % 3) + 1}` : '')).filter(Boolean) : null,
+    order: pointRate(hero) ? 'model' : 'hero',
     outlined,
     bought,
     missing,
@@ -1010,6 +1116,23 @@ function markPips(hero: number, round: number, n: number, retry = 0): void {
     pipRetry = missing.length ? { hero, round, n, due: [1000, 3000, 8000].map((ms) => Date.now() + ms), k: 0 } : null;
     if (missing.length) pipDump(n);
   } else if (!missing.length) pipRetry = null;
+}
+/** Each point bought since the last read: an `SBH ability` line and a token in the match's pick order. */
+let abilityAt = 0;
+function abilityBuys(): void {
+  if (!lastPipStates || slotKeep.length !== 4 || Date.now() - abilityAt < 250) return;
+  abilityAt = Date.now();
+  const now = pipStates(slotKeep);
+  if (!now) return;
+  now.forEach((x, i) => {
+    if (x.bought && !lastPipStates![i].bought) {
+      const ability = Math.floor(i / 3);
+      const level = (i % 3) + 1;
+      say('ability', { ability: ability + 1, level, marked: pipMarks.some((m) => m.ability === ability && m.tier === level) });
+      pushSeq(abilityToken(ability, level));
+    }
+  });
+  lastPipStates = now;
 }
 /** The pips of a new draft are marked two ticks after its plates are drawn, so the search never holds the plates back. */
 let pipDue: { hero: number; round: number; n: number; at: number } | null = null;
@@ -1032,6 +1155,7 @@ function watchPips(rt: string): void {
     if (!r.due.length) pipRetry = null;
     markPips(r.hero, r.round, r.n, r.k);
   }
+  abilityBuys();
   if (!pipMarks.length) return;
   const keep: PipMark[] = [];
   for (const m of pipMarks) {
@@ -1158,7 +1282,7 @@ const CARD_CLS = ['hidden', 'anticipation', 'reveal', 'selected', 'dismiss', 'is
 const cardState = ['', '', ''];
 let cardLines = 0;
 /** What a tick of this script costs the game, summed per round label and logged when the label changes. */
-const perf = { steps: 0, sum: 0, max: 0, slow: 0 };
+const perf = { steps: 0, sum: 0, max: 0, slow: 0, hidden: 0, hiddenMs: 0, hiddenFrom: 0, hiddenWall: 0 };
 let perfRound: string | null = null;
 function step(): void {
   const rt = roundText();
@@ -1172,8 +1296,12 @@ function step(): void {
         avgMs: perf.steps ? Math.round((perf.sum / perf.steps) * 100) / 100 : 0,
         maxMs: perf.max,
         over8ms: perf.slow,
+        // ticks while the draft panel was hidden: one visibility read each (0.5.0)
+        hiddenTicks: perf.hidden,
+        hiddenMs: Math.round(perf.hiddenMs * 100) / 100,
+        hiddenS: Math.round(perf.hiddenWall / 100) / 10,
       });
-    perf.steps = perf.sum = perf.max = perf.slow = 0;
+    perf.steps = perf.sum = perf.max = perf.slow = perf.hidden = perf.hiddenMs = perf.hiddenWall = 0;
     perfRound = rt;
     say('state', {
       round: rt,
@@ -1258,6 +1386,8 @@ function step(): void {
       loggedPick = key;
       const picks = pickedNames();
       if (names[i] && picks.indexOf(names[i]) < 0) tryGet(() => hud().SetAttributeString(PICKS_ATTR, [...picks, names[i]].slice(-60).join('|')));
+      const it = names[i] ? itemByName(data.items as any, names[i]) : null;
+      if (it) pushSeq((it as any).id);
       say('pick', {
         draft: draftN,
         name: names[i],
@@ -1281,7 +1411,9 @@ function step(): void {
   if (keyTicks < 1) return;
   // Plates come the moment the third card lands (the user's ask after the 15:00 match). Only a set whose cards were
   // never seen away (names swapped under cards that stay up) still waits 400 ms, so no plate sits on an old card.
-  if (!shown && (!revealAt || (!sawAway && Date.now() - revealAt < REVEAL_WAIT_MS))) return;
+  // Each card's plate fades in when that card lands (0.5.0): the advice is worked out at the first landing.
+  const landed = revealOn.some(Boolean);
+  if (!shown && (!landed || (!sawAway && (!revealAt || Date.now() - revealAt < REVEAL_WAIT_MS)))) return;
   const countText = text(find(ctx, 'CountLabel'));
   const rerollText = text(find(ctx, 'ReRollCount'));
   const depleted = has(find(ctx, 'ReRollPanel'), 'depleted');
@@ -1305,7 +1437,12 @@ function step(): void {
     seen.join(','),
     picked.join(','),
   ].join('~');
+  const revealed = cards.map((_, i) => !sawAway || (revealOn[i] > 0 && Date.now() - revealOn[i] >= REVEAL_MS));
   if (shown && shown.sig === sig) {
+    if (revealed.some((r, i) => r !== shown!.revealed[i])) {
+      shown.revealed = revealed;
+      draw(cards);
+    }
     layout(cards);
     pollHover();
     if (plateLogAt && Date.now() >= plateLogAt) logPlates(cards);
@@ -1320,6 +1457,8 @@ function step(): void {
     if (round === 1 && choice === 1) {
       tryGet(() => hud().SetAttributeString(NAMES_ATTR, ''));
       tryGet(() => hud().SetAttributeString(PICKS_ATTR, ''));
+      tryGet(() => hud().SetAttributeString(SEQ_ATTR, ''));
+      newMatchWalk();
     }
   }
   const named: SlotName[] = nameSlots(
@@ -1414,7 +1553,8 @@ function step(): void {
   const reads: Reads = {
     hero,
     enemies: enemyHeroes(),
-    cards: cards.map((c, i) => ({ name: names[i], enhanced: has(c, 'isEnhanced'), bonus: bonusRead(c) })),
+    cards: cards.map((c, i) => ({ name: names[i], enhanced: has(c, 'isEnhanced'), bonus: bonusRead(c, key, i + 1) })),
+    seq: seqOf(),
     round,
     choice,
     rerolls: rerollsOf(rerollText, depleted),
@@ -1429,7 +1569,7 @@ function step(): void {
   const note = unnamedLine(named);
   if (!line && input) {
     try {
-      call = callFor(input, gradesOf(tierData(data), input.items), reads);
+      call = callFor(input, gradesOf(tierData(data), input.items), reads, { model: data.model, images: data.images });
     } catch (e) {
       fail('engine', e);
       line = 'Advice failed. See console.log';
@@ -1442,7 +1582,7 @@ function step(): void {
     if (round > 1) say('resume', { round, named: named.filter((s) => s.id !== null).length, slots: named.length, saved: seen.length });
   }
   const imbue = cards.map((_, i) => (call && call.plates[i] && hero ? imbueFor(hero, names[i]) : null));
-  shown = { key, sig, call, line, n: draftN, imbue };
+  shown = { key, sig, call, line, n: draftN, imbue, revealed };
   draw(cards);
   if (isNew) plateLogAt = Date.now() + 300;
   const now = Date.now();
@@ -1457,7 +1597,7 @@ function step(): void {
     // per card with a bonus item: its net points and the tooltip rows that explain them
     bonus:
       call && call.plates.some((p) => p.bonus !== null)
-        ? call.plates.map((p) => (p.bonus === null ? null : { net: p.bonus, rows: p.rows.filter((x) => /^(Bonus|Replaces|Second bonus)/.test(x)) }))
+        ? call.plates.map((p) => (p.bonus === null ? null : { net: p.bonus, rows: p.rows.filter((x) => /^(Bonus|Uses up|Second bonus|Build fit)/.test(x)) }))
         : undefined,
     ms: now - keyAt,
     revealMs: revealAt ? now - revealAt : null,
@@ -1470,8 +1610,30 @@ function step(): void {
   if (isNew && hero) pipDue = { hero, round, n: draftN, at: Date.now() + 120 };
 }
 
+let wasHidden = false;
 function tick(): void {
   const s = Date.now();
+  // While no draft is showing the tick reads one thing, 4 times a second (0.5.0: the 0.4.0 idle tick read the round,
+  // the hero, the cards and the pips 10 times a second).
+  if (tryGet(() => ctx.visible) === false) {
+    if (!wasHidden) {
+      wasHidden = true;
+      perf.hiddenFrom = s;
+      clearPips('panel hidden');
+      if (shown) {
+        shown = null;
+        hideAll();
+      }
+    }
+    perf.hidden++;
+    perf.hiddenMs += Date.now() - s;
+    tryGet(() => $.Schedule(HIDDEN_S, tick));
+    return;
+  }
+  if (wasHidden) {
+    wasHidden = false;
+    perf.hiddenWall += s - perf.hiddenFrom;
+  }
   try {
     step();
   } catch (e) {

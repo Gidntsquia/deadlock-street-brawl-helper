@@ -1,4 +1,7 @@
-/* SB helper. The look is the app's overlay: charcoal #101314, teal #2ec4b6, off-white #ece6da, grey #8a9092, 4 px corners. */
+/* SB helper. The game's own look (citadel_base_styles.css, citadel_item_draft_option.css): off-black #10130D,
+   off-white #FFEFD7, courage #EC9719, fortitude #7BBA1D, spirit #CE90FF, legendary gold #FFD277, rare #b6ffe3,
+   ability points #d8b8ff; fonts oracle (VALVEOracle) and block (VALVEPulp); the grooved tag of the rare and legendary
+   indicators (TagGroove1). Each card's plate, glow and veil fade in over 0.3 s when that card finishes revealing. */
 
 #SbHelperMenu
 {
@@ -8,9 +11,10 @@
 	margin-left: 12px;
 	margin-top: 8px;
 	font-size: 18px;
-	font-weight: bold;
-	color: #2ec4b6;
-	text-shadow: 0px 0px 4px #000000;
+	font-family: VALVEOracle, Reaver, sans-serif;
+	text-transform: uppercase;
+	color: #FFD277;
+	text-shadow: 0px 0px 4px #10130D;
 	z-index: 1000;
 }
 
@@ -22,7 +26,7 @@
 	z-index: 40;
 }
 
-.SbhVeil, .SbhRing, .SbhSlot, #SbhRerollRing, #SbhLine, #SbhTip, .SbhEnh, .SbhPip
+.SbhVeil, .SbhGlow, .SbhSlot, #SbhLine, #SbhTip, .SbhEnh, .SbhPip
 {
 	visibility: collapse;
 }
@@ -32,28 +36,111 @@
 	visibility: visible;
 }
 
-/* An id rule beats a class rule: without this the tip, the line and the re-roll ring stayed collapsed (15:00 match). */
-#SbhTip.SbhOn, #SbhLine.SbhOn, #SbhRerollRing.SbhOn
+/* An id rule beats a class rule: without this the tip and the line stayed collapsed (15:00 match). */
+#SbhTip.SbhOn, #SbhLine.SbhOn
 {
 	visibility: visible;
 }
 
+/* The fade, run each time a panel is shown: as the game's own courageAnimateIn, 0.3 s ease-in. */
+.SbhSlot.SbhOn, .SbhGlow.SbhOn, .SbhVeil.SbhOn
+{
+	animation-name: SbhFadeIn;
+	animation-duration: 0.3s;
+	animation-timing-function: ease-in;
+	animation-iteration-count: 1;
+}
+
+@keyframes 'SbhFadeIn'
+{
+	0%
+	{
+		opacity: 0;
+	}
+
+	100%
+	{
+		opacity: 1;
+	}
+}
+
+/* The grooved tag of the game's rare and legendary indicators (TagGroove1), on the advised plate. */
+@keyframes 'SbhTagGroove'
+{
+	0%
+	{
+		transform: rotateZ(-3deg);
+	}
+
+	25%
+	{
+		transform: rotateZ(-3deg);
+	}
+
+	26%
+	{
+		transform: rotateZ(2deg);
+	}
+
+	50%
+	{
+		transform: rotateZ(2deg);
+	}
+
+	51%
+	{
+		transform: rotateZ(-1deg);
+	}
+
+	75%
+	{
+		transform: rotateZ(-1deg);
+	}
+
+	76%
+	{
+		transform: rotateZ(-3deg);
+	}
+
+	100%
+	{
+		transform: rotateZ(-3deg);
+	}
+}
+
+/* The two cards not advised dim. */
 .SbhVeil
 {
-	background-color: #00000059;
+	background-color: #10130D99;
 	border-radius: 50%;
 }
 
-.SbhRing
+/* The advised card glows in its category's colour. */
+.SbhGlow
 {
-	border: 3px solid #2ec4b6;
 	border-radius: 50%;
+	box-shadow: fill #FFEFD766 0px 0px 28px 10px;
 }
 
-#SbhRerollRing
+.SbhGlow.SbhisWeapon
 {
-	border: 4px solid #2ec4b6;
+	box-shadow: fill #EC9719aa 0px 0px 28px 10px;
+}
+
+.SbhGlow.SbhisArmor
+{
+	box-shadow: fill #7BBA1Daa 0px 0px 28px 10px;
+}
+
+.SbhGlow.SbhisTech
+{
+	box-shadow: fill #CE90FFaa 0px 0px 28px 10px;
+}
+
+.SbhGlow.SbhReroll
+{
 	border-radius: 4px;
+	box-shadow: fill #FFD277aa 0px 0px 18px 6px;
 }
 
 .SbhPlate
@@ -63,23 +150,26 @@
 	flow-children: right;
 	padding-left: 10px;
 	padding-right: 10px;
-	background-color: #101314;
-	border: 1px solid #8a9092;
-	border-radius: 4px;
+	background-color: #10130De6;
+	border: 1px solid #FFEFD733;
+	border-radius: 2px;
 }
 
 .SbhPlate Label
 {
 	vertical-align: center;
 	font-size: 20px;
-	color: #8a9092;
+	font-family: VALVEPulp, Noto Sans, sans-serif;
+	color: #FFEFD7aa;
 	margin-right: 8px;
 }
 
 .SbhPlate .SbhTier
 {
-	font-weight: bold;
+	font-family: VALVEOracle, Reaver, sans-serif;
+	text-transform: uppercase;
 	font-size: 22px;
+	letter-spacing: -1px;
 }
 
 .SbhPlate .SbhEnh
@@ -90,13 +180,51 @@
 
 .SbhPlate.SbhTake
 {
-	background-color: #2ec4b6;
-	border: 1px solid #2ec4b6;
+	border: 1px solid #FFD277;
+	animation-name: SbhTagGroove;
+	animation-duration: 2s;
+	animation-iteration-count: infinite;
 }
 
 .SbhPlate.SbhTake Label
 {
-	color: #101314;
+	color: #FFEFD7;
+	text-shadow: 0px 0px 6px #10130D;
+}
+
+.SbhPlate.SbhTake .SbhTier
+{
+	color: #FFD277;
+}
+
+.SbhPlate.SbhTake.SbhisWeapon
+{
+	border: 1px solid #EC9719;
+}
+
+.SbhPlate.SbhTake.SbhisWeapon .SbhTier
+{
+	color: #EC9719;
+}
+
+.SbhPlate.SbhTake.SbhisArmor
+{
+	border: 1px solid #7BBA1D;
+}
+
+.SbhPlate.SbhTake.SbhisArmor .SbhTier
+{
+	color: #7BBA1D;
+}
+
+.SbhPlate.SbhTake.SbhisTech
+{
+	border: 1px solid #CE90FF;
+}
+
+.SbhPlate.SbhTake.SbhisTech .SbhTier
+{
+	color: #CE90FF;
 }
 
 .SbhPlate.SbhDim
@@ -109,20 +237,21 @@
 	horizontal-align: left;
 	text-align: center;
 	font-size: 24px;
-	font-weight: bold;
-	color: #f2b84b;
-	background-color: #101314e6;
+	font-family: VALVEOracle, Reaver, sans-serif;
+	text-transform: uppercase;
+	color: #FFD277;
+	background-color: #10130De6;
 	padding-top: 4px;
-	text-shadow: 0px 0px 4px #000000;
+	text-shadow: 0px 0px 4px #10130D;
 }
 
 #SbhTip
 {
 	flow-children: down;
 	padding: 6px 10px 6px 10px;
-	background-color: #101314;
-	border: 1px solid #2ec4b6;
-	border-radius: 4px;
+	background-color: #10130Df2;
+	border: 1px solid #FFEFD733;
+	border-radius: 2px;
 	z-index: 60;
 }
 
@@ -130,8 +259,9 @@
 {
 	visibility: collapse;
 	font-size: 18px;
+	font-family: VALVEPulp, Noto Sans, sans-serif;
 	height: 26px;
-	color: #ece6da;
+	color: #FFEFD7;
 }
 
 #SbhTip Label.SbhOn
@@ -141,13 +271,15 @@
 
 #SbhTipRow0
 {
-	font-weight: bold;
-	color: #2ec4b6;
+	font-family: VALVEOracle, Reaver, sans-serif;
+	text-transform: uppercase;
+	color: #FFD277;
 }
 
 .SbhPip
 {
-	background-color: #2ec4b6;
+	background-color: #d8b8ff;
+	border: 2px solid #FFEFD7;
 	border-radius: 5px;
 	z-index: 70;
 }
@@ -157,6 +289,6 @@
 	horizontal-align: center;
 	vertical-align: center;
 	font-size: 18px;
-	font-weight: bold;
-	color: #101314;
+	font-family: VALVEPulp, Noto Sans, sans-serif;
+	color: #10130D;
 }

@@ -1,3 +1,4 @@
+import type { ModelFile } from './model.ts';
 // The data the draft script carries: every hero's Street Brawl numbers cut down to the fields the app's engine reads.
 // `inputFor` turns one hero's packed rows back into the objects `adviseDraft` takes.
 import type { BrawlInput } from '@app/src/brawl/types';
@@ -50,6 +51,10 @@ export interface SlimData {
   /** Every imbue item id (the local abilities.vdata flag), and those that cannot go on ability 4. */
   imbueItems: number[];
   imbueNonUlt: number[];
+  /** Picture key -> item ids (abilities.vdata m_strAbilityImage), to name a card's bonus item from its picture. */
+  images: Record<string, number[]>;
+  /** The build-fit model (data/model.json), null before it is trained. */
+  model: ModelFile | null;
 }
 
 export function unpack(ids: number[], p: Packed): { item_id: number; wins: number; matches: number }[] {

@@ -2,10 +2,10 @@
 	<Panel id="SbhVeil1" class="SbhVeil" hittest="false" />
 	<Panel id="SbhVeil2" class="SbhVeil" hittest="false" />
 	<Panel id="SbhVeil3" class="SbhVeil" hittest="false" />
-	<Panel id="SbhRing1" class="SbhRing" hittest="false" />
-	<Panel id="SbhRing2" class="SbhRing" hittest="false" />
-	<Panel id="SbhRing3" class="SbhRing" hittest="false" />
-	<Panel id="SbhRerollRing" hittest="false" />
+	<Panel id="SbhGlow1" class="SbhGlow" hittest="false" />
+	<Panel id="SbhGlow2" class="SbhGlow" hittest="false" />
+	<Panel id="SbhGlow3" class="SbhGlow" hittest="false" />
+	<Panel id="SbhRerollGlow" class="SbhGlow SbhReroll" hittest="false" />
 	<Panel id="SbhSlot1" class="SbhSlot" hittest="false">
 		<Panel id="SbhPlate1" class="SbhPlate" hittest="true">
 			<Label id="SbhTier1" class="SbhTier" hittest="false" text="" />

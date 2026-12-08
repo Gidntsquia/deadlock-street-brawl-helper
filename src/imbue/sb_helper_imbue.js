@@ -1,9 +1,9 @@
 // SB helper: the script of the imbue picker (the popup that asks which ability an item goes on). Fills the option
-// of the suggested ability teal. The draft script leaves the hero's suggestions, `item name=bar number` joined by
+// of the suggested ability in the game's ability point colour. The draft script leaves the hero's suggestions, `item name=bar number` joined by
 // `|`, in an attribute on the topmost panel: scripts of different layouts share no variables.
 (function () {
   var ctx = $.GetContextPanel();
-  var TEAL = '#2ec4b6';
+  var AP = '#d8b8ff';
   var filled = null;
   var said = '';
   function get(fn) {
@@ -89,7 +89,7 @@
       if (opt) {
         var ok =
           get(function () {
-            opt.style.backgroundColor = TEAL;
+            opt.style.backgroundColor = AP;
             return true;
           }) === true;
         if (ok) filled = opt;

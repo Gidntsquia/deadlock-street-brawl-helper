@@ -1,10 +1,27 @@
 // The part of the draft script that touches no panel: one draft's reads in, the plates to draw out. The report runs
 // the same function on the app's whole data files, so "same as app" compares the mod's data and reads, not this code.
 import { breakdownRows, formatSigned } from '@app/src/brawl/breakdown';
-import { adviseDraft, unknownCeiling } from '@app/src/brawl/engine';
+import { BRAWL_WEIGHTS, adviseDraft, unknownCeiling } from '@app/src/brawl/engine';
 import { itemTiers } from '@app/src/brawl/tierlist';
 import type { BrawlInput, Offer } from '@app/src/brawl/types';
 import type { ClassRow } from './data.ts';
+import { nextChances, type ModelFile, type Token } from './model.ts';
+
+/** The popularity weight of the mod's scores (the app's engine has 1.0): the user's call after the 0.4.0 matches. */
+export const POPULARITY_WEIGHT = 0.5;
+BRAWL_WEIGHTS.popularity = POPULARITY_WEIGHT;
+/** Runs `fn` with another popularity weight (the report's side by side, and logs of builds before 0.5.0). */
+export function withPopularity<T>(w: number, fn: () => T): T {
+  const was = BRAWL_WEIGHTS.popularity;
+  BRAWL_WEIGHTS.popularity = w;
+  try {
+    return fn();
+  } finally {
+    BRAWL_WEIGHTS.popularity = was;
+  }
+}
+/** What the build-fit ratings of the three cards add in all: shares summing to 1, times this. */
+export const BUILD_FIT_WEIGHT = 0.5;
 
 /** One bonus item pictured on a card (the game gives it with the pick, in place of an owned item the card is built from). */
 export interface BonusRead {
@@ -12,6 +29,96 @@ export interface BonusRead {
   name: string;
   /** True when the picture carries the game's active-item class. */
   active: boolean;
+  /** The picture's image source as the script read it; absent or '' when none read. */
+  src?: string;
+}
+
+/** `file://{images}/upgrades/mods_weapon/ricochet_psd.vtex` or `.../ricochet.psd` -> `mods_weapon/ricochet`; '' when no file name. */
+export function imageKey(src: string): string {
+  const m = /([A-Za-z0-9_]+)\/([A-Za-z0-9_]+?)(?:_psd|_png)?(?:\.[A-Za-z0-9]+)*["')]*\s*$/.exec(String(src || '').replace(/\\/g, '/'));
+  return m ? `${m[1]}/${m[2]}`.toLowerCase() : '';
+}
+
+/** Calls that may give an Image panel's source, tried in this order; the first whose answer names a file wins. */
+export const IMAGE_READS: [string, (p: any) => unknown][] = [
+  ['GetImage', (p) => p.GetImage()],
+  ['src', (p) => p.src],
+  ['defaultsrc', (p) => p.defaultsrc],
+  ['GetAttributeString src', (p) => p.GetAttributeString('src', '')],
+  ['style.backgroundImage', (p) => p.style.backgroundImage],
+  ['GetImageSrc', (p) => p.GetImageSrc()],
+  ['image', (p) => p.image],
+];
+const safe = (fn: () => unknown): string => {
+  try {
+    const v = fn();
+    return v === undefined || v === null || typeof v === 'function' ? '' : String(v);
+  } catch (e) {
+    return '';
+  }
+};
+/** A bonus picture's source: the first read that names a file, and what every read gave (for the log). */
+export function imageSrcOf(img: any): { src: string; via: string; tried: Record<string, string> } {
+  const tried: Record<string, string> = {};
+  let src = '';
+  let via = '';
+  if (!img) return { src, via, tried };
+  for (const [name, fn] of IMAGE_READS) {
+    const v = safe(() => fn(img));
+    if (v) tried[name] = v.slice(0, 160);
+    if (!src && imageKey(v)) {
+      src = v;
+      via = name;
+    }
+  }
+  return { src, via, tried };
+}
+/**
+ * Everything a script can read of a bonus picture, for the log when no source names an item: its reads, attributes,
+ * classes and each child's type, id and classes.
+ */
+export function bonusProbe(img: any, attrs: string[], classes: string[]): Record<string, unknown> {
+  if (!img) return { found: false };
+  const kidsOf = (p: any): any[] => {
+    const n = Number(safe(() => p.GetChildCount())) || 0;
+    const out: any[] = [];
+    for (let i = 0; i < n && i < 20; i++) {
+      try {
+        out.push(p.GetChild(i));
+      } catch (e) {
+        /* gone */
+      }
+    }
+    return out;
+  };
+  const cls = (p: any): string[] => classes.filter((c) => safe(() => p.BHasClass(c)) === 'true');
+  const at: Record<string, string> = {};
+  for (const k of attrs) {
+    const v = safe(() => img.GetAttributeString(k, ''));
+    const n = safe(() => img.GetAttributeInt(k, 0));
+    if (v || (n && n !== '0')) at[k] = `${v}/${n}`;
+  }
+  return {
+    found: true,
+    type: safe(() => img.paneltype),
+    id: safe(() => img.id),
+    reads: imageSrcOf(img).tried,
+    attrs: at,
+    cls: cls(img),
+    size: [safe(() => img.contentwidth), safe(() => img.contentheight)],
+    children: kidsOf(img).map((k) => ({ type: safe(() => k.paneltype), id: safe(() => k.id), cls: cls(k), bg: safe(() => k.style.backgroundImage) })),
+  };
+}
+
+/**
+ * The bonus item a picture shows: the items whose shop image is that file (`images`: image key -> item ids), cut to
+ * the tier given (the used-up item's tier) when two share the picture. null when none or still more than one.
+ */
+export function itemByImage(images: Record<string, number[]>, items: AnyItem[], src: string, tier = 0): AnyItem | null {
+  const ids = images[imageKey(src)] ?? [];
+  let hits = ids.map((id) => items.find((i) => i.id === id)).filter((i): i is AnyItem => !!i && draftable(i));
+  if (hits.length > 1 && tier) hits = hits.filter((i) => i.item_tier === tier);
+  return hits.length === 1 ? hits[0] : null;
 }
 
 export interface CardRead {
@@ -33,6 +140,8 @@ export interface Reads {
   owned: number[];
   /** Owned item ids whose grid icon shows enhanced; absent: none. */
   ownedEnhanced?: number[];
+  /** This match's picks in order (items and ability points, see model.ts); absent: no build fit. */
+  seq?: Token[];
 }
 
 export interface Plate {
@@ -49,9 +158,11 @@ export interface Plate {
   bonus: number | null;
   /** False when the card shows a bonus that could not be counted (the owned item it replaces has no name). */
   bonusCounted: boolean;
+  /** The build-fit line's points (see BUILD_FIT_WEIGHT); 0 with no model. */
+  fit: number;
   /** Tooltip lines, summing to the score. */
   rows: string[];
-  /** take: teal plate and circle; other: grey and veiled; plain: grey, no veil (nothing to take and no re-roll). */
+  /** take: plate in the card's colour and a glow; other: dimmed; plain: grey, no veil (nothing to take and no re-roll). */
   look: 'take' | 'other' | 'plain';
 }
 
@@ -130,7 +241,7 @@ interface BonusAdjust {
  * list. The picture has no name a script can read: an unnamed bonus counts as the average of the items it can be
  * (the used-up item's tier, not owned; active items only when the picture has the active class).
  */
-function bonusAdjust(input: BrawlInput, r: Reads, at: number, item: AnyItem, bonus: BonusRead[]): BonusAdjust {
+function bonusAdjust(input: BrawlInput, r: Reads, at: number, item: AnyItem, bonus: BonusRead[], images?: Record<string, number[]> | null): BonusAdjust {
   const comps = componentsOf(input.items, item);
   const ownedItems = r.owned.map((id) => input.items.find((i) => i.id === id)).filter((i): i is AnyItem => !!i);
   // the highest tier first: with fewer bonus pictures than owned parts, the part nearest the card is the one used up
@@ -144,7 +255,10 @@ function bonusAdjust(input: BrawlInput, r: Reads, at: number, item: AnyItem, bon
     return { rows, cents: 0 };
   }
   const owned = r.owned.filter((id) => !lost.some((l) => l.id === id));
-  const named = bonus.map((b) => (b.name ? itemByName(input.items, b.name) : null));
+  // named by the picture's file where it read (0.5.0), else by a name the game gave (never seen)
+  const named = bonus.map((b, k) =>
+    b.src && images && lost[k] ? itemByImage(images, input.items, b.src, lost[k].item_tier) : b.name ? itemByName(input.items, b.name) : null,
+  );
   const free = (i: AnyItem): boolean => draftable(i) && i.id !== item.id && owned.indexOf(i.id) < 0 && !lost.some((l) => l.id === i.id);
   const pools = lost.map((l, k) => {
     if (named[k]) return [];
@@ -171,14 +285,20 @@ function bonusAdjust(input: BrawlInput, r: Reads, at: number, item: AnyItem, bon
         cents: Math.round(mean * 100),
       });
     }
-    rows.push({ label: `Replaces ${l.name}${enh.has(l.id) ? ' (enhanced)' : ''}`, cents: -Math.round(scoreOf(l.id) * 100) });
+    rows.push({ label: `Uses up ${l.name}${enh.has(l.id) ? ' (enhanced)' : ''}`, cents: -Math.round(scoreOf(l.id) * 100) });
   });
   for (let k = lost.length; k < bonus.length; k++) rows.push({ label: 'Second bonus not counted, replaced item not identified', cents: 0 });
   return { rows, cents: rows.reduce((a, x) => a + x.cents, 0) };
 }
 
 /** The app's call for one draft, as BrawlView makes it: the cards go in as the set of this choice. */
-export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads): Call {
+/** What the mod carries besides the engine's data: the build-fit model and the item pictures (image key -> item ids). */
+export interface Extras {
+  model?: ModelFile | null;
+  images?: Record<string, number[]> | null;
+}
+export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras = {}): Call {
+  const model = extras.model;
   const matched = r.cards.map((c) => itemByName(input.items, c.name));
   const cards: Offer[] = [];
   matched.forEach((it, i) => {
@@ -195,6 +315,7 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
     enhancedBonus: 0,
     bonus: null,
     bonusCounted: false,
+    fit: 0,
     rows: [],
     look: 'plain',
   }));
@@ -210,6 +331,17 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
   /** The set's best card on the scale the engine's re-roll gain uses (no synergy, counter or upgrade part), bonus included. */
   let poolBest = -Infinity;
   let moved = false;
+  // The build-fit model's chances for the three cards given this match's picks, as shares of 1, times BUILD_FIT_WEIGHT.
+  const chances =
+    r.seq && model
+      ? nextChances(
+          model,
+          r.hero,
+          r.seq,
+          plates.map((p) => p.itemId ?? 0),
+        )
+      : null;
+  const total = chances ? chances.reduce((a, x) => a + x, 0) : 0;
   for (const p of plates) {
     const ro = ranked.find((x) => x.item.id === p.itemId && x.enhanced === p.enhanced) ?? ranked.find((x) => x.item.id === p.itemId);
     if (!ro) continue;
@@ -221,12 +353,18 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
     const bonus = r.cards[p.slot - 1].bonus;
     if (bonus && bonus.length) {
       // the plate's score is the rows' sum, so the tooltip still adds up to it
-      const adj = bonusAdjust(input, r, at, ro.item, bonus);
+      const adj = bonusAdjust(input, r, at, ro.item, bonus, extras.images);
       p.bonus = adj.cents / 100;
       p.bonusCounted = adj.rows.some((row) => !/not counted/.test(row.label));
       if (adj.cents) moved = true;
       p.score = (Math.round(ro.score * 100) + adj.cents) / 100;
       for (const row of adj.rows) p.rows.push(/not counted/.test(row.label) ? row.label : `${row.label} ${formatSigned(row.cents)}`);
+    }
+    if (chances && total > 0) {
+      p.fit = (BUILD_FIT_WEIGHT * chances[p.slot - 1]) / total;
+      const cents = Math.round(p.fit * 100);
+      p.score = (Math.round(p.score * 100) + cents) / 100;
+      p.rows.push(`Build fit ${formatSigned(cents)}`);
     }
     // the card to take is the best by plate score; the engine's order breaks a tie
     poolBest = Math.max(poolBest, ro.score - ro.parts.synergy - ro.parts.counter - ro.parts.upgrade + (p.bonus ?? 0));
@@ -346,6 +484,37 @@ export const rerollsOf = (text: string, depleted: boolean): number | null => {
   if (m) return Number(m[1]);
   return depleted ? 0 : null;
 };
+
+/** What the game shows on one pill: bought, and buyable now (the `canAffordUpgrade` class). */
+export interface PipState {
+  bought: boolean;
+  buyable: boolean;
+}
+/**
+ * The pills to mark at a draft: as many as the hero's order owes by this round less the points already bought (in
+ * any order), taken from the pills the game shows as buyable now. Their order is the hero's (bought pills skipped),
+ * or the model's ratings when `rate` is given (highest first). `state`: 12 entries, ability * 3 + tier - 1; null when
+ * not read, and then nothing is marked (a mark must be a point the player can buy).
+ */
+export function pipsToMark(
+  pills: number[] | null,
+  round: number,
+  state: PipState[] | null,
+  rate?: ((ability: number, tier: number) => number) | null,
+): { ability: number; tier: number }[] {
+  if (!state || state.length !== 12) return [];
+  const owed = pills ? pills.filter((r) => r >= 1 && r <= round).length : 0;
+  const bought = state.filter((s) => s.bought).length;
+  const k = Math.max(0, owed - bought);
+  const cands = state
+    .map((s, i) => ({ i, s, ability: Math.floor(i / 3), tier: (i % 3) + 1, at: pills ? pills[i] || 99 : 99 }))
+    .filter((c) => !c.s.bought && c.s.buyable);
+  if (rate) {
+    const score = new Map(cands.map((c) => [c.i, rate(c.ability, c.tier)]));
+    cands.sort((a, b) => (score.get(b.i) as number) - (score.get(a.i) as number) || a.at - b.at || a.i - b.i);
+  } else cands.sort((a, b) => a.at - b.at || a.i - b.i);
+  return cands.slice(0, k).map((c) => ({ ability: c.ability, tier: c.tier }));
+}
 
 /** Pills (ability 0-3, tier 1-3) the standard order buys in `round`. */
 export function pillsFor(pills: number[] | null, round: number): { ability: number; tier: number }[] {
