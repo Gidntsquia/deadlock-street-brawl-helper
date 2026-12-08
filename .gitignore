@@ -1,10 +1,9 @@
 node_modules/
-tools/
-extracted/
-build/
 dist/
-logs/console-*.log
-logs/sbp2-live*
-logs/sbh-live*
+build/
+extracted/
+tools/
 report/
-scripts/crash/__pycache__/
+plans/
+logs/
+REPORT.md

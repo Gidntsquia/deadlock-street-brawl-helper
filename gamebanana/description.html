@@ -1,0 +1,20 @@
+<p>Street Brawl Helper grades the three item cards of every Street Brawl draft on the draft screen. It marks the card to take and says when the set is worth a re-roll. The scores are built from Street Brawl matches since the 2026-11-26 patch from <a href="https://deadlock-api.com">deadlock-api.com</a>, for all 44 heroes, and are packed into the mod.</p>
+<h2>What you see</h2>
+<ul>
+  <li>A plate above each card with a tier letter and a score. The card to take has a teal plate and a teal circle, and the others are grey.</li>
+  <li>A teal RE-ROLL plate above the re-roll button when a re-roll is the better call.</li>
+  <li>The rows that add up to a score when you hover its plate.</li>
+  <li>The ability to put an imbue item on, written on that item's plate.</li>
+  <li>A teal fill on each ability point the standard upgrade order buys this round.</li>
+</ul>
+<p>It reads your hero, the enemy heroes, the card names, the round and your owned items from the game's own HUD. English client only.</p>
+<h2>Install</h2>
+<ol>
+  <li>Close Deadlock.</li>
+  <li>Put <code>pak06_dir.vpk</code> from the zip in <code>game/citadel/addons</code>, or add the zip in Deadlock Mod Manager.</li>
+  <li>Start Deadlock. The queue screen shows "SB helper {VERSION} loaded" in the top left corner.</li>
+</ol>
+<p>IMPORTANT: if another mod already uses <code>pak06_dir.vpk</code>, rename this one to the next free number, like <code>pak07_dir.vpk</code>.</p>
+<p>The mod patches the menu, the draft panel, the item tooltip, the sell popup, the quickbuy row and the imbue ability picker, so it can clash with another mod that changes one of those. This is a pre-release, and a game update can break it. Remove it if the menu or the draft screen looks wrong.</p>
+<h2>Credits</h2>
+<p>I built this with <a href="https://claude.com/claude-code">Claude Code</a>. Match data comes from <a href="https://deadlock-api.com">deadlock-api.com</a>. Source and docs are on <a href="https://github.com/Gidntsquia/deadlock-street-brawl-helper">GitHub</a>.</p>

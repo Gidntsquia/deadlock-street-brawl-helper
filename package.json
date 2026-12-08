@@ -12,8 +12,6 @@
     "report": "tsx scripts/report.ts",
     "pictures": "tsx scripts/pictures.ts",
     "log:watch": "tsx scripts/watch.ts",
-    "hooks": "tsx scripts/hooks.ts",
-    "hashes": "tsx scripts/hashes.ts",
     "install:direct": "tsx scripts/install.ts",
     "uninstall": "tsx scripts/uninstall.ts",
     "check": "tsc --noEmit && npm run lint && npm run format && npm test",

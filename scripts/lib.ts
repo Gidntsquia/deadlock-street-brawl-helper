@@ -78,3 +78,9 @@ export function addonState(): AddonState {
 export function winPath(p: string): string {
   return execFileSync('wslpath', ['-w', p], { encoding: 'utf8' }).trim();
 }
+
+/** Names whose size or hash differ between two states of the addons folder, plus names only in one. */
+export function diffStates(a: AddonState, b: AddonState): string[] {
+  const names = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...names].filter((n) => !a[n] || !b[n] || a[n].sha256 !== b[n].sha256 || a[n].size !== b[n].size).sort();
+}

@@ -1,29 +1,25 @@
-SB helper {VERSION}: Street Brawl draft advice
+Street Brawl Helper grades the three item cards of every Street Brawl draft on the draft screen. It marks the card to take and says when the set is worth a re-roll. The scores are built from Street Brawl matches since the 2026-11-26 patch from deadlock-api.com (https://deadlock-api.com), for all 44 heroes, and are packed into the mod.
 
-Shows which of the three Street Brawl draft cards to take, on the draft screen itself.
+What you see
 
-What it draws
-- A plate above each card: a tier letter and a score. The card to take has a teal plate and a teal circle. The others are grey and dimmed.
+- A plate above each card with a tier letter and a score. The card to take has a teal plate and a teal circle, and the others are grey.
 - A teal RE-ROLL plate above the re-roll button when a re-roll is the better call.
-- A teal fill on each ability point the standard order buys this round.
-- On an imbue item, the ability to put it on: Imbue: <number> <ability>.
-- Hover a plate to see how its score adds up.
+- The rows that add up to a score when you hover its plate.
+- The ability to put an imbue item on, written on that item's plate.
+- A teal fill on each ability point the standard upgrade order buys this round.
 
-How it works
-- It reads the hero, the enemy heroes, the card names, the round, the re-roll count and your owned items from the game's own HUD. It reads no memory and sends nothing anywhere.
-- The scores come from match data of deadlock-api.com, packed into the mod. There is no network use.
-- English client only.
+It reads your hero, the enemy heroes, the card names, the round and your owned items from the game's own HUD. English client only.
 
 Install
-- Put pak06_dir.vpk in game/citadel/addons, or add the zip in Deadlock Mod Manager. If you already have a pak06, rename this one to the next free number.
-- The queue screen shows "SB helper {VERSION} loaded" top left when the mod is on.
 
-Files changed
-- Five Panorama layouts (the menu, the draft panel, the item tooltip, the sell popup, the quickbuy row), each the game's own file plus one script or one line.
+1. Close Deadlock.
+2. Put pak06_dir.vpk from the zip in game/citadel/addons, or add the zip in Deadlock Mod Manager.
+3. Start Deadlock. The queue screen shows "SB helper {VERSION} loaded" in the top left corner.
 
-Disclosure
-- This mod was written with AI-assisted coding (Claude Code). It was tested offline against a mock of the game's HUD.
+IMPORTANT: if another mod already uses pak06_dir.vpk, rename this one to the next free number, like pak07_dir.vpk.
 
-Known limits
-- An owned item the mod cannot name shows a line asking you to hover it in the item grid. Advice returns once it is named.
-- A game update that changes the patched layouts can break the mod. Remove it if the menu or the draft screen looks wrong.
+The mod patches the menu, the draft panel, the item tooltip, the sell popup, the quickbuy row and the imbue ability picker, so it can clash with another mod that changes one of those. This is a pre-release, and a game update can break it. Remove it if the menu or the draft screen looks wrong.
+
+Credits
+
+I built this with Claude Code (https://claude.com/claude-code). Match data comes from deadlock-api.com. Source and docs: https://github.com/Gidntsquia/deadlock-street-brawl-helper

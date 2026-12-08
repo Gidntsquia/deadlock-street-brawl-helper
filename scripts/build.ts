@@ -89,7 +89,7 @@ for (const [name, p] of Object.entries(patches)) {
   patched[name] = patchLayout(stripBanner(read(name)), { rootTag: rootTag(name), style: p.style, scripts: p.scripts.map(script), snippet: p.snippet });
 }
 
-// The CSDK resource compiler could not be run on this machine (see RESULT.md), so the compiled files are written
+// The CSDK resource compiler could not be run on this machine (see the wiki page Mod-How-It-Works), so the compiled files are written
 // by this repo: our nodes go into the layout tree of a copy of the game's own compiled layout.
 const rawDir = join(EXTRACTED, 'raw', 'panorama');
 const raw = (rel: string): Buffer => {
@@ -154,12 +154,17 @@ for (const mark of ['adviseDraft', 'unknownCeiling', 'breakdownRows']) if (!draf
 mkdirSync(DIST, { recursive: true });
 const zip = join(DIST, `sb-helper-${VERSION}.zip`);
 writeFileSync(zip, zipOne(INSTALL_NAME, readFileSync(vpk)));
-// The GameBanana upload folder: the zip, the description and the two screenshot slots. Nothing is uploaded.
+// The GameBanana upload folder, complete for a hand upload. Nothing is uploaded from here.
 const gb = join(DIST, 'gamebanana');
+rmSync(gb, { recursive: true, force: true });
 mkdirSync(gb, { recursive: true });
+const gbSrc = join(ROOT, 'gamebanana');
 writeFileSync(join(gb, `sb-helper-${VERSION}.zip`), readFileSync(zip));
-writeFileSync(join(gb, 'description.txt'), readFileSync(join(ROOT, 'gamebanana', 'description.txt'), 'utf8').replaceAll('{VERSION}', VERSION));
-writeFileSync(join(gb, 'screenshots.txt'), readFileSync(join(ROOT, 'gamebanana', 'screenshots.txt'), 'utf8'));
+for (const f of ['title.txt', 'description.txt', 'description.html', 'ai-usage.md', 'rules-checklist.md']) {
+  writeFileSync(join(gb, f), readFileSync(join(gbSrc, f), 'utf8').replaceAll('{VERSION}', VERSION));
+}
+for (const f of ['thumbnail.png', 'screenshot-1-draft.png', 'screenshot-2-reroll.png']) cpSync(join(ROOT, 'media', f), join(gb, f));
+cpSync(join(ROOT, 'docs', 'mod-draft.gif'), join(gb, 'mod-draft.gif'));
 console.log(`menu layout ${menu}, draft layout ${draft}, name layouts ${nameLayouts.join(', ')}, imbue picker ${picker}`);
 for (const [name, js] of Object.entries(scripts)) console.log(`script ${name}: ${Buffer.byteLength(js)} bytes`);
 console.log(`build/${INSTALL_NAME} ${sha256(vpk).slice(0, 16)}; dist/sb-helper-${VERSION}.zip; build stamp ${STAMP}`);

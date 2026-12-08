@@ -1,15 +1,60 @@
-# Deadlock Street Brawl mod (SB helper)
+# Deadlock Street Brawl Helper 🃏
 
-Draft advice on the Street Brawl draft screen: a plate above each card, the re-roll call, a teal mark on the ability points to buy and the ability to imbue, from in-game reads alone. Read `RESULT.md` for what it shows, how to install it and what to do; `CONFIRMED.md` lists the reads it relies on.
+<p align="center">
+  <img alt="One real Street Brawl draft at normal speed: the three cards land, then a score plate shows above each card with the advised one marked in teal" src="docs/mod-draft.gif">
+</p>
 
-- `npm run setup`: Source2Viewer-CLI into `tools/` (gitignored)
-- `npm run extract`: the game's `panorama/` and `abilities.vdata` into `extracted/` (gitignored; nothing of Valve's is committed)
-- `npm run build`: `build/pak06_dir.vpk`, `dist/sb-helper-<version>.zip` and `dist/gamebanana/`. Reads the app repo next to this one (`../deadlock-street-brawl-helper`, or `APP_DIR`) for the engine and its data
-- `npm run log:watch`: follows the game's `console.log` while the game runs and keeps the mod's lines in `logs/sbh-live.log` across game restarts
-- `npm run report`: after a match, copies the game's `console.log` to `logs/console-<date>-<time>.log` (ET), then writes `REPORT.md` and `report/screen-NN.png`; `npm run report -- <saved log>` reads a copy
-- `npm run pictures`: two pictures per draft from the OBS recording into `report/pictures/`
-- `npm run hooks`: rewrites the hooks section of `RESULT.md` from the extracted files
-- `npm run hashes`, `npm run install:direct`, `npm run uninstall`: the direct install route, with hash logs in `logs/`
-- `npm run check`: typecheck only. There are no tests for now; the mod is tested by hand in game
+A mod for [Deadlock](https://store.steampowered.com/app/1422450/Deadlock/)'s Street Brawl mode. It grades the three item cards of every draft on the draft screen itself, marks the one to take, and says when the set is worth a re-roll. Scores are built from Street Brawl matches since the 2026-11-26 patch from [deadlock-api.com](https://deadlock-api.com), for all 44 heroes. I built it with [Claude Code](https://claude.com/claude-code).
 
-Mod sources are in `src/` (`draft/` the draft script, `names/` the names script, `layout/` the snippets and stylesheet). The game is found at the path in `scripts/lib.ts`.
+This is a pre-release. The older Electron app, which read the draft from the screen and drew an overlay, lives on the [`electron-app`](https://github.com/Gidntsquia/deadlock-street-brawl-helper/tree/electron-app) branch.
+
+## Quickstart 🚀
+
+Requires Windows and the English game client. Get `sb-helper-<version>.zip` from the [latest pre-release](https://github.com/Gidntsquia/deadlock-street-brawl-helper/releases).
+
+1. Close Deadlock.
+2. Unzip `pak06_dir.vpk` into `game/citadel/addons` in your Deadlock folder, or add the zip in [Deadlock Mod Manager](https://deadlockmods.app/) with Add Local Mod.
+3. Start Deadlock. The queue screen shows `SB helper <version> loaded` in the top left corner.
+4. Play a Street Brawl match. The plates show on the first draft.
+
+IMPORTANT: if another mod already uses `pak06_dir.vpk`, rename this one to the next free number, like `pak07_dir.vpk`.
+
+To work on it (needs [Node.js](https://nodejs.org) 20 or newer and your own Deadlock install):
+
+```
+npm install
+npm run setup      # Downloads Source2Viewer-CLI into tools/
+npm run extract    # Copies the game's own layouts into extracted/
+npm run build      # Makes build/pak06_dir.vpk and dist/sb-helper-<version>.zip
+npm run report     # After a match: compares every logged draft with the app's engine
+npm run check      # Typecheck, lint, formatting and tests
+```
+
+## Features 🔬
+
+- Draws a plate above each card with a tier letter and a score. The card to take gets a teal plate and a teal circle, and the others go grey.
+- Shows a teal RE-ROLL plate above the re-roll button when a re-roll is the better call. It only does that while the game says a re-roll is left.
+- Reads your hero, the enemy heroes, the card names, the round and your owned items from the game's own HUD.
+- Shows how a score adds up when you hover its plate.
+- Adds an `Enhanced +n` cell to an enhanced card's plate.
+- Names the ability to put an imbue item on, and fills that option teal in the ability picker.
+- Fills each ability point the standard upgrade order buys this round in teal.
+- Counts a card's bonus item, and the owned item the card uses up, in the score.
+- Writes a line per draft to the game's `console.log`, which `npm run report` checks against the app's engine after a match.
+
+## Documentation 📚
+
+More details in the
+[wiki](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki):
+
+- [Mod Install](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Mod-Install) — the zip, both ways to install it, how to check it loaded
+- [Mod How It Works](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Mod-How-It-Works) — what is in the vpk, one draft step by step, the build
+- [Mod What A Script Can Read](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Mod-What-A-Script-Can-Read) — the HUD reads that work and the ones that don't
+- [Mod Confirmed In Game](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Mod-Confirmed-In-Game) — what has been seen in a real match
+- [Street Brawl Advisor](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Street-Brawl-Advisor) — the mode's rules, card scoring, re-roll maths
+- [Tier List](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Tier-List) — how the S/A/B/C grades are worked out
+
+## License 📄
+
+[MIT](LICENSE). Match data comes from [deadlock-api.com](https://deadlock-api.com);
+Deadlock is Valve's.
