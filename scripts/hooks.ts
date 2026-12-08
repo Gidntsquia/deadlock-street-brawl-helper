@@ -37,7 +37,15 @@ export function hooks(): string {
   const out: string[] = [];
 
   out.push(`### The card panel (\`panorama/${CARD}\`, whole file)\n`);
-  out.push(fence('xml', card.split('\n').filter((l) => !l.startsWith('<!--')).join('\n')));
+  out.push(
+    fence(
+      'xml',
+      card
+        .split('\n')
+        .filter((l) => !l.startsWith('<!--'))
+        .join('\n'),
+    ),
+  );
 
   out.push(`### Its ancestors\n`);
   out.push(`The cards are created by game code inside \`#OptionsContainer\`; no layout file places them. Chain from the card up, quoted with line numbers:\n`);
@@ -65,7 +73,11 @@ export function hooks(): string {
 
   const section = (title: string, file: string, layout: string, css: Rule[], cssFile: string): void => {
     const ids = all(layout, /\bid="([^"]+)"/g);
-    const layoutClasses = uniq(all(layout, /\bclass(?:es)?="([^"]*)"/g).flatMap((c) => c.split(/\s+/)).filter(Boolean));
+    const layoutClasses = uniq(
+      all(layout, /\bclass(?:es)?="([^"]*)"/g)
+        .flatMap((c) => c.split(/\s+/))
+        .filter(Boolean),
+    );
     const cssClasses = uniq(css.flatMap((r) => [...r.selector.matchAll(/\.([A-Za-z_][\w-]*)/g)].map((m) => m[1])));
     const stateClasses = cssClasses.filter((c) => !layoutClasses.includes(c));
     const first = (c: string): string => css.find((r) => new RegExp(`\\.${c}(?![\\w-])`).test(r.selector))?.selector ?? '';
@@ -80,7 +92,9 @@ export function hooks(): string {
     out.push(`Text tokens: ${tokens.map((v) => `\`${v}\``).join(', ') || 'none'}\n`);
     const srcs = all(layout, /\bsrc="([^"]+)"/g).filter((s) => !/\.vcss|\.vjs|\.vts/.test(s));
     const images = [...layout.matchAll(/<(?:Image|DOTAItemImage|CitadelItemImage)[^>]*>/g)].map((m) => m[0]);
-    out.push(`Image sources in the layout: ${srcs.map((s) => `\`${s}\``).join(', ') || 'none'}. Image panels: ${images.map((s) => `\`${s}\``).join(', ') || 'none'}${images.length && !srcs.length ? ' (no `src`: game code sets the picture)' : ''}\n`);
+    out.push(
+      `Image sources in the layout: ${srcs.map((s) => `\`${s}\``).join(', ') || 'none'}. Image panels: ${images.map((s) => `\`${s}\``).join(', ') || 'none'}${images.length && !srcs.length ? ' (no `src`: game code sets the picture)' : ''}\n`,
+    );
     const urls = css.flatMap((r) => [...r.body.matchAll(/url\(\s*"([^"]+)"\s*\)/g)].map((m) => `${m[1]}    /* ${r.selector} */`));
     out.push(`Image sources in the stylesheet:\n`);
     out.push(fence('', uniq(urls).join('\n') || 'none'));
@@ -118,7 +132,11 @@ export function hooks(): string {
     readdirSync(join(P, 'layout'), { recursive: true })
       .map(String)
       .filter((f) => f.endsWith('.xml'))
-      .flatMap((f) => [...readFileSync(join(P, 'layout', f), 'utf8').matchAll(/<include src="([^"]+\.(?:vjs|vts|js|ts)[^"]*)"/g)].map((m) => `panorama/layout/${f.replace(/\\/g, '/')}: ${m[1]}`)),
+      .flatMap((f) =>
+        [...readFileSync(join(P, 'layout', f), 'utf8').matchAll(/<include src="([^"]+\.(?:vjs|vts|js|ts)[^"]*)"/g)].map(
+          (m) => `panorama/layout/${f.replace(/\\/g, '/')}: ${m[1]}`,
+        ),
+      ),
   );
   out.push(`Layouts that include a script (${usedBy.length}); neither draft layout is among them:\n`);
   out.push(fence('', usedBy.sort().join('\n') || 'none'));

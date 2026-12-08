@@ -16,13 +16,21 @@ export const INSTALL_NAME = 'pak06_dir.vpk';
 /** Reduced CSDK 13 (community compiler kit), unpacked outside the repo. Override with CSDK_DIR. */
 export const CSDK = process.env.CSDK_DIR ?? '/mnt/d/sb-proof-tools/Reduced_CSDK_13';
 export const ADDON = 'sb_helper';
-/** The app repo (read only): the engine and its data are bundled from it. Override with APP_DIR. */
-export const APP = process.env.APP_DIR ?? resolve(ROOT, '..', 'deadlock-street-brawl-helper');
+/** Copies of the Electron app's engine and data files (branch electron-app), kept in this repo. Override with APP_DIR. */
+export const APP = process.env.APP_DIR ?? join(ROOT, 'vendor', 'app');
 
 /** A time as the US Eastern wall clock: `2026-12-07 01:42` (or `2026-12-07-0142` for a file name). */
 export function etStamp(d: Date, forFile = false): string {
   const p = Object.fromEntries(
-    new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
       .formatToParts(d)
       .map((x) => [x.type, x.value]),
   );

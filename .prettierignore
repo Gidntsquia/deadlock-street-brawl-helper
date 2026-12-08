@@ -1,0 +1,14 @@
+node_modules
+vendor
+data
+build
+dist
+extracted
+tools
+report
+logs
+plans
+docs
+package-lock.json
+src/layout
+*.md

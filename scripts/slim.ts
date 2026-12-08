@@ -28,7 +28,11 @@ export function cssClasses(vdata: string): Map<string, string> {
   return out;
 }
 
-const IMBUE_FLAGS = ['CITADEL_TARGET_ABILITY_BEHAVIOR_IMBUE_ACTIVE', 'CITADEL_TARGET_ABILITY_BEHAVIOR_IMBUE_ACTIVE_NON_ULT', 'CITADEL_TARGET_ABILITY_BEHAVIOR_IMBUE_MODIFIER_VALUE'];
+const IMBUE_FLAGS = [
+  'CITADEL_TARGET_ABILITY_BEHAVIOR_IMBUE_ACTIVE',
+  'CITADEL_TARGET_ABILITY_BEHAVIOR_IMBUE_ACTIVE_NON_ULT',
+  'CITADEL_TARGET_ABILITY_BEHAVIOR_IMBUE_MODIFIER_VALUE',
+];
 /** Item class name -> true when it cannot go on ability 4, for every item whose `m_TargetAbilityEffectsToApply` is an imbue flag. */
 export function imbueFlags(vdata: string): Map<string, boolean> {
   const out = new Map<string, boolean>();
@@ -97,7 +101,14 @@ export function fullData(): FullData {
     const m = /^(\d+)\.json$/.exec(f);
     if (m) analytics[m[1]] = json('analytics', 'brawl', f);
   }
-  return { items: json('items.json'), heroes: json('heroes.json'), abilities: json('abilities.json'), config: json('brawl-config.json'), tiers: json('analytics', 'brawl', 'tier-list.json'), analytics };
+  return {
+    items: json('items.json'),
+    heroes: json('heroes.json'),
+    abilities: json('abilities.json'),
+    config: json('brawl-config.json'),
+    tiers: json('analytics', 'brawl', 'tier-list.json'),
+    analytics,
+  };
 }
 
 export function fullInput(full: FullData, heroId: number): BrawlInput | null {

@@ -34,14 +34,21 @@ function only(what: string, names: string[]): string {
 }
 
 // The queue screen is the layout that defines the Play button. The draft is the layout whose top panel is the draft panel.
-const menu = only('main menu', layouts().filter((f) => /id="matchmakePartyPlay"/.test(read(f))));
-const draft = only('draft', layouts().filter((f) => /reroll/i.test(read(f)) && /<CitadelItemDraftPanel>/.test(read(f))));
+const menu = only(
+  'main menu',
+  layouts().filter((f) => /id="matchmakePartyPlay"/.test(read(f))),
+);
+const draft = only(
+  'draft',
+  layouts().filter((f) => /reroll/i.test(read(f)) && /<CitadelItemDraftPanel>/.test(read(f))),
+);
 // R9: the layouts that print an item's name beside its icon.
 const nameLayouts = ['tooltips/citadel_tooltip_mod_details.xml', 'popups/popup_sell_max_items.xml', 'hud_quickbuy_entry.xml'];
 for (const n of nameLayouts) if (!/id="(ModName|modNameToPurchase)"/.test(read(n))) throw new Error(`${n}: no item name label`);
 // The imbue picker: the popup with the four ability options.
 const picker = 'popups/popup_activated_ability_selection.xml';
-if (!/id="SignatureSlotMenu"/.test(read(picker)) || !/id="modNameToPurchase"/.test(read(picker))) throw new Error(`${picker}: no SignatureSlotMenu or item name label`);
+if (!/id="SignatureSlotMenu"/.test(read(picker)) || !/id="modNameToPurchase"/.test(read(picker)))
+  throw new Error(`${picker}: no SignatureSlotMenu or item name label`);
 const rootTag = (name: string): string => {
   const m = /<\/([A-Za-z_]+)>\s*<\/root>\s*$/.exec(read(name));
   if (!m) throw new Error(`${name}: top panel not found`);
@@ -64,9 +71,14 @@ const scripts: Record<string, string> = { [DRAFT]: await draftScript(), [NAMES]:
 const css = readFileSync(join(ROOT, 'src', 'layout', `${ADDON}.css`), 'utf8');
 // Never part of this mod: a purchase listener, a focus call, a listener or panel on a card.
 for (const [name, js] of Object.entries(scripts)) {
-  for (const bad of ['CitadelPurchaseModItem', 'CitadelShopModIconClickedInPurchasePanel', 'SetFocus']) if (js.includes(bad)) throw new Error(`${name} mentions ${bad}`);
+  for (const bad of ['CitadelPurchaseModItem', 'CitadelShopModIconClickedInPurchasePanel', 'SetFocus'])
+    if (js.includes(bad)) throw new Error(`${name} mentions ${bad}`);
 }
-const strings = [...Object.values(patches).map((p) => p.snippet ?? ''), readFileSync(join(ROOT, 'src', 'draft', 'main.ts'), 'utf8'), readFileSync(join(ROOT, 'src', 'draft', 'core.ts'), 'utf8')];
+const strings = [
+  ...Object.values(patches).map((p) => p.snippet ?? ''),
+  readFileSync(join(ROOT, 'src', 'draft', 'main.ts'), 'utf8'),
+  readFileSync(join(ROOT, 'src', 'draft', 'core.ts'), 'utf8'),
+];
 for (const s of strings) {
   const bad = badUiStrings(s);
   if (bad.length) throw new Error(`UI strings with a forbidden character: ${bad.join(' / ')}`);
@@ -96,7 +108,10 @@ const emit = (rel: string, data: Buffer): void => {
 };
 for (const [name, p] of Object.entries(patches)) {
   const rel = `layout/${name.replace(/\.xml$/, '.vxml_c')}`;
-  emit(`panorama/${rel}`, patchLayoutFile(raw(rel), { style: p.style ? res(p.style) : undefined, scripts: p.scripts.map((s) => res(script(s))), snippet: p.snippet }));
+  emit(
+    `panorama/${rel}`,
+    patchLayoutFile(raw(rel), { style: p.style ? res(p.style) : undefined, scripts: p.scripts.map((s) => res(script(s))), snippet: p.snippet }),
+  );
 }
 emit(`panorama/styles/${ADDON}.vcss_c`, compileStyle(css, ADDON, raw(`layout/${menu.replace(/\.xml$/, '.vxml_c')}`)));
 for (const [name, js] of Object.entries(scripts)) emit(`panorama/scripts/${name}.vjs_c`, compileScript(js, name, raw('scripts/async.vts_c')));

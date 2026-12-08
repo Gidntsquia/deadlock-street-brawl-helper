@@ -3,7 +3,7 @@
   "version": "0.4.0",
   "private": true,
   "type": "module",
-  "description": "Street Brawl advice mod: plates, re-roll call and pip marks in game, owned items read from the grid",
+  "description": "Street Brawl Helper: a Deadlock mod that grades the three item cards of every Street Brawl draft in game",
   "scripts": {
     "setup": "tsx scripts/setup.ts",
     "extract": "tsx scripts/extract.ts",
@@ -16,12 +16,18 @@
     "hashes": "tsx scripts/hashes.ts",
     "install:direct": "tsx scripts/install.ts",
     "uninstall": "tsx scripts/uninstall.ts",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit && npm run lint && npm run format && npm test",
+    "lint": "oxlint --deny-warnings",
+    "format": "prettier --check .",
+    "test": "tsx --test scripts/__tests__/*.test.ts src/draft/__tests__/*.test.ts"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "esbuild": "^0.28.2",
+    "oxlint": "^1.97.0",
+    "prettier": "^3.10.2",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0"
-  }
+  },
+  "license": "MIT"
 }

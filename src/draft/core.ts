@@ -134,7 +134,10 @@ function bonusAdjust(input: BrawlInput, r: Reads, at: number, item: AnyItem, bon
   const comps = componentsOf(input.items, item);
   const ownedItems = r.owned.map((id) => input.items.find((i) => i.id === id)).filter((i): i is AnyItem => !!i);
   // the highest tier first: with fewer bonus pictures than owned parts, the part nearest the card is the one used up
-  const lost = ownedItems.filter((i) => comps.has(i.class_name)).sort((a, b) => b.item_tier - a.item_tier).slice(0, bonus.length);
+  const lost = ownedItems
+    .filter((i) => comps.has(i.class_name))
+    .sort((a, b) => b.item_tier - a.item_tier)
+    .slice(0, bonus.length);
   const rows: { label: string; cents: number }[] = [];
   if (!lost.length) {
     rows.push({ label: 'Bonus not counted, replaced item not identified', cents: 0 });
@@ -163,7 +166,10 @@ function bonusAdjust(input: BrawlInput, r: Reads, at: number, item: AnyItem, bon
     if (n) rows.push({ label: `Bonus ${n.name}`, cents: Math.round(scoreOf(n.id) * 100) });
     else if (pools[k].length) {
       const mean = pools[k].reduce((a, i) => a + scoreOf(i.id), 0) / pools[k].length;
-      rows.push({ label: `Bonus, average of ${pools[k].length} tier ${l.item_tier}${bonus[k].active && pools[k].every((i) => i.is_active_item) ? ' active' : ''} items`, cents: Math.round(mean * 100) });
+      rows.push({
+        label: `Bonus, average of ${pools[k].length} tier ${l.item_tier}${bonus[k].active && pools[k].every((i) => i.is_active_item) ? ' active' : ''} items`,
+        cents: Math.round(mean * 100),
+      });
     }
     rows.push({ label: `Replaces ${l.name}${enh.has(l.id) ? ' (enhanced)' : ''}`, cents: -Math.round(scoreOf(l.id) * 100) });
   });
@@ -209,7 +215,9 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
     if (!ro) continue;
     p.score = ro.score;
     p.enhancedBonus = ro.enhancedBonus;
-    p.rows = breakdownRows(ro.parts, ro.score, ro.known, ro.enhancedBonus, ro.enhancedNote).map((row) => `${row.label} ${formatSigned(row.cents)}${row.note ? ` (${row.note})` : ''}`);
+    p.rows = breakdownRows(ro.parts, ro.score, ro.known, ro.enhancedBonus, ro.enhancedNote).map(
+      (row) => `${row.label} ${formatSigned(row.cents)}${row.note ? ` (${row.note})` : ''}`,
+    );
     const bonus = r.cards[p.slot - 1].bonus;
     if (bonus && bonus.length) {
       // the plate's score is the rows' sum, so the tooltip still adds up to it

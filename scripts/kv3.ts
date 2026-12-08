@@ -71,20 +71,6 @@ export interface Stats {
 
 const MAGIC5 = 0x4b563305;
 const TRAILER = 0xffeedd00;
-const SIZE: Record<number, number> = {
-  [T.BOOLEAN]: 1,
-  [T.INT8]: 1,
-  [T.UINT8]: 1,
-  [T.INT16]: 2,
-  [T.UINT16]: 2,
-  [T.INT32]: 4,
-  [T.UINT32]: 4,
-  [T.FLOAT]: 4,
-  [T.INT64]: 8,
-  [T.UINT64]: 8,
-  [T.DOUBLE]: 8,
-};
-
 export function lz4Decode(src: Buffer, size: number): Buffer {
   const out = Buffer.alloc(size);
   let i = 0;

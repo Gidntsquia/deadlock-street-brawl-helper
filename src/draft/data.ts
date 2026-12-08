@@ -78,7 +78,12 @@ export function inputFor(data: SlimData, heroId: number): BrawlInput | null {
     vs,
     enhanced_stats:
       st.eo || st.ep || data.po || data.pp
-        ? { only: unpack(data.ids, st.eo ?? []), plain: unpack(data.ids, st.ep ?? []), pooled_only: unpack(data.ids, data.po ?? []), pooled_plain: unpack(data.ids, data.pp ?? []) }
+        ? {
+            only: unpack(data.ids, st.eo ?? []),
+            plain: unpack(data.ids, st.ep ?? []),
+            pooled_only: unpack(data.ids, data.po ?? []),
+            pooled_plain: unpack(data.ids, data.pp ?? []),
+          }
         : null,
   };
   const input = { hero, abilities: data.abilities, items: data.items, analytics, config: data.config } as unknown as BrawlInput;

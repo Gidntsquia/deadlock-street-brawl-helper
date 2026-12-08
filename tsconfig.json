@@ -9,7 +9,7 @@
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "types": ["node"],
-    "paths": { "@app/*": ["../deadlock-street-brawl-helper/*"] }
+    "paths": { "@app/*": ["./vendor/app/*"] }
   },
   "include": ["scripts/**/*.ts", "src/draft/**/*.ts"]
 }

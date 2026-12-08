@@ -126,10 +126,20 @@ export interface Analysis {
 /** Lines REPORT.md prints whole under Diagnostics: what one match says about hover, pips, card timing and script cost. */
 export const DIAG_KINDS = ['start', 'api', 'state', 'set', 'card', 'plate', 'hover', 'reroll', 'pips', 'pipdump', 'imbue', 'picker', 'resume', 'perf'];
 
-const sameScores = (a: (number | null)[], b: (number | null)[]): boolean => a.length === b.length && a.every((x, i) => (x === null || b[i] === null ? x === b[i] : Math.abs(x - (b[i] as number)) < 0.011));
+const sameScores = (a: (number | null)[], b: (number | null)[]): boolean =>
+  a.length === b.length && a.every((x, i) => (x === null || b[i] === null ? x === b[i] : Math.abs(x - (b[i] as number)) < 0.011));
 
 export function analyse(lines: Line[], engine: AppCall = appEngine, lookup: ImbueLookup = imbueLookup): Analysis {
-  const a: Analysis = { lines: lines.length, drafts: [], picks: [], slots: [], seen: { reroll: false, pips: false, restart: false, hover: false, imbue: false, picker: false }, imbue: [], errors: [], diag: [] };
+  const a: Analysis = {
+    lines: lines.length,
+    drafts: [],
+    picks: [],
+    slots: [],
+    seen: { reroll: false, pips: false, restart: false, hover: false, imbue: false, picker: false },
+    imbue: [],
+    errors: [],
+    diag: [],
+  };
   let hero = 0;
   let load = 0;
   let firstOfLoad = true;
@@ -150,7 +160,16 @@ export function analyse(lines: Line[], engine: AppCall = appEngine, lookup: Imbu
       if (firstOfLoad && !v.redraw && (v.round > 1 || v.choice > 1 || a.drafts.length > 0)) a.seen.restart = true;
       firstOfLoad = false;
       if (v.hero) hero = v.hero;
-      const reads: Reads = { hero: v.hero, enemies: v.enemies ?? [], cards: v.cards ?? [], round: v.round, choice: v.choice, rerolls: v.rerolls ?? null, owned: v.owned ?? [], ownedEnhanced: v.ownedEnhanced ?? [] };
+      const reads: Reads = {
+        hero: v.hero,
+        enemies: v.enemies ?? [],
+        cards: v.cards ?? [],
+        round: v.round,
+        choice: v.choice,
+        rerolls: v.rerolls ?? null,
+        owned: v.owned ?? [],
+        ownedEnhanced: v.ownedEnhanced ?? [],
+      };
       const modHasCall = !/^none/.test(String(v.call));
       const app = modHasCall || reads.hero ? engine(reads) : null;
       a.drafts.push({
@@ -173,7 +192,14 @@ export function analyse(lines: Line[], engine: AppCall = appEngine, lookup: Imbu
         revealMs: typeof v.revealMs === 'number' ? v.revealMs : null,
       });
     } else if (l.kind === 'pick') a.picks.push({ draft: v.draft, name: v.name, slot: v.slot, enhanced: !!v.enhanced });
-    else if (l.kind === 'slot') slots.set(`${Math.max(1, load)}:${v.slot}:${v.cls}:${v.type}:${v.tier}`, { slot: v.slot, cls: v.cls, route: v.route, name: v.name ?? '', candidates: v.candidates ?? [] });
+    else if (l.kind === 'slot')
+      slots.set(`${Math.max(1, load)}:${v.slot}:${v.cls}:${v.type}:${v.tier}`, {
+        slot: v.slot,
+        cls: v.cls,
+        route: v.route,
+        name: v.name ?? '',
+        candidates: v.candidates ?? [],
+      });
     else if (l.kind === 'reroll' && v.plate) a.seen.reroll = true;
     else if (l.kind === 'pips' && Array.isArray(v.outlined) && v.outlined.length) a.seen.pips = true;
     else if (l.kind === 'hover') a.seen.hover = true;
@@ -225,18 +251,34 @@ export function screens(a: Analysis): string[][] {
   const named = a.slots.filter((s) => s.route !== 'none').length;
   const same = a.drafts.filter((d) => d.same).length;
   const slowest = a.drafts.filter((d) => !d.redraw).reduce((m, d) => Math.max(m, d.ms), 0);
-  out.push([`Drafts: ${same} of ${a.drafts.length} same as app`, `Slowest: ${slowest} ms`, `Plate delay: ${plateDelay(a)}`, `Owned: ${named} of ${a.slots.length} slots named`]);
+  out.push([
+    `Drafts: ${same} of ${a.drafts.length} same as app`,
+    `Slowest: ${slowest} ms`,
+    `Plate delay: ${plateDelay(a)}`,
+    `Owned: ${named} of ${a.slots.length} slots named`,
+  ]);
   const differ = a.drafts.filter((d) => !d.same);
   // one screen per imbue suggestion (at most 4 when drafts differ too), the differing drafts in what is left
   const imbueRoom = Math.min(a.imbue.length, differ.length ? 4 : MAX_SCREENS - 3);
   const room = MAX_SCREENS - 3 - imbueRoom;
   differ.slice(0, room).forEach((d, i) => {
-    const s = [`Draft: ${d.n}, round ${d.round} choice ${d.choice}`, `Cards: ${d.cards.join(', ')}`, `Mod: ${d.mod}`, `App: ${d.app}`, `Mod scores: ${nums(d.modScores)}`, `App scores: ${nums(d.appScores)}`];
+    const s = [
+      `Draft: ${d.n}, round ${d.round} choice ${d.choice}`,
+      `Cards: ${d.cards.join(', ')}`,
+      `Mod: ${d.mod}`,
+      `App: ${d.app}`,
+      `Mod scores: ${nums(d.modScores)}`,
+      `App scores: ${nums(d.appScores)}`,
+    ];
     if (i === room - 1 && differ.length > room) s.push(`More differing drafts: ${differ.length - room} in REPORT.md`);
     out.push(s);
   });
   a.imbue.slice(0, imbueRoom).forEach((r, i) => {
-    const s = [`Imbue item: ${r.item}`, `Suggested: ${r.bar} ${r.ability}`.trim(), ...r.stats.map((x) => `Ability ${x.bar}: ${x.ability}, ${x.matches} matches, ${pct(x.wins, x.matches)} win rate`)];
+    const s = [
+      `Imbue item: ${r.item}`,
+      `Suggested: ${r.bar} ${r.ability}`.trim(),
+      ...r.stats.map((x) => `Ability ${x.bar}: ${x.ability}, ${x.matches} matches, ${pct(x.wins, x.matches)} win rate`),
+    ];
     if (!r.stats.length) s.push('Abilities: no rows in data/imbue.json');
     if (i === imbueRoom - 1 && a.imbue.length > imbueRoom) s.push(`More imbue suggestions: ${a.imbue.length - imbueRoom} in REPORT.md`);
     out.push(s);
@@ -246,11 +288,27 @@ export function screens(a: Analysis): string[][] {
   const owned = [`By class: ${by('class')}`, `By icon name: ${by('localize')}`, `By tooltip: ${by('tooltip')}`, `Not named: ${unnamed.length}`];
   if (unnamed.length) owned.push(`First not named: slot ${unnamed[0].slot}, ${unnamed[0].candidates.slice(0, 3).join(' or ') || 'no item fits'}`);
   out.push(owned);
-  out.push([`Re-roll: ${yes(a.seen.reroll)}`, `Pip mark: ${yes(a.seen.pips)}`, `Imbue suggestion: ${yes(a.seen.imbue)}`, `Imbue picker: ${yes(a.seen.picker)}`, `Restart: ${yes(a.seen.restart)}`, `Hover: ${yes(a.seen.hover)}`]);
+  out.push([
+    `Re-roll: ${yes(a.seen.reroll)}`,
+    `Pip mark: ${yes(a.seen.pips)}`,
+    `Imbue suggestion: ${yes(a.seen.imbue)}`,
+    `Imbue picker: ${yes(a.seen.picker)}`,
+    `Restart: ${yes(a.seen.restart)}`,
+    `Hover: ${yes(a.seen.hover)}`,
+  ]);
   return out.map(fit);
 }
 
-const parsed = (a: Analysis, kind: string): any[] => a.diag.filter((d) => d.kind === kind).map((d) => { try { return JSON.parse(d.text); } catch { return {}; } });
+const parsed = (a: Analysis, kind: string): any[] =>
+  a.diag
+    .filter((d) => d.kind === kind)
+    .map((d) => {
+      try {
+        return JSON.parse(d.text);
+      } catch {
+        return {};
+      }
+    });
 /** One line on why a plate did or did not answer the mouse, from the api, plate, card and hover lines. */
 export function hoverVerdict(a: Analysis): string {
   const hov = parsed(a, 'hover');
@@ -269,10 +327,25 @@ export function pipVerdict(a: Analysis): string {
   const stops = new Map<string, number>();
   for (const p of pips)
     for (const d of p.diag ?? []) {
-      const stop = !d.slot ? 'no ability slot found' : !d.column ? 'slot found, no pip column' : !d.spare ? 'no spare panel' : !d.anchorAt ? 'column found, not placed on screen' : !d.rootAt ? 'the mod root is not placed' : !d.pill ? 'pill not found, overlay failed' : 'style refused and overlay failed';
+      const stop = !d.slot
+        ? 'no ability slot found'
+        : !d.column
+          ? 'slot found, no pip column'
+          : !d.spare
+            ? 'no spare panel'
+            : !d.anchorAt
+              ? 'column found, not placed on screen'
+              : !d.rootAt
+                ? 'the mod root is not placed'
+                : !d.pill
+                  ? 'pill not found, overlay failed'
+                  : 'style refused and overlay failed';
       stops.set(stop, (stops.get(stop) ?? 0) + 1);
     }
-  const walk = pips.map((p) => p.walk).filter(Boolean).at(-1);
+  const walk = pips
+    .map((p) => p.walk)
+    .filter(Boolean)
+    .at(-1);
   return `Pips: ${marked} of ${pips.length} pip lines marked a pill.${stops.size ? ` Search stopped at: ${[...stops].map(([k, n]) => `${k} (${n})`).join(', ')}.` : ''}${walk ? ` Last walk: ${walk.walked} panels, ${walk.roots} abilities panels, ${walk.slots} slots with pips, ${walk.outside} outside, ${walk.ms} ms.` : ''}`;
 }
 const cell = (s: string): string => s.replace(/\|/g, '/').replace(/\n/g, ' ');
@@ -282,7 +355,12 @@ export function reportMd(a: Analysis, source: string, when: string): string {
   if (!a.lines) return out.concat([NO_LINES, '']).join('\n');
   const sc = screens(a);
   out.push(...sc[0].map((l) => `- ${l}`), ...sc[sc.length - 2].map((l) => `- ${l}`), ...sc[sc.length - 1].map((l) => `- ${l}`), '');
-  out.push('## Drafts', '', '| start | draft | at | round | choice | cards | re-rolls | owned ids | mod call | app call | mod scores | app scores | same | ms | reveal ms |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  out.push(
+    '## Drafts',
+    '',
+    '| start | draft | at | round | choice | cards | re-rolls | owned ids | mod call | app call | mod scores | app scores | same | ms | reveal ms |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+  );
   for (const d of a.drafts) {
     out.push(
       `| ${d.load} | ${d.n}${d.redraw ? ' (redraw)' : ''} | ${d.at} | ${d.round} | ${d.choice} | ${cell(d.cards.join(', '))} | ${d.rerolls ?? 'unread'} | ${d.owned.join(' ') || 'none'} | ${cell(d.mod)} | ${cell(d.app)} | ${nums(d.modScores)} | ${nums(d.appScores)} | ${d.same ? 'yes' : '**no**'} | ${d.ms} | ${d.revealMs ?? 'none'} |`,
@@ -290,13 +368,31 @@ export function reportMd(a: Analysis, source: string, when: string): string {
   }
   out.push('', '## Picks', '', a.picks.length ? '| draft | card | slot | enhanced |\n| --- | --- | --- | --- |' : 'No pick line.');
   for (const p of a.picks) out.push(`| ${p.draft} | ${cell(p.name)} | ${p.slot} | ${p.enhanced ? 'yes' : 'no'} |`);
-  out.push('', '## Imbue suggestions', '', a.imbue.length ? '| hero | item | suggested | picker | matches and win rate per ability |\n| --- | --- | --- | --- | --- |' : 'No imbue line.');
-  for (const r of a.imbue) out.push(`| ${r.hero} | ${cell(r.item)} | ${r.bar} ${cell(r.ability)} | ${r.picker ? 'seen' : 'not seen'} | ${cell(r.stats.map((x) => `${x.bar} ${x.ability}: ${x.matches}, ${pct(x.wins, x.matches)}`).join('; ')) || 'no rows'} |`);
-  out.push('', '## Owned slots', '', a.slots.length ? '| slot | icon class | route | name | candidates when not named |\n| --- | --- | --- | --- | --- |' : 'No slot line.');
+  out.push(
+    '',
+    '## Imbue suggestions',
+    '',
+    a.imbue.length ? '| hero | item | suggested | picker | matches and win rate per ability |\n| --- | --- | --- | --- | --- |' : 'No imbue line.',
+  );
+  for (const r of a.imbue)
+    out.push(
+      `| ${r.hero} | ${cell(r.item)} | ${r.bar} ${cell(r.ability)} | ${r.picker ? 'seen' : 'not seen'} | ${cell(r.stats.map((x) => `${x.bar} ${x.ability}: ${x.matches}, ${pct(x.wins, x.matches)}`).join('; ')) || 'no rows'} |`,
+    );
+  out.push(
+    '',
+    '## Owned slots',
+    '',
+    a.slots.length ? '| slot | icon class | route | name | candidates when not named |\n| --- | --- | --- | --- | --- |' : 'No slot line.',
+  );
   for (const s of a.slots) out.push(`| ${s.slot} | ${s.cls} | ${s.route} | ${cell(s.name)} | ${cell(s.candidates.join(', '))} |`);
   out.push('', '## Diagnostics', '', hoverVerdict(a), pipVerdict(a), '');
   const kinds = DIAG_KINDS.filter((k) => a.diag.some((d) => d.kind === k));
-  out.push(`Lines by kind: ${kinds.map((k) => `${k} ${a.diag.filter((d) => d.kind === k).length}`).join(', ') || 'none'}. \`t\` is ms since the script loaded.`, '', '| at | kind | line |', '| --- | --- | --- |');
+  out.push(
+    `Lines by kind: ${kinds.map((k) => `${k} ${a.diag.filter((d) => d.kind === k).length}`).join(', ') || 'none'}. \`t\` is ms since the script loaded.`,
+    '',
+    '| at | kind | line |',
+    '| --- | --- | --- |',
+  );
   for (const d of a.diag) out.push(`| ${d.at} | ${d.kind} | ${cell(d.text.length > 3000 ? d.text.slice(0, 3000) + ' (cut)' : d.text)} |`);
   if (a.errors.length) out.push('', '## Script errors', '', ...a.errors.map((e) => `- ${cell(e)}`));
   out.push('');
@@ -337,7 +433,15 @@ export function keepCopy(src: string, dir: string): { path: string; fresh: boole
 }
 
 /** Writes REPORT.md and the screens' pages; `shoot` turns one page into a PNG. Returns the PNG paths. */
-export function writeReport(text: string | null, source: string, outDir: string, mdPath: string, shoot: (base: string, html: string) => void, engine: AppCall = appEngine, lookup: ImbueLookup = imbueLookup): { a: Analysis; pngs: string[] } {
+export function writeReport(
+  text: string | null,
+  source: string,
+  outDir: string,
+  mdPath: string,
+  shoot: (base: string, html: string) => void,
+  engine: AppCall = appEngine,
+  lookup: ImbueLookup = imbueLookup,
+): { a: Analysis; pngs: string[] } {
   const a = analyse(text === null ? [] : parseLog(text), engine, lookup);
   writeFileSync(mdPath, reportMd(a, source, `${etStamp(new Date())} ET`));
   mkdirSync(outDir, { recursive: true });

@@ -23,7 +23,9 @@ export function diffStates(a: AddonState, b: AddonState): string[] {
 
 export function firstLog(): AddonState | null {
   const dir = join(ROOT, 'logs');
-  const logs = readdirSync(dir).filter((f) => f.startsWith('addons-') && f.endsWith('-baseline.json')).sort();
+  const logs = readdirSync(dir)
+    .filter((f) => f.startsWith('addons-') && f.endsWith('-baseline.json'))
+    .sort();
   return logs.length ? JSON.parse(readFileSync(join(dir, logs[0]), 'utf8')).files : null;
 }
 

@@ -103,7 +103,13 @@ export function patchAst(doc: Node, p: AstPatch): void {
   const include = (name: string): Node =>
     obj([
       ['eType', str('INCLUDE')],
-      ['child', obj([['eType', str('REFERENCE_COMPILED')], ['name', str(name)]])],
+      [
+        'child',
+        obj([
+          ['eType', str('REFERENCE_COMPILED')],
+          ['name', str(name)],
+        ]),
+      ],
       ['sourceLineColumn', lineCol(4)],
     ]);
   const panel = (el: XmlEl, depth: number): Node => {
@@ -112,7 +118,13 @@ export function patchAst(doc: Node, p: AstPatch): void {
         obj([
           ['eType', str('PANEL_ATTRIBUTE')],
           ['name', str(name)],
-          ['child', obj([['eType', str('PANEL_ATTRIBUTE_VALUE')], ['name', str(value)]])],
+          [
+            'child',
+            obj([
+              ['eType', str('PANEL_ATTRIBUTE_VALUE')],
+              ['name', str(value)],
+            ]),
+          ],
         ]),
       ),
     ];
@@ -223,7 +235,10 @@ export function minifyCss(css: string): string {
       .map((d) => {
         const i = d.indexOf(':');
         if (i < 0) throw new Error(`stylesheet: bad declaration "${d}"`);
-        return `${d.slice(0, i).trim()}: ${d.slice(i + 1).trim().replace(/\s+/g, ' ')};`;
+        return `${d.slice(0, i).trim()}: ${d
+          .slice(i + 1)
+          .trim()
+          .replace(/\s+/g, ' ')};`;
       });
     out += `${selector}{${decls.join('')}}`;
   }

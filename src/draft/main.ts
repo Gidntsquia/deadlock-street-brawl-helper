@@ -2,7 +2,30 @@
 // it and draws the plates, the re-roll call, the imbue suggestion and the pip marks. It adds no listener and no panel to a card, never
 // listens to a purchase event and never takes focus: everything it draws sits in its own panel beside the cards.
 import slim from '@slim';
-import { bonusText, callFor, choiceOf, gradesOf, imbueStats, imbueText, itemByName, nameSlots, pillsFor, plateWidth, platesTouch, suggestImbue, rerollsOf, roundOf, scoreText, enhancedText, unnamedLine, type BonusRead, type Call, type Reads, type SlotName, type SlotRead } from './core.ts';
+import {
+  bonusText,
+  callFor,
+  choiceOf,
+  gradesOf,
+  imbueStats,
+  imbueText,
+  itemByName,
+  nameSlots,
+  pillsFor,
+  plateWidth,
+  platesTouch,
+  suggestImbue,
+  rerollsOf,
+  roundOf,
+  scoreText,
+  enhancedText,
+  unnamedLine,
+  type BonusRead,
+  type Call,
+  type Reads,
+  type SlotName,
+  type SlotRead,
+} from './core.ts';
 import { inputFor, tierData, type SlimData } from './data.ts';
 
 declare const $: any;
@@ -84,7 +107,10 @@ const setText = (p: Panel, t: string): void => {
 
 /** One log line, cut in parts of 400 characters: `SBH <kind> <part>/<parts>: <text>`. */
 function say(kind: string, value: unknown): void {
-  const s = typeof value === 'string' ? value : JSON.stringify(value && typeof value === 'object' && !Array.isArray(value) ? { t: Date.now() - t0, ...(value as object) } : value);
+  const s =
+    typeof value === 'string'
+      ? value
+      : JSON.stringify(value && typeof value === 'object' && !Array.isArray(value) ? { t: Date.now() - t0, ...(value as object) } : value);
   const parts = Math.max(1, Math.ceil(s.length / 400));
   for (let i = 0; i < parts; i++) tryGet(() => $.Msg(`SBH ${kind} ${i + 1}/${parts}: ${s.slice(i * 400, (i + 1) * 400)}`));
 }
@@ -275,13 +301,48 @@ function ownedSlots(): SlotRead[] {
     const tierBox = find(icon, 'TierContainer') || box;
     for (const label of kids(tierBox)) for (let t = 1; t <= 5; t++) if (has(label, `ModTierLevel${t}`)) tier = t;
     const loc = tryGet(() => $.Localize('{s:mod_name}', icon));
-    out.push({ i, cls, type, tier, active: has(icon, 'isActiveItem'), enhanced: has(icon, 'isEnhanced'), localized: typeof loc === 'string' && !/[{}#]/.test(loc) ? loc.trim() : '' });
+    out.push({
+      i,
+      cls,
+      type,
+      tier,
+      active: has(icon, 'isActiveItem'),
+      enhanced: has(icon, 'isEnhanced'),
+      localized: typeof loc === 'string' && !/[{}#]/.test(loc) ? loc.trim() : '',
+    });
   }
   return out;
 }
 /** Names the game's own code uses near its item icon code (client.dll strings): classes it may set, and attribute names it may write. */
-const ICON_FLAGS = ['isPassiveItem', 'isActivatedAbility', 'HasComponents', 'isComponent', 'isImbueItem', 'usedAsComponent', 'hasUpgradeLevel', 'isCorrupted', 'IsNewItem', 'disabledFromPurchasing', 'OnCooldown', 'OffCooldown'];
-const ICON_ATTRS = ['abilityClass', 'ItemType', 'ItemTier', 'modCategory', 'ModTierLevel', 'ParentPanelName', 'CooldownClass', 'flex_slot_type', 'context', 'AbilityID', 'ability_id', 'item_id', 'itemid'];
+const ICON_FLAGS = [
+  'isPassiveItem',
+  'isActivatedAbility',
+  'HasComponents',
+  'isComponent',
+  'isImbueItem',
+  'usedAsComponent',
+  'hasUpgradeLevel',
+  'isCorrupted',
+  'IsNewItem',
+  'disabledFromPurchasing',
+  'OnCooldown',
+  'OffCooldown',
+];
+const ICON_ATTRS = [
+  'abilityClass',
+  'ItemType',
+  'ItemTier',
+  'modCategory',
+  'ModTierLevel',
+  'ParentPanelName',
+  'CooldownClass',
+  'flex_slot_type',
+  'context',
+  'AbilityID',
+  'ability_id',
+  'item_id',
+  'itemid',
+];
 /** For the log: which of those read on one owned slot, on the icon or any panel under it. Decides what a later build may name items by. */
 function slotExtra(i: number): { flags: string[]; attrs: string[] } {
   const grid = hudPanel('ModPurchasedPanelUniversal');
@@ -319,9 +380,29 @@ function bonusOf(card: Panel): Record<string, unknown>[] | undefined {
     const cls: string[] = [];
     if (img) {
       for (const c of CLASS_NAMES) if (c && has(img, c)) cls.push(c);
-      for (const c of ['isActiveItem', 'isIconEnhanced', 'isEnhanced', 'isWeapon', 'isArmor', 'isTech', 'ModTier1', 'ModTier2', 'ModTier3', 'ModTier4', 'ModTier5']) if (has(img, c)) cls.push(c);
+      for (const c of [
+        'isActiveItem',
+        'isIconEnhanced',
+        'isEnhanced',
+        'isWeapon',
+        'isArmor',
+        'isTech',
+        'ModTier1',
+        'ModTier2',
+        'ModTier3',
+        'ModTier4',
+        'ModTier5',
+      ])
+        if (has(img, c)) cls.push(c);
     }
-    out.push({ n, found: !!img, cls, w: tryGet(() => img.contentwidth), h: tryGet(() => img.contentheight), name: tryGet(() => $.Localize(`{s:bonus_mod_name_${n}}`, card)) });
+    out.push({
+      n,
+      found: !!img,
+      cls,
+      w: tryGet(() => img.contentwidth),
+      h: tryGet(() => img.contentheight),
+      name: tryGet(() => $.Localize(`{s:bonus_mod_name_${n}}`, card)),
+    });
   }
   return out.length ? out : undefined;
 }
@@ -443,7 +524,8 @@ function layout(cards: Panel[]): void {
     place(ui.veil[i], { x: Math.round(cx), y: Math.round(cy), w: d, h: d });
     place(ui.ring[i], { x: Math.round(cx) - 3, y: Math.round(cy) - 3, w: d + 6, h: d + 6 });
     bottom = Math.max(bottom, b.y + b.h - o.y);
-    if (hovered === i + 1) place(ui.tip, { x: b.x - o.x + Math.round((b.w - tipW) / 2), y: Math.round(cy), w: tipW, h: 26 * (1 + (shown.call?.plates[i].rows.length ?? 0)) + 12 });
+    if (hovered === i + 1)
+      place(ui.tip, { x: b.x - o.x + Math.round((b.w - tipW) / 2), y: Math.round(cy), w: tipW, h: 26 * (1 + (shown.call?.plates[i].rows.length ?? 0)) + 12 });
   }
   const btn = relPos(find(ctx, 'ReRollButton'));
   if (btn) {
@@ -462,7 +544,15 @@ function draw(cards: Panel[]): void {
   const cells = [0, 1, 2].map((i) => {
     const p = call ? call.plates[i] : null;
     const im = shown!.imbue[i];
-    return p ? [p.grade, scoreText(p.score), p.enhanced && p.score !== null ? enhancedText(p.enhancedBonus) : '', p.bonus !== null && p.score !== null ? bonusText(p.bonus, p.bonusCounted) : '', im ? imbueText(im.bar, im.ability, false) : ''] : [];
+    return p
+      ? [
+          p.grade,
+          scoreText(p.score),
+          p.enhanced && p.score !== null ? enhancedText(p.enhancedBonus) : '',
+          p.bonus !== null && p.score !== null ? bonusText(p.bonus, p.bonusCounted) : '',
+          im ? imbueText(im.bar, im.ability, false) : '',
+        ]
+      : [];
   });
   const short = platesTouch(
     [0, 1, 2].map((i) => {
@@ -755,7 +845,34 @@ function flashOf(box: Panel): Panel {
   return kids(box).find((k) => has(k, 'upgradeReadyFlash')) ?? null;
 }
 /** Game classes a pill or its ability may carry while it can be bought: logged so the look that hid the mark gets a name. */
-const UPGRADE_CLS = ['canAffordUpgrade', 'canUnlock', 'canUpgrade', 'CanUpgrade', 'can_upgrade', 'canAfford', 'CanAfford', 'upgradeAvailable', 'UpgradeAvailable', 'canLevelUp', 'CanLevelUp', 'available', 'Available', 'purchasable', 'canPurchase', 'CanPurchase', 'highlight', 'Highlight', 'pulse', 'active', 'unlockable', 'Unlockable', 'nextUpgrade', 'NextUpgrade', 'hasPoints', 'HasPoints'];
+const UPGRADE_CLS = [
+  'canAffordUpgrade',
+  'canUnlock',
+  'canUpgrade',
+  'CanUpgrade',
+  'can_upgrade',
+  'canAfford',
+  'CanAfford',
+  'upgradeAvailable',
+  'UpgradeAvailable',
+  'canLevelUp',
+  'CanLevelUp',
+  'available',
+  'Available',
+  'purchasable',
+  'canPurchase',
+  'CanPurchase',
+  'highlight',
+  'Highlight',
+  'pulse',
+  'active',
+  'unlockable',
+  'Unlockable',
+  'nextUpgrade',
+  'NextUpgrade',
+  'hasPoints',
+  'HasPoints',
+];
 function upgradeCls(m: PipMark): string {
   const out: string[] = [];
   let q = m.box;
@@ -850,7 +967,15 @@ function markPips(hero: number, round: number, n: number, retry = 0): void {
       m.over = k < 0 ? null : ui.pip[k];
       if (!m.anchor || !m.over || !placeOver(m)) {
         missing.push({ pip, why });
-        diag.push({ pip, slot: !!slots[w.ability], column: !!column, pill: !!box, spare: !!m.over, anchorAt: round1(m.anchor ? absPos(m.anchor) : null), rootAt: round1(absPos(ui.root)) });
+        diag.push({
+          pip,
+          slot: !!slots[w.ability],
+          column: !!column,
+          pill: !!box,
+          spare: !!m.over,
+          anchorAt: round1(m.anchor ? absPos(m.anchor) : null),
+          rootAt: round1(absPos(ui.root)),
+        });
         continue;
       }
       setText(ui.pipCost[k], String(PIP_COST[w.tier - 1]));
@@ -868,7 +993,19 @@ function markPips(hero: number, round: number, n: number, retry = 0): void {
     visible: tryGet(() => (m.how === 'style' ? m.box : m.over).visible),
     cls: upgradeCls(m) || undefined,
   }));
-  say('pips', { draft: n, retry: retry || undefined, round, want: want.map((w) => `${w.ability + 1}:${w.tier}`), outlined, bought, missing, walk: pipWalk, where, refused: refused.length ? refused.filter((k, i) => refused.indexOf(k) === i) : undefined, diag: diag.length ? diag : undefined });
+  say('pips', {
+    draft: n,
+    retry: retry || undefined,
+    round,
+    want: want.map((w) => `${w.ability + 1}:${w.tier}`),
+    outlined,
+    bought,
+    missing,
+    walk: pipWalk,
+    where,
+    refused: refused.length ? refused.filter((k, i) => refused.indexOf(k) === i) : undefined,
+    diag: diag.length ? diag : undefined,
+  });
   if (!retry) {
     pipRetry = missing.length ? { hero, round, n, due: [1000, 3000, 8000].map((ms) => Date.now() + ms), k: 0 } : null;
     if (missing.length) pipDump(n);
@@ -936,8 +1073,72 @@ const stale = [false, false, false];
 let loggedPick = '';
 let lastSlotLog = '';
 let iconProbed = 0;
-const ATTR_TRY = ['abilityname', 'ability_name', 'itemname', 'item_name', 'ability', 'item', 'itemid', 'item_id', 'abilityid', 'ability_id', 'modname', 'mod_name', 'mod', 'modid', 'mod_id', 'upgrade', 'upgradeid', 'upgrade_id', 'name', 'class', 'classname', 'subclass', 'subclassid', 'entindex', 'slot', 'src', 'image', 'tooltip', 'token', 'loc', 'id'];
-const VAR_TRY = ['mod_name', 'item_name', 'ability_name', 'name', 'itemname', 'abilityname', 'upgrade_name', 'mod', 'item', 'ability', 'title', 'desc', 'description', 'mod_desc', 'item_id', 'ability_id', 'tier', 'cost', 'modName', 'upgradeName', 'upgradeTier', 'upgrade_desc', 'upgrade_stats', 'recent_mod_name', 'quick_buy_item_name', 'quickbuy_item_name', 'level_item_text', 'mod_cost', 'item_cost', 'mod_level', 'mods_value'].flatMap((k) => [`{s:${k}}`, `{i:${k}}`, `{d:${k}}`]);
+const ATTR_TRY = [
+  'abilityname',
+  'ability_name',
+  'itemname',
+  'item_name',
+  'ability',
+  'item',
+  'itemid',
+  'item_id',
+  'abilityid',
+  'ability_id',
+  'modname',
+  'mod_name',
+  'mod',
+  'modid',
+  'mod_id',
+  'upgrade',
+  'upgradeid',
+  'upgrade_id',
+  'name',
+  'class',
+  'classname',
+  'subclass',
+  'subclassid',
+  'entindex',
+  'slot',
+  'src',
+  'image',
+  'tooltip',
+  'token',
+  'loc',
+  'id',
+];
+const VAR_TRY = [
+  'mod_name',
+  'item_name',
+  'ability_name',
+  'name',
+  'itemname',
+  'abilityname',
+  'upgrade_name',
+  'mod',
+  'item',
+  'ability',
+  'title',
+  'desc',
+  'description',
+  'mod_desc',
+  'item_id',
+  'ability_id',
+  'tier',
+  'cost',
+  'modName',
+  'upgradeName',
+  'upgradeTier',
+  'upgrade_desc',
+  'upgrade_stats',
+  'recent_mod_name',
+  'quick_buy_item_name',
+  'quickbuy_item_name',
+  'level_item_text',
+  'mod_cost',
+  'item_cost',
+  'mod_level',
+  'mods_value',
+].flatMap((k) => [`{s:${k}}`, `{i:${k}}`, `{d:${k}}`]);
 function iconTree(root: any): any[] {
   const out: any[] = [];
   const stack = [root];
@@ -964,10 +1165,25 @@ function step(): void {
   watchPips(rt);
   const hero = localHero();
   if (rt !== perfRound) {
-    if (perfRound !== null) say('perf', { round: perfRound, steps: perf.steps, avgMs: perf.steps ? Math.round((perf.sum / perf.steps) * 100) / 100 : 0, maxMs: perf.max, over8ms: perf.slow });
+    if (perfRound !== null)
+      say('perf', {
+        round: perfRound,
+        steps: perf.steps,
+        avgMs: perf.steps ? Math.round((perf.sum / perf.steps) * 100) / 100 : 0,
+        maxMs: perf.max,
+        over8ms: perf.slow,
+      });
     perf.steps = perf.sum = perf.max = perf.slow = 0;
     perfRound = rt;
-    say('state', { round: rt, hero, enemies: enemyHeroes(), count: text(find(ctx, 'CountLabel')), rerolls: text(find(ctx, 'ReRollCount')), visible: tryGet(() => ctx.visible), noDrafts: has(ctx, 'NoDraftsAvailable') });
+    say('state', {
+      round: rt,
+      hero,
+      enemies: enemyHeroes(),
+      count: text(find(ctx, 'CountLabel')),
+      rerolls: text(find(ctx, 'ReRollCount')),
+      visible: tryGet(() => ctx.visible),
+      noDrafts: has(ctx, 'NoDraftsAvailable'),
+    });
   }
   if (hero && hero !== warmHero) {
     // build the hero's engine input before the first draft needs it
@@ -983,7 +1199,16 @@ function step(): void {
   busy = open && !!key;
   if (key !== lastKey) {
     // every change of the three names: a new set, a re-roll (names change while the plates are up) or the cards going
-    say('set', { from: lastKey ? lastKey.split('|') : [], to: names, open, platesUp: !!shown, picked: !!lastKey && lastKey === spentKey, count: text(find(ctx, 'CountLabel')), rerolls: text(find(ctx, 'ReRollCount')), round: rt });
+    say('set', {
+      from: lastKey ? lastKey.split('|') : [],
+      to: names,
+      open,
+      platesUp: !!shown,
+      picked: !!lastKey && lastKey === spentKey,
+      count: text(find(ctx, 'CountLabel')),
+      rerolls: text(find(ctx, 'ReRollCount')),
+      round: rt,
+    });
     cardLines = 0;
     lastKey = key;
     keyAt = Date.now();
@@ -1002,14 +1227,21 @@ function step(): void {
     const cls = CARD_CLS.filter((k) => has(c, k)).join(' ') + (hoverStyle(c) ? ' :hover' : '');
     if (cls === cardState[i]) return;
     cardState[i] = cls;
-    if (cardLines++ < 60) say('card', { slot: i + 1, cls, name: names[i], ms: Date.now() - keyAt, plates: !!shown, cursor: cls.indexOf(':hover') >= 0 ? (cursor() ?? undefined) : undefined });
+    if (cardLines++ < 60)
+      say('card', {
+        slot: i + 1,
+        cls,
+        name: names[i],
+        ms: Date.now() - keyAt,
+        plates: !!shown,
+        cursor: cls.indexOf(':hover') >= 0 ? (cursor() ?? undefined) : undefined,
+      });
   });
   cards.forEach((c, i) => {
     if (!has(c, 'reveal') && (has(c, 'hidden') || has(c, 'anticipation') || has(c, 'dismiss'))) {
       revealOn[i] = 0;
       if (!has(c, 'dismiss')) sawAway = true;
-    }
-    else if (!revealOn[i]) revealOn[i] = Date.now();
+    } else if (!revealOn[i]) revealOn[i] = Date.now();
   });
   revealAt = cards.length === 3 && revealOn.every(Boolean) ? Math.max(revealOn[0], revealOn[1], revealOn[2]) : 0;
   let gone = false;
@@ -1026,7 +1258,15 @@ function step(): void {
       loggedPick = key;
       const picks = pickedNames();
       if (names[i] && picks.indexOf(names[i]) < 0) tryGet(() => hud().SetAttributeString(PICKS_ATTR, [...picks, names[i]].slice(-60).join('|')));
-      say('pick', { draft: draftN, name: names[i], slot: i + 1, enhanced: has(c, 'isEnhanced'), round: roundOf(rt), choice: choiceOf(text(find(ctx, 'CountLabel'))), bonus: bonusOf(c) });
+      say('pick', {
+        draft: draftN,
+        name: names[i],
+        slot: i + 1,
+        enhanced: has(c, 'isEnhanced'),
+        round: roundOf(rt),
+        choice: choiceOf(text(find(ctx, 'CountLabel'))),
+        bonus: bonusOf(c),
+      });
     }
   });
   if (gone && key) spentKey = key;
@@ -1053,7 +1293,18 @@ function step(): void {
   const slots = slotsCache;
   const seen = seenNames();
   const picked = pickedNames();
-  const sig = [key, enh, countText, rerollText, depleted, rt, hero, slots.map((s) => `${s.i}${s.cls}${s.type}${s.tier}${s.active}${s.enhanced}${s.localized}`).join(','), seen.join(','), picked.join(',')].join('~');
+  const sig = [
+    key,
+    enh,
+    countText,
+    rerollText,
+    depleted,
+    rt,
+    hero,
+    slots.map((s) => `${s.i}${s.cls}${s.type}${s.tier}${s.active}${s.enhanced}${s.localized}`).join(','),
+    seen.join(','),
+    picked.join(','),
+  ].join('~');
   if (shown && shown.sig === sig) {
     layout(cards);
     pollHover();
@@ -1071,11 +1322,30 @@ function step(): void {
       tryGet(() => hud().SetAttributeString(PICKS_ATTR, ''));
     }
   }
-  const named: SlotName[] = nameSlots(data.classes, nameOf, slots, round === 1 && choice === 1 && isNew ? [] : seen, round === 1 && choice === 1 && isNew ? [] : picked);
+  const named: SlotName[] = nameSlots(
+    data.classes,
+    nameOf,
+    slots,
+    round === 1 && choice === 1 && isNew ? [] : seen,
+    round === 1 && choice === 1 && isNew ? [] : picked,
+  );
   const slotLog = named.map((s) => `${s.i}:${s.cls || 'item_passive'}:${s.route}:${s.name}`).join(',');
   if (slotLog !== lastSlotLog) {
     lastSlotLog = slotLog;
-    for (const s of named) say('slot', { draft: draftN, slot: s.i, cls: s.cls || 'item_passive', type: s.type, tier: s.tier, active: s.active, enhanced: s.enhanced, route: s.route, name: s.name, candidates: s.route === 'none' ? s.candidates : undefined, ...slotExtra(s.i) });
+    for (const s of named)
+      say('slot', {
+        draft: draftN,
+        slot: s.i,
+        cls: s.cls || 'item_passive',
+        type: s.type,
+        tier: s.tier,
+        active: s.active,
+        enhanced: s.enhanced,
+        route: s.route,
+        name: s.name,
+        candidates: s.route === 'none' ? s.candidates : undefined,
+        ...slotExtra(s.i),
+      });
   }
   // Three items share the class bulletShield and differ only in the picture (#ModIconImage). Once per load, and once
   // more for the first slot with no name, log what a script can read of that picture.
@@ -1107,11 +1377,38 @@ function step(): void {
       icon: icon ? Object.fromEntries(tried.map((k) => [k, val(icon, k)]).filter((x) => x[1])) : {},
       imgStyle: styleOf(img),
       artStyle: styleOf(icon && find(icon, 'mod_icon')),
-      attrs: icon ? ATTR_TRY.map((k) => `${k}=${val({ g: () => icon.GetAttributeString(k, '') }, 'g')}/${val({ g: () => icon.GetAttributeInt(k, 0) }, 'g')}/${val({ g: () => icon.GetAttributeUInt32(k, 0) }, 'g')}`).filter((x) => !/=\/0\/0$/.test(x)) : [],
+      attrs: icon
+        ? ATTR_TRY.map(
+            (k) =>
+              `${k}=${val({ g: () => icon.GetAttributeString(k, '') }, 'g')}/${val({ g: () => icon.GetAttributeInt(k, 0) }, 'g')}/${val({ g: () => icon.GetAttributeUInt32(k, 0) }, 'g')}`,
+          ).filter((x) => !/=\/0\/0$/.test(x))
+        : [],
       // the game's own text fields, asked of the icon and of each panel under it
-      vars: icon ? iconTree(icon).flatMap((q: any) => VAR_TRY.map((v) => [v, tryGet(() => $.Localize(v, q))]).filter((x) => typeof x[1] === 'string' && x[1] && !/[{}#]/.test(x[1] as string)).map((x) => `${q.id || q.paneltype}:${x[0]}=${String(x[1]).slice(0, 60)}`)).slice(0, 40) : [],
-      data: icon ? iconTree(icon).map((q: any) => `${q.id || q.paneltype}:${keysOf(tryGet(() => q.Data()), 20).join('+')}`).filter((x: string) => !/:$/.test(x)) : [],
-      tree: icon ? iconTree(icon).map((q: any) => `${q.paneltype}#${q.id}${val(q, 'text') ? '=' + val(q, 'text') : ''}`).slice(0, 40) : [],
+      vars: icon
+        ? iconTree(icon)
+            .flatMap((q: any) =>
+              VAR_TRY.map((v) => [v, tryGet(() => $.Localize(v, q))])
+                .filter((x) => typeof x[1] === 'string' && x[1] && !/[{}#]/.test(x[1] as string))
+                .map((x) => `${q.id || q.paneltype}:${x[0]}=${String(x[1]).slice(0, 60)}`),
+            )
+            .slice(0, 40)
+        : [],
+      data: icon
+        ? iconTree(icon)
+            .map(
+              (q: any) =>
+                `${q.id || q.paneltype}:${keysOf(
+                  tryGet(() => q.Data()),
+                  20,
+                ).join('+')}`,
+            )
+            .filter((x: string) => !/:$/.test(x))
+        : [],
+      tree: icon
+        ? iconTree(icon)
+            .map((q: any) => `${q.paneltype}#${q.id}${val(q, 'text') ? '=' + val(q, 'text') : ''}`)
+            .slice(0, 40)
+        : [],
     });
   }
   const reads: Reads = {
@@ -1158,7 +1455,10 @@ function step(): void {
     scores: call ? call.plates.map((p) => (p.score === null ? null : Math.round(p.score * 100) / 100)) : [],
     grades: call ? call.plates.map((p) => p.grade) : [],
     // per card with a bonus item: its net points and the tooltip rows that explain them
-    bonus: call && call.plates.some((p) => p.bonus !== null) ? call.plates.map((p) => (p.bonus === null ? null : { net: p.bonus, rows: p.rows.filter((x) => /^(Bonus|Replaces|Second bonus)/.test(x)) })) : undefined,
+    bonus:
+      call && call.plates.some((p) => p.bonus !== null)
+        ? call.plates.map((p) => (p.bonus === null ? null : { net: p.bonus, rows: p.rows.filter((x) => /^(Bonus|Replaces|Second bonus)/.test(x)) }))
+        : undefined,
     ms: now - keyAt,
     revealMs: revealAt ? now - revealAt : null,
     // each card's own landing, ms before the plates
@@ -1185,13 +1485,23 @@ function tick(): void {
   tryGet(() => $.Schedule(busy ? TICK_S : IDLE_S, tick));
 }
 
-say('start', { version: SBH_VERSION, built: SBH_STAMP, loadMs: Date.now() - t0, heroes: data.heroes.length, items: data.classes.length, panels: !!ui.root && ui.plate.every(Boolean) });
+say('start', {
+  version: SBH_VERSION,
+  built: SBH_STAMP,
+  loadMs: Date.now() - t0,
+  heroes: data.heroes.length,
+  items: data.classes.length,
+  panels: !!ui.root && ui.plate.every(Boolean),
+});
 // What the game's script API offers here: decides which hover route can work and what a later build may read.
 const G: any = tryGet(() => globalThis) ?? {};
-const JS_NAMES = /^(Object|Function|Array|Number|parseFloat|parseInt|Infinity|NaN|undefined|Boolean|String|Symbol|Date|Promise|RegExp|\w*Error|JSON|Math|Intl|ArrayBuffer|\w+Array|DataView|Map|BigInt|Set|WeakMap|WeakSet|WeakRef|Proxy|Reflect|FinalizationRegistry|decodeURI\w*|encodeURI\w*|escape|unescape|eval|isFinite|isNaN|globalThis|Atomics|SharedArrayBuffer|WebAssembly|console|Iterator)$/;
+const JS_NAMES =
+  /^(Object|Function|Array|Number|parseFloat|parseInt|Infinity|NaN|undefined|Boolean|String|Symbol|Date|Promise|RegExp|\w*Error|JSON|Math|Intl|ArrayBuffer|\w+Array|DataView|Map|BigInt|Set|WeakMap|WeakSet|WeakRef|Proxy|Reflect|FinalizationRegistry|decodeURI\w*|encodeURI\w*|escape|unescape|eval|isFinite|isNaN|globalThis|Atomics|SharedArrayBuffer|WebAssembly|console|Iterator)$/;
 say('api', {
   dollar: keysOf($),
-  globals: keysOf(G, 400).filter((k) => !JS_NAMES.test(k)).slice(0, 80),
+  globals: keysOf(G, 400)
+    .filter((k) => !JS_NAMES.test(k))
+    .slice(0, 80),
   gameui: keysOf(tryGet(() => GameUI)),
   panel: keysOf(ui.plate[0], 200),
   cursor: cursor(),

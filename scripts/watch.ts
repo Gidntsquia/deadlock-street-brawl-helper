@@ -77,7 +77,11 @@ export class LogFollower {
       if (!this.state) {
         this.state = { offset: 0, head };
         this.header('watching started');
-      } else if (size < this.state.offset || !head.startsWith(this.state.head.slice(0, head.length)) || (this.state.head.length > head.length && size >= HEAD_BYTES)) {
+      } else if (
+        size < this.state.offset ||
+        !head.startsWith(this.state.head.slice(0, head.length)) ||
+        (this.state.head.length > head.length && size >= HEAD_BYTES)
+      ) {
         this.state = { offset: 0, head };
         this.header('new section, console.log was cut short or written afresh (the game started again)');
       } else if (head.length > this.state.head.length) this.state.head = head;
@@ -116,7 +120,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const src = process.argv[2] ?? process.env.SBH_LOG ?? join(CITADEL, 'console.log');
   const dst = process.argv[3] ?? LIVE_LOG;
   const f = new LogFollower(src, dst);
-  const clock = (): string => new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date());
+  const clock = (): string =>
+    new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(
+      new Date(),
+    );
   console.log(`watching ${src}`);
   console.log(`mod lines go to ${dst}, every line to ${f.raw}; checked once a second; Ctrl+C stops`);
   let told = -1;
