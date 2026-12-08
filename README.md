@@ -1,7 +1,7 @@
 # Deadlock Street Brawl Helper 🃏
 
 <p align="center">
-  <img alt="One real Street Brawl draft at normal speed: the three cards land, then a score plate shows above each card with the advised one marked in teal" src="docs/mod-draft.gif">
+  <img alt="One real Street Brawl draft: the cards land and a score plate fades in above each one, and the card to take glows in its category colour. The 0.5.0 plates are drawn over a recording of a 0.4.0 match" src="docs/mod-draft.gif">
 </p>
 
 A mod for [Deadlock](https://store.steampowered.com/app/1422450/Deadlock/)'s Street Brawl mode. It grades the three item cards of every draft on the draft screen itself, marks the one to take, and says when the set is worth a re-roll. Scores are built from Street Brawl matches since the 2026-11-26 patch from [deadlock-api.com](https://deadlock-api.com), for all 44 heroes. I built it with [Claude Code](https://claude.com/claude-code).
@@ -32,14 +32,17 @@ npm run check      # Typecheck, lint, formatting and tests
 
 ## Features 🔬
 
-- Draws a plate above each card with a tier letter and a score. The card to take gets a teal plate and a teal circle, and the others go grey.
-- Shows a teal RE-ROLL plate above the re-roll button when a re-roll is the better call. It only does that while the game says a re-roll is left.
+- Draws a plate above each card with a tier letter and a score, fading in as that card lands, in the game's own fonts and colours. The card to take glows in its category's colour (orange, green or purple), and the others dim.
+- Weighs an item's pick rate at half what the app does, so a popular item no longer beats a better one on popularity alone.
+- Adds a Build fit score: a small model, trained on the order winners picked their items in, rates how well each card follows your picks so far.
+- Shows a gold RE-ROLL plate on the re-roll button when a re-roll is the better call. It only does that while the game says a re-roll is left.
 - Reads your hero, the enemy heroes, the card names, the round and your owned items from the game's own HUD.
 - Shows how a score adds up when you hover its plate.
 - Adds an `Enhanced +n` cell to an enhanced card's plate.
-- Names the ability to put an imbue item on, and fills that option teal in the ability picker.
-- Fills each ability point the standard upgrade order buys this round in teal.
-- Counts a card's bonus item, and the owned item the card uses up, in the score.
+- Names the ability to put an imbue item on, and fills that option in the ability picker.
+- Marks the ability points to buy now, only ones the game lets you buy, in the order winners on your hero buy them.
+- Reads which item a card's bonus picture is, and counts it, and the owned item the card uses up, in the score.
+- Stays idle outside the draft screen: one check 4 times a second.
 - Writes a line per draft to the game's `console.log`, which `npm run report` checks against the app's engine after a match.
 
 ## Documentation 📚
@@ -47,12 +50,12 @@ npm run check      # Typecheck, lint, formatting and tests
 More details in the
 [wiki](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki):
 
-- [Mod Install](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Mod-Install) — the zip, both ways to install it, how to check it loaded
-- [Mod How It Works](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Mod-How-It-Works) — what is in the vpk, one draft step by step, the build
-- [Mod What A Script Can Read](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Mod-What-A-Script-Can-Read) — the HUD reads that work and the ones that don't
-- [Mod Confirmed In Game](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Mod-Confirmed-In-Game) — what has been seen in a real match
-- [Street Brawl Advisor](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Street-Brawl-Advisor) — the mode's rules, card scoring, re-roll maths
-- [Tier List](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Tier-List) — how the S/A/B/C grades are worked out
+- [Mod Install](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Mod-Install): the zip, both ways to install it, how to check it loaded
+- [Mod How It Works](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Mod-How-It-Works): what is in the vpk, one draft step by step, the build
+- [Mod What A Script Can Read](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Mod-What-A-Script-Can-Read): the HUD reads that work and the ones that don't
+- [Mod Confirmed In Game](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Mod-Confirmed-In-Game): what has been seen in a real match
+- [Street Brawl Advisor](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Street-Brawl-Advisor): the mode's rules, card scoring, re-roll maths
+- [Tier List](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Tier-List): how the S/A/B/C grades are worked out
 
 ## License 📄
 

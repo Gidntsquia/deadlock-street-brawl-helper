@@ -159,6 +159,7 @@ export function appFilter(call: Call, w: number, h: number): string {
   cardSquares(w, h).forEach((sq, i) => {
     const p = call.plates[i];
     if (!p) return;
+    f = [];
     const take = p.look === 'take';
     const label =
       scoreText(p.score) +
@@ -189,8 +190,10 @@ export function appFilter(call: Call, w: number, h: number): string {
 }
 
 /** The ffmpeg filter that draws the 0.5.0 look for `call`: `slots` gives each card's category (weapon, vitality, spirit). */
-export function newFilter(call: Call, w: number, h: number, slots: string[]): string {
-  const f: string[] = [];
+/** `at`: seconds into the clip each card's drawing starts, for the README GIF (fades in over 0.3 s like the mod). */
+export function newFilter(call: Call, w: number, h: number, slots: string[], at?: number[]): string {
+  const all: string[] = [];
+  let f: string[] = [];
   const font = existsSync(ORACLE) ? ORACLE : FONT;
   const text = (s: string, x: number, y: number, size: number, color: string): void =>
     void f.push(`drawtext=fontfile=${font}:text='${esc(s.toUpperCase())}':x=${Math.round(x)}:y=${Math.round(y)}:fontsize=${size}:fontcolor=${color}`);
@@ -218,7 +221,9 @@ export function newFilter(call: Call, w: number, h: number, slots: string[]): st
     const ty = g.y + (g.h - g.font) / 2;
     text(p.score === null ? '?' : p.grade, g.x + g.h * 0.3, ty, g.font, take ? col : `${OFF_WHITE}@0.67`);
     text(label, g.x + g.h + g.pad, ty, g.font, take ? OFF_WHITE : `${OFF_WHITE}@0.67`);
+    all.push(...(at ? f.map((d) => `${d}:enable='gte(t,${at[i].toFixed(2)})'`) : f));
   });
+  f = all;
   if (call.reroll) {
     const b = rerollButtonRect(w, h);
     const r = { x: Math.round(b.x0), y: Math.round(b.y0), w: Math.round(b.x1 - b.x0), h: Math.round(b.y1 - b.y0) };
