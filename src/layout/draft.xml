@@ -92,4 +92,5 @@
 		<Label id="SbhTipRow13" hittest="false" text="" />
 		<Label id="SbhTipRow14" hittest="false" text="" />
 	</Panel>
+	<Panel id="SbhProbe" hittest="false" />
 </Panel>

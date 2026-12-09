@@ -21,6 +21,7 @@ import {
   unnamedLine,
   pipsToMark,
   bonusFromTip,
+  sweepTarget,
   imageSrcOf,
   bonusProbe,
   type BonusRead,
@@ -443,6 +444,7 @@ const TIP_ATTR = 'sbh_tip';
  * item that is none of the three cards and not owned: that is the card's bonus item, and the set is scored again.
  */
 function watchBonusTip(cards: Panel[], names: string[], key: string, owned: number[]): void {
+  if (sweep) return;
   const i = cards.findIndex((c) => has(c, 'hasBonus1') && hoverStyle(c));
   if (i < 0) return;
   const tip = tryGet(() => hud().GetAttributeString(TIP_ATTR, ''));
@@ -452,9 +454,136 @@ function watchBonusTip(cards: Panel[], names: string[], key: string, owned: numb
   const k = `${key}:${i + 1}`;
   const got = bonusTips.get(k) ?? [];
   const max = has(cards[i], 'hasBonus2') ? 2 : 1;
-  if (got.indexOf(name) >= 0 || got.length >= max) return;
-  bonusTips.set(k, [...got, name]);
+  if (got.indexOf(name) >= 0 || got.filter(Boolean).length >= max) return;
+  const at = got.findIndex((g) => !g);
+  const next = got.slice();
+  next[at < 0 ? got.length : at] = name;
+  bonusTips.set(k, next);
   say('bonustip', { draft: draftN, slot: i + 1, name });
+}
+
+/**
+ * 0.5.4: reading the bonus item with no help from the user. The game's code (client.dll, the function that fills a
+ * card) keeps the bonus item's id in the card and gives the script nothing but the picture; when the card's tooltips
+ * are switched on it hangs a mouse-over event with that id on each bonus picture, which opens the item tooltip. So
+ * the script puts the picture under the cursor for a moment (see-through, tooltip hidden), reads the name the
+ * tooltip then shows, and puts the picture back. Cursor inside the card: the picture is stretched over its own card,
+ * so a click still lands on the card the user points at. Cursor elsewhere: the picture is moved into the mod's
+ * full-screen panel, so a click in that moment lands on nothing.
+ */
+interface Sweep {
+  key: string;
+  slot: number;
+  n: number;
+  idx: number;
+  card: Panel;
+  img: Panel;
+  mode: 'card' | 'probe';
+  at: number;
+  hit: boolean;
+}
+let sweep: Sweep | null = null;
+let sweepNext = 0;
+const sweepTries = new Map<string, number>();
+const SWEEP_ATTR = 'sbh_sweep';
+const SWEEP_MS = 350;
+const SWEEP_GAP_MS = 450;
+const SWEEP_TRIES = 6;
+const SWEEP_STYLE = ['x', 'y', 'width', 'height', 'transform', 'opacity', 'visibility', 'zIndex'];
+function sweepEnd(why: string, name = ''): void {
+  const w = sweep;
+  if (!w) return;
+  sweep = null;
+  sweepNext = Date.now() + (name ? 60 : SWEEP_GAP_MS);
+  const hover = hoverStyle(w.img);
+  if (w.mode === 'probe') {
+    tryGet(() => w.img.SetParent(w.card));
+    const anchor = find(w.card, w.n === 1 ? 'BonusIndicator' : 'BonusItem1');
+    if (anchor) tryGet(() => w.card.MoveChildBefore(w.img, anchor));
+  }
+  for (const k of SWEEP_STYLE) tryGet(() => ((w.img.style as any)[k] = null));
+  tryGet(() => hud().SetAttributeString(SWEEP_ATTR, ''));
+  say('bonussweep', {
+    draft: draftN,
+    slot: w.slot,
+    n: w.n,
+    mode: w.mode,
+    try: sweepTries.get(`${w.key}:${w.slot}:${w.n}`) ?? 0,
+    ms: Date.now() - w.at,
+    name,
+    why,
+    hover: hover || w.hit,
+    back: String(tryGet(() => parentOf(w.img)?.id) ?? ''),
+  });
+}
+function sweepBonus(cards: Panel[], names: string[], key: string, owned: number[], revealed: boolean[]): void {
+  const now = Date.now();
+  const tipNow = String(tryGet(() => hud().GetAttributeString(TIP_ATTR, '')) ?? '').trim();
+  if (sweep) {
+    if (sweep.key !== key) return sweepEnd('new set');
+    if (hoverStyle(sweep.img)) sweep.hit = true;
+    const name = tipNow ? bonusFromTip(data.items as any, names, owned, tipNow) : '';
+    if (name) {
+      const k = `${key}:${sweep.slot}`;
+      const next = (bonusTips.get(k) ?? []).slice();
+      next[sweep.idx] = name;
+      bonusTips.set(k, next);
+      return sweepEnd('read', name);
+    }
+    if (now - sweep.at >= SWEEP_MS) sweepEnd(sweep.hit ? 'no tooltip' : 'no mouse-over');
+    return;
+  }
+  if (now < sweepNext || !revealed.every(Boolean)) return;
+  // a tooltip that already names some other item (the user is on a bonus picture): wait, it is read by the watch above
+  if (tipNow && names.indexOf(tipNow) < 0) return;
+  const c = cursor();
+  if (!c) return;
+  const target = sweepTarget(
+    cards.map((card, i) => ({
+      bonus: [1, 2].filter((n) => has(card, `hasBonus${n}`)),
+      got: bonusTips.get(`${key}:${i + 1}`) ?? [],
+      tries: [1, 2].map((n) => sweepTries.get(`${key}:${i + 1}:${n}`) ?? 0),
+    })),
+    SWEEP_TRIES,
+  );
+  if (!target) return;
+  const card = cards[target.slot - 1];
+  const img = find(card, `BonusItem${target.n}`);
+  if (!img) return;
+  const tk = `${key}:${target.slot}:${target.n}`;
+  const tries = (sweepTries.get(tk) ?? 0) + 1;
+  sweepTries.set(tk, tries);
+  const b = absPos(card);
+  const inCard = !!b && c[0] >= b.x && c[0] < b.x + b.w && c[1] >= b.y && c[1] < b.y + b.h;
+  const mode: 'card' | 'probe' = inCard ? 'card' : 'probe';
+  if (mode === 'probe' && !ui.probe) return;
+  say('bonussweepstart', {
+    draft: draftN,
+    slot: target.slot,
+    n: target.n,
+    mode,
+    try: tries,
+    cursor: c,
+    card: round1(b),
+    hittest: tryGet(() => img.hittest),
+    input: tryGet(() => img.BAcceptsInput()),
+    tip: tipNow,
+  });
+  sweep = { key, slot: target.slot, n: target.n, idx: target.idx, card, img, mode, at: now, hit: false };
+  tryGet(() => hud().SetAttributeString(SWEEP_ATTR, '1'));
+  if (tryGet(() => img.hittest) !== true) tryGet(() => (img.hittest = true));
+  if (mode === 'probe') tryGet(() => img.SetParent(ui.probe));
+  const st: Record<string, string> = {
+    x: '0px',
+    y: '0px',
+    width: '100%',
+    height: '100%',
+    transform: 'none',
+    opacity: '0.01',
+    visibility: 'visible',
+    zIndex: '100',
+  };
+  for (const k of SWEEP_STYLE) tryGet(() => ((img.style as any)[k] = st[k]));
 }
 function bonusRead(card: Panel, key: string, slot: number): BonusRead[] | undefined {
   const out: BonusRead[] = [];
@@ -579,6 +708,7 @@ function pushSeq(t: Token): void {
 // ---- the mod's own panels -------------------------------------------------------------------------------------
 const ui = {
   root: find(ctx, 'SbhRoot'),
+  probe: find(ctx, 'SbhProbe'),
   slot: [1, 2, 3].map((i) => find(ctx, `SbhSlot${i}`)),
   plate: [1, 2, 3].map((i) => find(ctx, `SbhPlate${i}`)),
   tier: [1, 2, 3].map((i) => find(ctx, `SbhTier${i}`)),
@@ -1544,6 +1674,7 @@ function step(): void {
   });
   if (gone && key) spentKey = key;
   if (!open || !key || key === spentKey) {
+    if (sweep) sweepEnd('closed');
     if (shown) {
       shown = null;
       hideAll();
@@ -1588,6 +1719,14 @@ function step(): void {
     picked.join(','),
   ].join('~');
   const revealed = cards.map((_, i) => !sawAway || (revealOn[i] > 0 && Date.now() - revealOn[i] >= REVEAL_MS));
+  if (shown && shown.key === key && shown.owned)
+    try {
+      sweepBonus(cards, names, key, shown.owned, revealed);
+    } catch (e) {
+      fail('bonussweep', e);
+      sweepEnd('error');
+    }
+  else if (sweep) sweepEnd('new set');
   if (shown && shown.sig === sig) {
     if (revealed.some((r, i) => r !== shown!.revealed[i])) {
       shown.revealed = revealed;

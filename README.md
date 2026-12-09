@@ -42,7 +42,7 @@ npm run check      # Typecheck, lint, formatting and tests
 - Adds an `Enhanced +n` cell to an enhanced card's plate.
 - Names the ability to put an imbue item on, and fills that option in the ability picker.
 - Marks every ability point this round's points buy, in the order winners on your hero buy them, and keeps the marks up after the draft closes until you buy them.
-- Counts a card's bonus item, and the owned item the card uses up, in the score. A script cannot read the bonus picture, so the score starts from the average of the items it can be. Put the cursor on the bonus picture and the game's tooltip names the item: the score then counts that exact item.
+- Counts a card's bonus item, and the owned item the card uses up, in the score. The game gives a script only the bonus picture, so the mod reads the item's name from the game's own tooltip: it holds the picture under your cursor for a moment, unseen, and scores the card with that exact item. Until the name is read the score uses the average of the items it can be.
 - Stays nearly idle outside the draft screen: one check 4 times a second, plus a look at the 12 ability pills while points are still to buy.
 - Writes a line per draft to the game's `console.log`, which `npm run report` checks against the app's engine after a match.
 

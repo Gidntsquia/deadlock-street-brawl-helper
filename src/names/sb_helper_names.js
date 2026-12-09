@@ -6,6 +6,7 @@
   var last = '';
   var wasVisible = false;
   var tipNow = '';
+  var hiddenForSweep = false;
   function get(fn) {
     try {
       var v = fn();
@@ -80,9 +81,22 @@
         r2.SetAttributeString('sbh_tip', t);
       });
     }
+    // while the draft script holds a bonus picture under the cursor to read its name, the tooltip stays unseen
+    if (isTip) {
+      var sweeping =
+        get(function () {
+          return top().GetAttributeString('sbh_sweep', '');
+        }) === '1';
+      if (sweeping !== hiddenForSweep) {
+        hiddenForSweep = sweeping;
+        get(function () {
+          ctx.style.opacity = sweeping ? '0' : null;
+        });
+      }
+    }
     wasVisible = visible;
     get(function () {
-      $.Schedule(0.2, tick);
+      $.Schedule(isTip ? 0.03 : 0.2, tick);
     });
   }
   tick();
