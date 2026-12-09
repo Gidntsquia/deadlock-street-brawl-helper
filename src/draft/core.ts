@@ -6,6 +6,7 @@ import { ACTIVE_OVERFLOW_PENALTY, BRAWL_WEIGHTS, adviseDraft, baseScores, unknow
 import { itemTiers } from '@app/src/brawl/tierlist';
 import type { BrawlInput, Offer } from '@app/src/brawl/types';
 import DRAW_RULES from '../../data/draw-rules.json';
+import ITEM_VALUE_FILE from '../../data/item-value.json';
 import type { ClassRow } from './data.ts';
 import { rerollOdds, type DrawCtx, type DrawRules, type RerollOdds } from './draw.ts';
 import { nextChances, type ModelFile, type Token } from './model.ts';
@@ -81,14 +82,14 @@ buildFit = BUILD_FIT_WEIGHT;
 export const ENHANCED_WINS_MIN = 200;
 /**
  * The scoring rules in force, by the 0.5.x build that brought them: 5 is everything before the enhanced win-rate rule,
- * 6 adds that rule (0.5.6), 7 adds the 0.5.7 rules below. `withRules` runs `fn` as an earlier build did, to replay its
+ * 6 adds that rule (0.5.6), 7 adds the 0.5.7 rules below, 8 weighs the rows by `Scoring` (0.5.8). `withRules` runs `fn` as an earlier build did, to replay its
  * log or to set two builds side by side (true: this build, false: before 0.5.6).
  */
-export type Rules = 5 | 6 | 7;
-let rules: Rules = 7;
+export type Rules = 5 | 6 | 7 | 8;
+let rules: Rules = 8;
 export function withRules<T>(on: boolean | Rules, fn: () => T): T {
   const was = rules;
-  rules = on === true ? 7 : on === false ? 5 : on;
+  rules = on === true ? 8 : on === false ? 5 : on;
   try {
     return fn();
   } finally {
@@ -167,9 +168,184 @@ export function winTable(input: BrawlInput): { mean: number; rows: Map<number, W
   winCache.set(input, t);
   return t;
 }
-/** What the rules in force move an item's score by before the cards beside it count: the 0.5.7 win term less the unbacked popularity. */
-export function scoreMove(input: BrawlInput, itemId: number): number {
+/**
+ * What the rules in force move an item's score by before the cards beside it count: before 0.5.8 the 0.5.7 win term
+ * less the unbacked popularity; from 0.5.8 every row's change in `movesOf`, with the owned items for the pair row.
+ */
+export function scoreMove(input: BrawlInput, itemId: number, owned: number[] = []): number {
+  if (rules >= 8) return movesOf(input, itemId, owned).reduce((a, m) => a + m.value, 0);
   return (rules >= 7 ? (winTable(input).rows.get(itemId)?.delta ?? 0) : 0) - unbackedPopularity(input, itemId);
+}
+
+// ---- 0.5.8: the rows' weights as a setting -------------------------------------------------------------------
+/**
+ * How rules 8 weighs a card's rows (scripts/approaches.ts measures each setting on held-out matches).
+ * `win`: 'below' is the 0.5.7 win row (the engine's term above the hero's item mean, (rate - mean) x 10 under it);
+ * 'flat' one term on both sides, `perPoint` per win-rate point of the rate shrunk with `k` matches of prior belief
+ * over the mean (approach A); 'model' `perPoint` per win-rate point of the item-value table (approach B), what the
+ * item adds to the hero's chance of winning with every other item held taken into account.
+ * `popularity`: weight of the square root of the pick share (the Pick rate row; the unbacked-popularity row scales
+ * with it). `rows`: what each row as 0.5.7 has it is multiplied by (approach C's weights, fitted to match results; 1
+ * keeps it). `pair`: weight of the pair row, per owned item the win-rate lift of holding both items over holding the
+ * card (shrunk with PAIR_PRIOR_MATCHES), 10 per win-rate point in ten (approach C); 0 for none.
+ */
+export interface Scoring {
+  win: 'below' | 'flat' | 'model';
+  perPoint: number;
+  k: number;
+  popularity: number;
+  rows: { above: number; below: number; pick: number; kit: number; unbacked: number };
+  pair: number;
+}
+/** 0.5.7's rows as a setting: rules 8 with it scores as rules 7. */
+export const SCORING_057: Scoring = {
+  win: 'below',
+  perPoint: 0.1,
+  k: WIN_PRIOR_MATCHES,
+  popularity: POPULARITY_WEIGHT,
+  rows: { above: 1, below: 1, pick: 1, kit: 1, unbacked: 1 },
+  pair: 0,
+};
+/** 0.5.8: the setting the merge kept (data/merge.json; a test checks the two agree). */
+export const SCORING_058: Scoring = SCORING_057;
+let scoring: Scoring = SCORING_058;
+/** Runs `fn` under rules 8 with this setting (the held-out measure, the approaches' grids). */
+export function withScoring<T>(s: Scoring, fn: () => T): T {
+  const was = scoring;
+  scoring = s;
+  try {
+    return withRules(8, fn);
+  } finally {
+    scoring = was;
+  }
+}
+/** The item-value table of approach B: hero id -> item id -> win-rate points. */
+export type ItemValues = Record<string, Record<string, number>>;
+/** data/item-value.json: item ids, and per hero one value per id in hundredths of a win-rate point (null: no value). */
+export interface ItemValueFile {
+  ids: number[];
+  heroes: Record<string, (number | null)[]>;
+}
+export function itemValuesFrom(f: ItemValueFile): ItemValues {
+  const out: ItemValues = {};
+  for (const [h, vs] of Object.entries(f.heroes)) {
+    const row: Record<string, number> = {};
+    vs.forEach((v, i) => {
+      if (v !== null) row[String(f.ids[i])] = v / 100;
+    });
+    out[h] = row;
+  }
+  return out;
+}
+/** The shipped item-value table (data/item-value.json, written by approach B; empty when the merge left B's row out). */
+export const ITEM_VALUES: ItemValueFile = ITEM_VALUE_FILE as ItemValueFile;
+let itemValues: ItemValues | null = itemValuesFrom(ITEM_VALUES);
+/** Runs `fn` with this item-value table (the held-out measure fits its own on the training days). */
+export function withItemValues<T>(t: ItemValues | null, fn: () => T): T {
+  const was = itemValues;
+  itemValues = t;
+  try {
+    return fn();
+  } finally {
+    itemValues = was;
+  }
+}
+/** Matches of prior belief behind the pair row's rate of holding both items: pulled toward the card's own rate. */
+export const PAIR_PRIOR_MATCHES = 500;
+const pairCache = new WeakMap<BrawlInput, Map<number, Map<number, number>>>();
+/**
+ * Per card and owned item, the pair row's lift on the hero: (wins with both + 500 x the card's rate) / (matches with
+ * both + 500) minus the card's rate, from the two-item rows the data carries (the most played pairs).
+ */
+export function pairRowLifts(input: BrawlInput): Map<number, Map<number, number>> {
+  let m = pairCache.get(input);
+  if (m) return m;
+  m = new Map();
+  const rate = new Map(input.analytics.item_stats.filter((s) => s.matches > 0).map((s) => [s.item_id, s.wins / s.matches]));
+  for (const p of input.analytics.permutation_stats ?? []) {
+    if (p.item_ids.length !== 2 || !(p.matches > 0)) continue;
+    for (const [c, o] of [
+      [p.item_ids[0], p.item_ids[1]],
+      [p.item_ids[1], p.item_ids[0]],
+    ]) {
+      const r = rate.get(c);
+      if (r === undefined) continue;
+      let row = m.get(c);
+      if (!row) m.set(c, (row = new Map()));
+      row.set(o, (p.wins + PAIR_PRIOR_MATCHES * r) / (p.matches + PAIR_PRIOR_MATCHES) - r);
+    }
+  }
+  pairCache.set(input, m);
+  return m;
+}
+const basesCache = new WeakMap<BrawlInput, ReturnType<typeof baseScores>>();
+const basesOf = (input: BrawlInput): ReturnType<typeof baseScores> => {
+  let b = basesCache.get(input);
+  if (!b) basesCache.set(input, (b = baseScores(input)));
+  return b;
+};
+/** One row a 0.5.8 setting changes: the engine's row it replaces (null: a row of its own), its label and what it adds to the score. */
+export interface Move {
+  row: 'Win rate' | 'Pick rate' | 'Hero fit' | null;
+  label: string;
+  value: number;
+}
+/**
+ * The win row of a setting for one item, before the multipliers, split into the part `rows.above` scales and the part
+ * `rows.below` scales: 0.5.7's row by its two branches (the engine's term at or above the hero's item mean, the gap x 10
+ * under it), the other rows by sign. Null with no rows for the item on the hero.
+ */
+export function winParts(input: BrawlInput, itemId: number, s: Scoring = scoring): { above: number; below: number } | null {
+  const t = winTable(input);
+  const w = t.rows.get(itemId);
+  const bySign = (v: number): { above: number; below: number } => (v < 0 ? { above: 0, below: v } : { above: v, below: 0 });
+  if (s.win === 'model') {
+    const pts = itemValues?.[String(input.hero.id)]?.[String(itemId)];
+    return pts === undefined ? (w ? bySign(0) : null) : bySign(s.perPoint * pts);
+  }
+  if (!w) return null;
+  if (s.win === 'flat') return bySign(s.perPoint * 100 * ((w.wins + s.k * w.prior) / (w.matches + s.k) - t.mean));
+  return w.rate < t.mean
+    ? { above: 0, below: (w.rate - t.mean) * 10 }
+    : { above: BRAWL_WEIGHTS.winLift * (basesOf(input).get(itemId)?.winLift ?? 0), below: 0 };
+}
+/** A card's 0.5.7 rows other than tier, each as 0.5.7 weighs it (approach C fits a multiplier per row): with nothing owned, a card scores tier + the sum of each row times its multiplier in `Scoring.rows`. Null for an item the engine has no row for. */
+export function rowValues(input: BrawlInput, itemId: number): Scoring['rows'] | null {
+  const b = basesOf(input).get(itemId);
+  if (!b) return null;
+  const w = winParts(input, itemId, SCORING_057) ?? { above: 0, below: 0 };
+  return {
+    above: w.above,
+    below: w.below,
+    pick: SCORING_057.popularity * Math.sqrt(b.pop),
+    kit: BRAWL_WEIGHTS.kit * b.kit,
+    unbacked: -SCORING_057.popularity * UNBACKED_SHARE * (popularityLack(input).get(itemId) ?? 0),
+  };
+}
+/** Under rules 8, each row the setting in force changes on a card, with what it adds against the engine's own row. */
+export function movesOf(input: BrawlInput, itemId: number, owned: number[] = [], s: Scoring = scoring): Move[] {
+  const b = basesOf(input).get(itemId);
+  if (!b) return [];
+  const out: Move[] = [];
+  const hero = input.hero.name;
+  const win = winParts(input, itemId, s);
+  if (win !== null) {
+    const v = win.above * s.rows.above + win.below * s.rows.below;
+    const label =
+      s.win === 'model' ? `Item value on ${hero}` : v < 0 ? `Wins below ${hero} average` : s.win === 'flat' ? `Wins above ${hero} average` : 'Win rate';
+    out.push({ row: 'Win rate', label, value: v - BRAWL_WEIGHTS.winLift * b.winLift });
+  }
+  const pickE = BRAWL_WEIGHTS.popularity * Math.sqrt(b.pop);
+  out.push({ row: 'Pick rate', label: 'Pick rate', value: s.popularity * s.rows.pick * Math.sqrt(b.pop) - pickE });
+  out.push({ row: 'Hero fit', label: 'Hero fit', value: BRAWL_WEIGHTS.kit * b.kit * (s.rows.kit - 1) });
+  const lack = s.popularity * unbackedShare * s.rows.unbacked * (popularityLack(input).get(itemId) ?? 0);
+  out.push({ row: null, label: 'Popularity not backed by wins or kit', value: -lack });
+  if (s.pair && owned.length) {
+    const lifts = pairRowLifts(input).get(itemId);
+    const sum = lifts ? owned.reduce((a, o) => a + (lifts.get(o) ?? 0), 0) : 0;
+    out.push({ row: null, label: 'Win lift with your items', value: s.pair * sum * 10 });
+  }
+  return out;
 }
 
 // ---- the re-roll, on the game's own draw ---------------------------------------------------------------------
@@ -186,7 +362,7 @@ export function drawCtx(input: BrawlInput, enemies: number[], rules: DrawRules =
 export function drawValue(
   input: BrawlInput,
   owned: number[],
-  move: (id: number) => number = (id) => scoreMove(input, id),
+  move: (id: number) => number = (id) => scoreMove(input, id, owned),
   bases = baseScores(input),
 ): (id: number, enhanced: boolean) => number {
   const actives = owned.filter((id) => input.items.find((i) => i.id === id)?.is_active_item).length;
@@ -208,7 +384,7 @@ export function freshDraw(
   owned: number[],
   enemies: number[],
   best: number,
-  move: (id: number) => number = (id) => scoreMove(input, id),
+  move: (id: number) => number = (id) => scoreMove(input, id, owned),
   rules: DrawRules = DRAW_RULES as DrawRules,
 ): RerollOdds | null {
   const bases = baseScores(input);
@@ -586,9 +762,36 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
     p.enhancedBonus = ro.enhancedBonus;
     const parts = breakdownRows(ro.parts, ro.score, ro.known, ro.enhancedBonus, ro.enhancedNote);
     // 0.5.7: an item that wins under the hero's average loses the whole gap, not the gap times its pick share
-    const win = rules >= 7 ? winTable(input).rows.get(ro.item.id) : undefined;
+    const win = rules === 7 ? winTable(input).rows.get(ro.item.id) : undefined;
     let winCents = 0;
-    if (win) {
+    if (rules >= 8) {
+      // 0.5.8: each row the setting changes takes the place of the engine's row, or is a row of its own
+      const stat = winTable(input).rows.get(ro.item.id);
+      let winLabel = 'Win rate';
+      const own: { label: string; cents: number }[] = [];
+      for (const m of movesOf(input, ro.item.id, r.owned)) {
+        const cents = Math.round(m.value * 100);
+        if (!cents) continue;
+        winCents += cents;
+        if (!m.row) {
+          own.push({ label: m.label, cents });
+          continue;
+        }
+        const k = parts.findIndex((row) => row.label === m.row);
+        const row = { label: m.label, cents: (k < 0 ? 0 : parts[k].cents) + cents };
+        if (k < 0) parts.unshift(row);
+        else parts[k] = row;
+        if (m.row === 'Win rate') winLabel = m.label;
+      }
+      if (winCents) {
+        moved = true;
+        p.score = (Math.round(p.score * 100) + winCents) / 100;
+      }
+      // how much data the win rate rests on: under the win row, or first when there is none
+      const k = parts.findIndex((row) => row.label === winLabel);
+      if (stat) parts.splice(k < 0 ? 0 : k + 1, 0, { label: `${stat.matches} matches on ${input.hero.name}`, cents: NaN });
+      parts.push(...own);
+    } else if (win) {
       let k = parts.findIndex((row) => row.label === 'Win rate');
       winCents = Math.round(win.delta * 100);
       if (winCents) {
@@ -607,7 +810,8 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
       .filter((row) => row.cents !== 0)
       .map((row) => (Number.isNaN(row.cents) ? row.label : `${row.label} ${formatSigned(row.cents)}${row.note ? ` (${row.note})` : ''}`));
     // popularity that neither wins nor the kit back (see UNBACKED_SHARE); taken off the re-roll scale as well
-    const lackCents = Math.round(unbackedPopularity(input, ro.item.id) * 100);
+    // (from 0.5.8 one of the moves above)
+    const lackCents = rules >= 8 ? 0 : Math.round(unbackedPopularity(input, ro.item.id) * 100);
     if (lackCents) {
       moved = true;
       p.score = (Math.round(p.score * 100) - lackCents) / 100;
