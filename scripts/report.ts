@@ -7,7 +7,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync,
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { callFor, gradesOf, imbueStats, itemByName, suggestImbue, withPopularity, type Reads } from '../src/draft/core.ts';
+import { callFor, gradesOf, imbueStats, itemByName, suggestImbue, withPopularity, withRules, type Reads } from '../src/draft/core.ts';
 import type { ModelFile } from '../src/draft/model.ts';
 import { before05, extra05, extra05Lines, gapMd, infernusTable, modelLines, type Extra05 } from './report-05.ts';
 import { CITADEL, ROOT, VERSION, etStamp } from './lib.ts';
@@ -73,7 +73,10 @@ export const appEngine: AppCall = (reads, version) => {
   else {
     if (model === undefined) model = existsSync(join(ROOT, 'data', 'model.json')) ? JSON.parse(readFileSync(join(ROOT, 'data', 'model.json'), 'utf8')) : null;
     slim ??= slimData(full);
-    const run = () => callFor(input, grades, reads, { model, images: slim!.images });
+    const v5 = /^0\.5\.(\d+)/.exec(String(version));
+    // the enhanced win-rate rule came with 0.5.6
+    const call = () => callFor(input, grades, reads, { model, images: slim!.images });
+    const run = () => (v5 && Number(v5[1]) < 6 ? withRules(false, call) : call());
     // 0.5.0 halved the popularity weight; the unbacked-popularity rule came with 0.5.1; 0.5.2 has popularity 0.2, build fit 0.25
     const v = String(version);
     c = /^0\.5\.0\b/.test(v) ? withPopularity(0.5, run, 0, 0.5) : /^0\.5\.1\b/.test(v) ? withPopularity(0.5, run, 0.75, 0.5) : run();

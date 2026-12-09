@@ -1,6 +1,7 @@
 // The part of the draft script that touches no panel: one draft's reads in, the plates to draw out. The report runs
 // the same function on the app's whole data files, so "same as app" compares the mod's data and reads, not this code.
 import { breakdownRows, formatSigned } from '@app/src/brawl/breakdown';
+import { AP_PER_ROUND } from '@app/src/brawl/abilities';
 import { BRAWL_WEIGHTS, adviseDraft, baseScores, unknownCeiling } from '@app/src/brawl/engine';
 import { itemTiers } from '@app/src/brawl/tierlist';
 import type { BrawlInput, Offer } from '@app/src/brawl/types';
@@ -70,6 +71,23 @@ export function unbackedPopularity(input: BrawlInput, itemId: number): number {
 /** What the build-fit ratings of the three cards add in all: shares summing to 1, times this (0.5 before 0.5.2: the model learns what players pick, so it pulled the same way as popularity). */
 export const BUILD_FIT_WEIGHT = 0.25;
 buildFit = BUILD_FIT_WEIGHT;
+
+/**
+ * Enhanced picks (and plain picks of the card it is compared with) a hero's row needs before the 0.5.6 rule in
+ * `callFor` reads its win rate; the engine's own minimum for an enhanced-only row.
+ */
+export const ENHANCED_WINS_MIN = 200;
+/** The 0.5.6 enhanced rule in force; `withRules` switches it off to replay the log of an earlier build. */
+let enhancedWins = true;
+export function withRules<T>(on: boolean, fn: () => T): T {
+  const was = enhancedWins;
+  enhancedWins = on;
+  try {
+    return fn();
+  } finally {
+    enhancedWins = was;
+  }
+}
 
 /** One bonus item pictured on a card (the game gives it with the pick, in place of an owned item the card is built from). */
 export interface BonusRead {
@@ -395,6 +413,8 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
   /** The set's best card on the scale the engine's re-roll gain uses (no synergy, counter or upgrade part), bonus included. */
   let poolBest = -Infinity;
   let moved = false;
+  const pool = new Map<Plate, number>();
+  const rankOf = new Map<Plate, number>();
   const cands = new Map<Plate, { name: string; cents: number }[]>();
   // The build-fit model's chances for the three cards given this match's picks, as shares of 1, times BUILD_FIT_WEIGHT.
   const chances =
@@ -443,9 +463,50 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
     if (p.rows.some((x) => /^Bonus, average/.test(x))) p.notes.push('Hover the bonus picture to count the exact item');
     // what the card is worth for each item the bonus can be, for the player who sees which one it is
     for (const c of cands.get(p) ?? []) p.notes.push(`With ${c.name} ${((Math.round((p.score as number) * 100) + c.cents) / 100).toFixed(2)}`);
+    pool.set(p, ro.score - ro.parts.synergy - ro.parts.counter - ro.parts.upgrade + (p.bonus ?? 0) - lackCents / 100);
+    rankOf.set(p, ranked.indexOf(ro));
+  }
+  // An enhanced card against the cards beside it, by the hero's own rows (0.5.6): matches with the enhanced copy
+  // against matches with the other card as offered. Where the enhanced copy wins more, it scores above that card by
+  // the gap, at the engine's scale (10 per win-rate point in ten). The tier term alone had a plain card one tier up
+  // beat every enhanced card: enhanced Radiant Regeneration on Victor wins 54.6% of 6217, plain Indomitable 53.8%.
+  // Over the 138 choices of the four logs to 12/08 it moves 5 calls, each to what the user did (107 to 112 as played).
+  const es = enhancedWins ? input.analytics.enhanced_stats : null;
+  if (es && !unsure) {
+    const rate = (p: Plate): number | null => {
+      const row = (p.enhanced ? es.only : es.plain)?.find((x) => x.item_id === p.itemId);
+      return row && row.matches >= ENHANCED_WINS_MIN ? row.wins / row.matches : null;
+    };
+    const before = new Map(plates.map((p) => [p, p.score]));
+    for (const e of plates) {
+      const mine = e.enhanced && e.score !== null ? rate(e) : null;
+      if (mine === null) continue;
+      let lift = 0;
+      let over: Plate | null = null;
+      let overRate = 0;
+      for (const o of plates) {
+        const theirs = o === e || before.get(o) === null ? null : rate(o);
+        if (theirs === null || mine <= theirs) continue;
+        const cents = Math.round(((before.get(o) as number) + (mine - theirs) * 10 - (before.get(e) as number)) * 100);
+        if (cents > lift) {
+          lift = cents;
+          over = o;
+          overRate = theirs;
+        }
+      }
+      if (!over) continue;
+      moved = true;
+      e.score = (Math.round((e.score as number) * 100) + lift) / 100;
+      e.rows.push(`Enhanced beats ${over.name} ${formatSigned(lift)} (${(mine * 100).toFixed(1)}% to ${(overRate * 100).toFixed(1)}% wins)`);
+      // the same on the re-roll scale, which leaves the build fit out: the other card's worth there plus the gap
+      pool.set(e, Math.max(pool.get(e) ?? -Infinity, (pool.get(over) ?? -Infinity) + (mine - overRate) * 10));
+    }
+  }
+  for (const p of plates) {
+    if (p.score === null || !pool.has(p)) continue;
     // the card to take is the best by plate score; the engine's order breaks a tie
-    poolBest = Math.max(poolBest, ro.score - ro.parts.synergy - ro.parts.counter - ro.parts.upgrade + (p.bonus ?? 0) - lackCents / 100);
-    const rank = ranked.indexOf(ro);
+    poolBest = Math.max(poolBest, pool.get(p) as number);
+    const rank = rankOf.get(p) as number;
     if (!best || p.score > (best.score as number) || (p.score === best.score && rank < bestRank)) {
       best = p;
       bestRank = rank;
@@ -572,8 +633,11 @@ export const PILL_COST = [1, 2, 5];
 /**
  * The pills to mark: everything the round's ability points buy, not only the next purchase (0.5.2 marked just the
  * pills the game showed as affordable at that moment, so a tier 2 was never marked before its tier 1 was bought).
- * The budget is the cost of every pill the hero's order buys by this round, less the cost of the pills bought (in
- * any order); when the game shows a pill as affordable now, the budget is at least that pill's cost. The plan then
+ * The budget is the points the game has handed out by this round (`ap` per round: 6, 6, 5, 5, 10), less the cost of
+ * the pills bought (in any order); when the game shows a pill as affordable now, the budget is at least that pill's
+ * cost. Builds before 0.5.6 took the cost of the pills the hero's order buys by this round instead; that order
+ * carries a point from round 2 to round 3, so in the 12/08 22:52 match round 2 marked 1:3 (5 points) and the sixth
+ * point got its mark only after 1:3 was bought. The plan then
  * buys one pill at a time until no open pill fits: open is tier 1, or the tier above one bought or already in the
  * plan. The order is the hero's (bought pills skipped), or the model's ratings when `rate` is given (highest first;
  * it is asked again after each planned pill, with the plan so far). `state`: 12 entries, ability * 3 + tier - 1;
@@ -584,10 +648,11 @@ export function pipsToMark(
   round: number,
   state: PipState[] | null,
   rate?: ((ability: number, tier: number, planned: { ability: number; tier: number }[]) => number) | null,
+  ap: readonly number[] = AP_PER_ROUND,
 ): { ability: number; tier: number }[] {
   if (!state || state.length !== 12) return [];
   const cost = (i: number): number => PILL_COST[i % 3];
-  const owed = pills ? pills.reduce((a, r, i) => a + (r >= 1 && r <= round ? cost(i) : 0), 0) : 0;
+  const owed = ap.slice(0, Math.max(0, round)).reduce((a, x) => a + x, 0);
   const spent = state.reduce((a, s, i) => a + (s.bought ? cost(i) : 0), 0);
   const shown = state.reduce((a, s, i) => (s.buyable && !s.bought ? Math.max(a, cost(i)) : a), 0);
   let budget = Math.max(owed - spent, shown);

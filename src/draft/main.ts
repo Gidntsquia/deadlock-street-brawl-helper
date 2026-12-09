@@ -1639,7 +1639,8 @@ function step(): void {
         enhanced: has(c, 'isEnhanced'),
         round: roundOf(rt),
         choice: choiceOf(text(find(ctx, 'CountLabel'))),
-        bonus: bonusOf(c),
+        // the name the tooltip gave for the picture (0.5.5 logged the picture only, so the name stayed '')
+        bonus: (bonusOf(c) as any[] | undefined)?.map((b, k) => ({ ...b, name: b.name || (bonusTips.get(`${key || lastKey}:${i + 1}`) ?? [])[k] || '' })),
       });
     }
   });
