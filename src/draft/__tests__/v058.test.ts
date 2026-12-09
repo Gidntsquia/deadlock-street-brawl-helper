@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { choicesOf } from '../../../scripts/report-057.ts';
+import { asPlayed, asPlayedMd, choicesOf, draftMd } from '../../../scripts/report-057.ts';
 import { callAs, parseLog } from '../../../scripts/report.ts';
 import { drawRules } from '../../../scripts/draw-rules.ts';
 import { parseKv3 } from '../../../scripts/kv3text.ts';
@@ -49,6 +49,30 @@ test('draft 15 of the Solomon match: on the 0.5.7 scores and the game draw the c
   assert.equal(typeof c.chance, 'number');
   assert.ok(!((c.chance as number) > 0.5 && (c.gain as number) > (c.hold as number)));
   for (const p of c.plates) assert.ok(p.notes.includes(`Better card on a re-roll: ${Math.round((c.chance as number) * 100)}%`), p.notes.join(' / '));
+});
+
+test('the report sets 0.5.7 against 0.5.8: calls as played, by the first card too, and draft 15 under both', () => {
+  const line = (kind: string, v: object): string => `12/08 23:40:01 [PanoramaScript] SBH ${kind} 1/1: ${JSON.stringify(v)}`;
+  const log = [line('start', { version: '0.5.7' }), line('draft', { draft: 15, ...DRAFT_15 }), line('pick', { draft: 15, name: 'Prism Blast', slot: 1 })].join(
+    '\n',
+  );
+  const all = choicesOf(parseLog(log), 'console-test.log');
+  assert.deepEqual(
+    all.map((c) => [c.draft, c.did, c.version]),
+    [[15, 'take Prism Blast', '0.5.7']],
+  );
+  const p = asPlayed(all, callAs, [7, 8]);
+  assert.equal(p.choices, 1);
+  const md = asPlayedMd(p).join('\n');
+  assert.match(md, /\| \| 0\.5\.7 \| 0\.5\.8 \|/);
+  assert.match(md, /\| calls as played, of 1 \| [01] \| [01] \|/);
+  assert.match(md, /\| the same, first card only \| [01] \| [01] \|/);
+  const one = draftMd(all, 'console-test.log', 15, callAs, [7, 8]).join('\n');
+  assert.match(one, /\| 0\.5\.7 \| 3\.82 \| 2\.87 \| 2\.64 \| take Prism Blast \|/);
+  assert.match(one, /\| 0\.5\.8 \| [-\d.]+ \| [-\d.]+ \| [-\d.]+ \| (take|re-roll)/);
+  assert.match(one, /Rows of each card in 0\.5\.8:/);
+  assert.match(one, /better card on a re-roll \d+%/);
+  assert.ok(!/[!—→·]/.test(md + one));
 });
 
 test('the re-roll rule reads no legendary weight and no 4/27 or 3/27 guess', () => {

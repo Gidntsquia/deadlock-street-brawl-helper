@@ -76,9 +76,11 @@ export const appEngine: AppCall = (reads, version) => {
     if (model === undefined) model = existsSync(join(ROOT, 'data', 'model.json')) ? JSON.parse(readFileSync(join(ROOT, 'data', 'model.json'), 'utf8')) : null;
     slim ??= slimData(full);
     const v5 = /^0\.5\.(\d+)/.exec(String(version));
-    // the enhanced win-rate rule came with 0.5.6; the win term under the hero's average, shrunk rates and ties with 0.5.7
+    // the enhanced win-rate rule came with 0.5.6; the win term under the hero's average, shrunk rates and ties with 0.5.7;
+    // the rows weighed by the merged setting with 0.5.8
     const call = () => callFor(input, grades, reads, { model, images: slim!.images });
-    const run = () => (v5 && Number(v5[1]) < 7 ? withRules(Number(v5[1]) < 6 ? 5 : 6, call) : call());
+    const minor = v5 ? Number(v5[1]) : 99;
+    const run = () => (minor < 8 ? withRules(minor < 6 ? 5 : minor < 7 ? 6 : 7, call) : call());
     // 0.5.0 halved the popularity weight; the unbacked-popularity rule came with 0.5.1; 0.5.2 has popularity 0.2, build fit 0.25
     const v = String(version);
     c = /^0\.5\.0\b/.test(v) ? withPopularity(0.5, run, 0, 0.5) : /^0\.5\.1\b/.test(v) ? withPopularity(0.5, run, 0.75, 0.5) : run();
@@ -89,7 +91,7 @@ export const appEngine: AppCall = (reads, version) => {
     tie: c.tie ? c.plates[c.tie - 1].name : undefined,
   };
 };
-/** A draft under the 0.5.6 or the 0.5.7 rules, with this checkout's data, model and pictures. */
+/** A draft under the rules of 0.5.6, 0.5.7 or 0.5.8 (6, 7, 8), with this checkout's data, model and pictures. */
 export const callAs: CallAs = (reads: Reads, rules: Rules): Call | null => {
   full ??= fullData();
   const input = fullInput(full, reads.hero);
@@ -100,6 +102,8 @@ export const callAs: CallAs = (reads: Reads, rules: Rules): Call | null => {
 };
 /** The match the 0.5.7 plan started from: Solomon, where enhanced Vampiric Burst was called over Witchmail. */
 export const PLAN_057 = { log: 'console-2026-12-08-2328.log', draft: 16 };
+/** The draft the 0.5.8 plan started from: the same match, where 0.5.7 called a re-roll on Prism Blast. */
+export const PLAN_058 = { log: 'console-2026-12-08-2328.log', draft: 15 };
 
 /** One imbue suggestion the mod made: the item, the ability, and how the item did on each of the hero's abilities. */
 export interface ImbueRow {
@@ -502,9 +506,11 @@ export function reportMd(a: Analysis, source: string, when: string, as: CallAs =
   }
   out.push('', '## Picks that differed from the advice', '', ...differedMd(a), '');
   const saved = savedChoices(logsDir, parseLog);
+  out.push('## 0.5.8: held-out matches', '', ...heldoutLines(), '');
+  out.push('## 0.5.8: calls as played, 0.5.7 and 0.5.8 side by side', '', ...asPlayedMd(asPlayed(saved, as, [7, 8])), '');
+  out.push(`## 0.5.8: draft ${PLAN_058.draft} of ${PLAN_058.log}`, '', ...draftMd(saved, PLAN_058.log, PLAN_058.draft, as, [7, 8]), '');
   out.push('## 0.5.7: calls as played, 0.5.6 and 0.5.7 side by side', '', ...asPlayedMd(asPlayed(saved, as)), '');
   out.push(`## 0.5.7: draft ${PLAN_057.draft} of ${PLAN_057.log}`, '', ...draftMd(saved, PLAN_057.log, PLAN_057.draft, as), '');
-  out.push('## 0.5.7: held-out matches', '', ...heldoutLines(), '');
   out.push('## 0.5.0', '', `Log written by: ${a.version || 'unknown'}`, '', ...extra05Lines(a.extra).map((l) => `- ${l}`), '');
   if (a.extra.bonus.length) {
     out.push('| draft | card | bonus | item read |', '| --- | --- | --- | --- |');

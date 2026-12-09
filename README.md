@@ -37,9 +37,10 @@ npm run check      # Typecheck, lint, formatting and tests
 - Takes off popularity that neither a better win rate nor the hero's kit backs, so Ricochet no longer rates high on Infernus just for being picked a lot.
 - Adds a Build fit score: a small model, trained on the order winners picked their items in, rates how well each card follows your picks so far.
 - Shows a large gold RE-ROLL THIS SET plate and a pulsing gold frame on the re-roll button when a re-roll is the better call, with all three cards dimmed. It only does that while the game says a re-roll is left.
+- Works the re-roll out on the game's own draw, read from the game's files: each slot keeps its rarity and enhanced state, the three cards it replaces and your items are never dealt, and enemy heroes change the odds the way the game says. It calls a re-roll when over half of re-rolls bring a better card and the gain beats keeping the re-roll for the round's later sets. Every hover box shows `Better card on a re-roll: n%`.
 - Reads your hero, the enemy heroes, the card names, the round and your owned items from the game's own HUD.
 - Marks two cards when the second is within 0.10 of the first and no re-roll is called: both get the ring and the filled plate, and each hover box says `Close call with` the other card.
-- Takes points off a card that wins less than your hero's average item: 10 score points per point of win rate, shown as `Wins below <hero> average`. Rates from few matches are pulled toward the hero's average first.
+- Weighs a card's win rate on your hero against your hero's average item, on both sides: 0.3 on the plate per point of win rate over or under that average, shown as `Wins above <hero> average` or `Wins below <hero> average`. Rates from few matches are pulled toward the average first. Three ways of scoring were tried on matches the scores were not built from, and this one was kept because it raised all four held-out measures.
 - Shows how a score adds up when you hover its plate, and how many matches on your hero the win rate rests on.
 - Adds an `Enhanced +n` cell to an enhanced card's plate.
 - Scores an enhanced card above the card beside it when the enhanced copy wins more matches on your hero, even a card one tier up. A copy with few matches counts for little.

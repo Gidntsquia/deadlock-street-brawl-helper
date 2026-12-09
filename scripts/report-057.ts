@@ -105,35 +105,41 @@ export function savedChoices(dir: string, parse: (text: string) => Line[]): Choi
 }
 
 export interface Played {
+  /** The two builds' rules, earlier first. */
+  rules: [Rules, Rules];
   choices: number;
-  /** Calls that were what the player did, per build; `top57` counts 0.5.7 by its first card only. */
-  v56: number;
-  v57: number;
-  top57: number;
+  /** Calls that were what the player did, per build (either card of a close call counts), and by the first card only. */
+  a: number;
+  b: number;
+  topA: number;
+  topB: number;
   moved: { c: Choice; a: Call; b: Call }[];
-  byLog: { log: string; version: string; hero: number; choices: number; v56: number; v57: number }[];
+  byLog: { log: string; version: string; hero: number; choices: number; a: number; b: number }[];
 }
-export function asPlayed(all: Choice[], callAs: CallAs): Played {
-  const p: Played = { choices: 0, v56: 0, v57: 0, top57: 0, moved: [], byLog: [] };
+/** A build's name by its rules: 6 is 0.5.6, 7 is 0.5.7, 8 is 0.5.8. */
+export const buildName = (r: Rules): string => `0.5.${r}`;
+export function asPlayed(all: Choice[], callAs: CallAs, rules: [Rules, Rules] = [6, 7]): Played {
+  const p: Played = { rules, choices: 0, a: 0, b: 0, topA: 0, topB: 0, moved: [], byLog: [] };
   for (const c of all) {
-    const a = callAs(c.reads, 6);
-    const b = callAs(c.reads, 7);
+    const a = callAs(c.reads, rules[0]);
+    const b = callAs(c.reads, rules[1]);
     if (!a || !b || a.call === 'none' || b.call === 'none') continue;
     let row = p.byLog.find((x) => x.log === c.log);
-    if (!row) p.byLog.push((row = { log: c.log, version: c.version, hero: c.reads.hero, choices: 0, v56: 0, v57: 0 }));
+    if (!row) p.byLog.push((row = { log: c.log, version: c.version, hero: c.reads.hero, choices: 0, a: 0, b: 0 }));
     const fa = followed(a, c.did);
     const fb = followed(b, c.did);
     p.choices++;
     row.choices++;
     if (fa) {
-      p.v56++;
-      row.v56++;
+      p.a++;
+      row.a++;
     }
     if (fb) {
-      p.v57++;
-      row.v57++;
+      p.b++;
+      row.b++;
     }
-    if (followed(b, c.did, false)) p.top57++;
+    if (followed(a, c.did, false)) p.topA++;
+    if (followed(b, c.did, false)) p.topB++;
     if (callText(a) !== callText(b)) p.moved.push({ c, a, b });
   }
   return p;
@@ -141,33 +147,34 @@ export function asPlayed(all: Choice[], callAs: CallAs): Played {
 
 export function asPlayedMd(p: Played): string[] {
   if (!p.choices) return ['No saved log holds a choice with a known outcome.'];
+  const [na, nb] = p.rules.map(buildName);
   const toPlayer = p.moved.filter((m) => !followed(m.a, m.c.did) && followed(m.b, m.c.did)).length;
   const away = p.moved.filter((m) => followed(m.a, m.c.did) && !followed(m.b, m.c.did)).length;
   const out = [
-    `Every choice of the saved logs with a known outcome (a card taken, or a re-roll), scored again with today's data by the 0.5.6 rules and by the 0.5.7 rules. A call counts as played when it is what the player did; for 0.5.7 either card of a close call counts.`,
+    `Every choice of the saved logs with a known outcome (a card taken, or a re-roll), scored again with today's data by the ${na} rules and by the ${nb} rules. A call counts as played when it is what the player did; from 0.5.7 either card of a close call counts, and the second line counts the first card only.`,
     '',
-    '| | 0.5.6 | 0.5.7 |',
+    `| | ${na} | ${nb} |`,
     '| --- | --- | --- |',
-    `| calls as played, of ${p.choices} | ${p.v56} | ${p.v57} |`,
-    `| the same, first card only | ${p.v56} | ${p.top57} |`,
+    `| calls as played, of ${p.choices} | ${p.a} | ${p.b} |`,
+    `| the same, first card only | ${p.topA} | ${p.topB} |`,
     '',
-    '| log | written by | hero | choices | 0.5.6 as played | 0.5.7 as played |',
+    `| log | written by | hero | choices | ${na} as played | ${nb} as played |`,
     '| --- | --- | --- | --- | --- | --- |',
-    ...p.byLog.map((r) => `| ${r.log} | ${r.version || 'unknown'} | ${r.hero} | ${r.choices} | ${r.v56} | ${r.v57} |`),
+    ...p.byLog.map((r) => `| ${r.log} | ${r.version || 'unknown'} | ${r.hero} | ${r.choices} | ${r.a} | ${r.b} |`),
     '',
     `Calls that moved: ${p.moved.length}. ${toPlayer} moved to what the player did, ${away} moved away from it, ${p.moved.length - toPlayer - away} changed without changing that.`,
     '',
   ];
   if (p.moved.length) {
     out.push(
-      '| log | draft | cards | 0.5.6 scores | 0.5.6 call | 0.5.7 scores | 0.5.7 call | player did | as played |',
+      `| log | draft | cards | ${na} scores | ${na} call | ${nb} scores | ${nb} call | player did | as played |`,
       '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     );
     for (const m of p.moved) {
       const fa = followed(m.a, m.c.did);
       const fb = followed(m.b, m.c.did);
       out.push(
-        `| ${m.c.log.replace(/^console-|\.log$/g, '')} | ${m.c.draft} | ${cell(cards(m.c.reads))} | ${nums(m.a)} | ${cell(callText(m.a))} | ${nums(m.b)} | ${cell(callText(m.b))} | ${cell(m.c.did)} | ${fa && fb ? 'both' : fb ? '0.5.7' : fa ? '0.5.6' : 'neither'} |`,
+        `| ${m.c.log.replace(/^console-|\.log$/g, '')} | ${m.c.draft} | ${cell(cards(m.c.reads))} | ${nums(m.a)} | ${cell(callText(m.a))} | ${nums(m.b)} | ${cell(callText(m.b))} | ${cell(m.c.did)} | ${fa && fb ? 'both' : fb ? nb : fa ? na : 'neither'} |`,
       );
     }
   }
@@ -175,22 +182,26 @@ export function asPlayedMd(p: Played): string[] {
 }
 
 /** One draft of one saved log, as both builds call it, with this build's rows for every card. */
-export function draftMd(all: Choice[], log: string, draft: number, callAs: CallAs): string[] {
+export function draftMd(all: Choice[], log: string, draft: number, callAs: CallAs, rules: [Rules, Rules] = [6, 7]): string[] {
   const c = all.find((x) => x.log === log && x.draft === draft);
   if (!c) return [`Draft ${draft} of ${log} is not among the saved logs.`];
-  const a = callAs(c.reads, 6);
-  const b = callAs(c.reads, 7);
+  const [na, nb] = rules.map(buildName);
+  const a = callAs(c.reads, rules[0]);
+  const b = callAs(c.reads, rules[1]);
   if (!a || !b) return [`Draft ${draft} of ${log}: no data for hero ${c.reads.hero}.`];
-  const gain = (x: Call): string => (x.gain === null ? 'no re-roll left' : `re-roll gain ${x.gain.toFixed(2)}, hold value ${(x.hold ?? 0).toFixed(2)}`);
+  const gain = (x: Call): string =>
+    x.gain === null
+      ? 'no re-roll left'
+      : `re-roll gain ${x.gain.toFixed(2)}, hold value ${(x.hold ?? 0).toFixed(2)}${typeof x.chance === 'number' ? `, better card on a re-roll ${Math.round(x.chance * 100)}%` : ''}`;
   const out = [
     `Hero ${c.reads.hero}, round ${c.reads.round}, choice ${c.reads.choice}, re-rolls left ${c.reads.rerolls ?? 'unread'}. The player did: ${c.did}.`,
     '',
     '| build | ' + c.reads.cards.map((x) => cell(x.name + (x.enhanced ? ' (enhanced)' : ''))).join(' | ') + ' | call | re-roll |',
     '| --- | --- | --- | --- | --- | --- |',
-    `| 0.5.6 | ${a.plates.map((p) => p.score?.toFixed(2) ?? '?').join(' | ')} | ${cell(callText(a))} | ${gain(a)} |`,
-    `| 0.5.7 | ${b.plates.map((p) => p.score?.toFixed(2) ?? '?').join(' | ')} | ${cell(callText(b))} | ${gain(b)} |`,
+    `| ${na} | ${a.plates.map((p) => p.score?.toFixed(2) ?? '?').join(' | ')} | ${cell(callText(a))} | ${gain(a)} |`,
+    `| ${nb} | ${b.plates.map((p) => p.score?.toFixed(2) ?? '?').join(' | ')} | ${cell(callText(b))} | ${gain(b)} |`,
     '',
-    'Rows of each card in 0.5.7:',
+    `Rows of each card in ${nb}:`,
     '',
   ];
   for (const p of b.plates) out.push(`- ${p.name}${p.enhanced ? ' (enhanced)' : ''}, ${p.score?.toFixed(2) ?? '?'}: ${[...p.rows, ...p.notes].join('; ')}`);
