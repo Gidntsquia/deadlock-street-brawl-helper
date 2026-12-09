@@ -20,8 +20,11 @@ export const RESAMPLES = 200;
 export const POOL_UNDER = 30;
 /** Heroes with this many Test sets or more get their own Y1 line (R13). */
 export const HERO_SETS_MIN = 200;
-/** Round 2 cannot open before this game time (round 1's buy time and 3 minutes): a first round seen later is round 2. */
-const ROUND2_EARLIEST_S = 120;
+/**
+ * Round 1's draft opens at 30 to 46 s of game time and round 2's at 105 s or later (first 25 fetched matches): a replay
+ * whose first round opens after this is missing round 1.
+ */
+const ROUND2_EARLIEST_S = 75;
 
 /** What the yardstick needs of the game's data: item names, draftable items, the hero's ability ids in bar order. */
 export interface GameFacts {
@@ -128,8 +131,11 @@ export function tokensOf(bar: number[], picks: [number, number, number, number][
 export function rowsOf(d: DraftMatch, g: GameFacts, onlyQual = true): SetRow[] {
   const off = offsetOf(d);
   if (off === null) return [];
-  const firstStart = Math.min(...d.players.flatMap((p) => p.sets.map((s) => s.t0)));
-  const shift = firstStart / d.tickRate + off > ROUND2_EARLIEST_S ? 1 : 0;
+  // The replay mostly shows round 1's draft at about 30 s of game time; when it starts after round 1 closed, its first round
+  // is the game's round 2. The shift applies only when the first set lies in the replay's first round: a first round with
+  // only empty sets is still counted in s.r (match 149475237).
+  const first = d.players.flatMap((p) => p.sets).reduce<DraftSet | null>((a, s) => (!a || s.t0 < a.t0 ? s : a), null);
+  const shift = first && first.r === 1 && first.t0 / d.tickRate + off > ROUND2_EARLIEST_S ? 1 : 0;
   const out: SetRow[] = [];
   for (const p of d.players) {
     if (onlyQual && !p.qual) continue;
@@ -523,7 +529,8 @@ export function gameFactsOf(full: any): GameFacts {
   };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+/** npm run yardstick. Not awaited at the top level: report.ts imports this module, so the module has to finish loading first. */
+async function main(): Promise<void> {
   const { fullData } = await import('../slim.ts');
   const { callAs } = await import('../report.ts');
   const full = fullData();
@@ -545,4 +552,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   console.log(`${YARDSTICK} written in ${Math.round((Date.now() - t) / 1000)} s: ${y.matches} matches, ${y.sets.all} sets of qualifying players`);
   for (const r of y.table)
     console.log(`${r.name}: Y1 ${r.y1?.toFixed(1)} (SE ${r.y1se?.toFixed(1)}), Y2 ${r.y2?.toFixed(1)} (SE ${r.y2se?.toFixed(1)}), ${r.sets} Test sets`);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch((e: unknown) => {
+    console.error(e);
+    process.exit(1);
+  });
 }

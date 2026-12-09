@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { readMatch, type DemoRow, type MetaPlayer } from '../train/drafts.ts';
+import { readMatch, type DemoRow, type DraftMatch, type MetaPlayer } from '../train/drafts.ts';
 import {
   POOL_UNDER,
   pairCount,
@@ -61,6 +61,26 @@ test('a set as a scorer reads it: game round, choice, owned items bought before 
     rows[5].cards.map((c) => c.id),
     [1152158042, 951866250],
   );
+});
+
+test('rounds: a replay without round 1 is shifted one round, a round 1 of only empty sets is not shifted again', () => {
+  const rounds = (d: DraftMatch): number[] =>
+    rowsOf(d, g)
+      .filter((r) => r.hero === 72)
+      .map((r) => r.round);
+  // the fixture's replay holds round 1 (first sets at 0:33 game time); hero 72 drafted in rounds 2 to 4
+  assert.deepEqual(rounds(match()), [2, 2, 3, 3, 4, 4]);
+  // round 1 seen with only empty sets: the replay's numbering starts at 2 and stays (match 149475237)
+  const empty = match();
+  for (const p of empty.players) p.sets = p.sets.filter((s) => s.r > 1);
+  assert.deepEqual(rounds(empty), [2, 2, 3, 3, 4, 4]);
+  // the replay starts after round 1 closed: its first round, at 4:53, is the game's round 2
+  const late = match();
+  for (const p of late.players) {
+    p.sets = p.sets.filter((s) => s.r > 1);
+    for (const s of p.sets) s.r -= 1;
+  }
+  assert.deepEqual(rounds(late), [2, 2, 3, 3, 4, 4]);
 });
 
 test('a re-roll used earlier in the round leaves none for the next set', () => {

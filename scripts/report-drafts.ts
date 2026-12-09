@@ -141,7 +141,7 @@ export function highEloMd(y: Yardstick | null, saved: Choice[], as: CallAs, name
     '',
     "### The user's logged picks against each scorer",
     '',
-    `Every card the user took in the saved logs (re-rolls left out), and how often each scorer puts that card first.`,
+    `Every card the user took in the saved logs (re-rolls left out), and how often each scorer puts that card first. The user saw the call of the build he was running while he picked, so the two builds' shares partly measure how often he followed that call; he never saw the high-elo pick share.`,
     '',
     `| scorer | puts the user's card first, of ${tally.n} |`,
     '| --- | --- |',
