@@ -684,7 +684,7 @@ export function platesTouch(plates: { cx: number; y: number; w: number }[], h: n
  * The next bonus picture to read through the game's tooltip: the first card's first bonus that has no name yet and
  * tries left. `bonus` lists which of a card's two bonus pictures are up, `got` the names read so far (by position).
  */
-export function sweepTarget(cards: { bonus: number[]; got: string[]; tries: number[] }[], maxTries: number): { slot: number; n: number; idx: number } | null {
+export function bonusTarget(cards: { bonus: number[]; got: string[]; tries: number[] }[], maxTries: number): { slot: number; n: number; idx: number } | null {
   for (let i = 0; i < cards.length; i++) {
     const c = cards[i];
     for (let idx = 0; idx < c.bonus.length; idx++) {

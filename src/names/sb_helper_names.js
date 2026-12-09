@@ -6,7 +6,7 @@
   var last = '';
   var wasVisible = false;
   var tipNow = '';
-  var hiddenForSweep = false;
+  var hiddenForAsk = false;
   function get(fn) {
     try {
       var v = fn();
@@ -81,16 +81,16 @@
         r2.SetAttributeString('sbh_tip', t);
       });
     }
-    // while the draft script holds a bonus picture under the cursor to read its name, the tooltip stays unseen
+    // while the draft script asks the game for a bonus item's tooltip to read its name, the tooltip stays unseen
     if (isTip) {
-      var sweeping =
+      var asking =
         get(function () {
-          return top().GetAttributeString('sbh_sweep', '');
+          return top().GetAttributeString('sbh_ask', '');
         }) === '1';
-      if (sweeping !== hiddenForSweep) {
-        hiddenForSweep = sweeping;
+      if (asking !== hiddenForAsk) {
+        hiddenForAsk = asking;
         get(function () {
-          ctx.style.opacity = sweeping ? '0' : null;
+          ctx.style.opacity = asking ? '0' : null;
         });
       }
     }

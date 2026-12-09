@@ -19,7 +19,7 @@ import {
   withPopularity,
   type PipState,
   type Reads,
-  sweepTarget,
+  bonusTarget,
 } from '../core.ts';
 import { inputFor, tierData } from '../data.ts';
 import { abilityToken, nextChances, nextLogits, tokenAbility, type ModelFile } from '../model.ts';
@@ -226,11 +226,11 @@ test('popularity that neither wins nor the kit back is taken off: Ricochet falls
 
 test('the next bonus picture to read is the first one without a name that has tries left', () => {
   const none = { bonus: [], got: [], tries: [0, 0] };
-  assert.equal(sweepTarget([none, none, none], 6), null);
-  assert.deepEqual(sweepTarget([none, { bonus: [1], got: [], tries: [0, 0] }, none], 6), { slot: 2, n: 1, idx: 0 });
+  assert.equal(bonusTarget([none, none, none], 6), null);
+  assert.deepEqual(bonusTarget([none, { bonus: [1], got: [], tries: [0, 0] }, none], 6), { slot: 2, n: 1, idx: 0 });
   // the first is read: the card's second picture is next
-  assert.deepEqual(sweepTarget([none, { bonus: [1, 2], got: ['Healbane'], tries: [1, 0] }, none], 6), { slot: 2, n: 2, idx: 1 });
+  assert.deepEqual(bonusTarget([none, { bonus: [1, 2], got: ['Healbane'], tries: [1, 0] }, none], 6), { slot: 2, n: 2, idx: 1 });
   // out of tries on one card: the next card's picture
-  assert.deepEqual(sweepTarget([{ bonus: [1], got: [], tries: [6, 0] }, none, { bonus: [1], got: [], tries: [2, 0] }], 6), { slot: 3, n: 1, idx: 0 });
-  assert.equal(sweepTarget([{ bonus: [1], got: ['Healbane'], tries: [1, 0] }, none, none], 6), null);
+  assert.deepEqual(bonusTarget([{ bonus: [1], got: [], tries: [6, 0] }, none, { bonus: [1], got: [], tries: [2, 0] }], 6), { slot: 3, n: 1, idx: 0 });
+  assert.equal(bonusTarget([{ bonus: [1], got: ['Healbane'], tries: [1, 0] }, none, none], 6), null);
 });
