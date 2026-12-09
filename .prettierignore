@@ -13,3 +13,4 @@ package-lock.json
 src/layout
 *.md
 gamebanana
+scripts/__tests__/fixtures

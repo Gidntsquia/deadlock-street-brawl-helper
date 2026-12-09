@@ -9,7 +9,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { callFor, gradesOf, imbueStats, itemByName, suggestImbue, withPopularity, withRules, type Call, type Reads, type Rules } from '../src/draft/core.ts';
 import type { ModelFile } from '../src/draft/model.ts';
-import { heldoutLines } from './heldout.ts';
+import { highEloMd } from './report-drafts.ts';
+import { readYardstick } from './train/yardstick.ts';
 import { asPlayed, asPlayedMd, draftMd, savedChoices, type CallAs } from './report-057.ts';
 import { before05, extra05, extra05Lines, gapMd, infernusTable, modelLines, type Extra05 } from './report-05.ts';
 import { CITADEL, ROOT, VERSION, etStamp } from './lib.ts';
@@ -506,7 +507,12 @@ export function reportMd(a: Analysis, source: string, when: string, as: CallAs =
   }
   out.push('', '## Picks that differed from the advice', '', ...differedMd(a), '');
   const saved = savedChoices(logsDir, parseLog);
-  out.push('## 0.5.8: held-out matches', '', ...heldoutLines(), '');
+  full ??= fullData();
+  const names = {
+    hero: (id: number) => full!.heroes.find((h) => h.id === id)?.name ?? `hero ${id}`,
+    itemId: (n: string) => itemByName(full!.items, n)?.id ?? null,
+  };
+  out.push('## High-elo drafts', '', ...highEloMd(readYardstick(), saved, as, names), '');
   out.push('## 0.5.8: calls as played, 0.5.7 and 0.5.8 side by side', '', ...asPlayedMd(asPlayed(saved, as, [7, 8])), '');
   out.push(`## 0.5.8: draft ${PLAN_058.draft} of ${PLAN_058.log}`, '', ...draftMd(saved, PLAN_058.log, PLAN_058.draft, as, [7, 8]), '');
   out.push('## 0.5.7: calls as played, 0.5.6 and 0.5.7 side by side', '', ...asPlayedMd(asPlayed(saved, as)), '');

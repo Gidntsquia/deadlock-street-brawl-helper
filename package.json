@@ -20,6 +20,8 @@
     "test": "tsx --test scripts/__tests__/*.test.ts src/draft/__tests__/*.test.ts",
     "heldout": "tsx scripts/heldout.ts",
     "train:fetch": "tsx scripts/train/fetch.ts",
+    "drafts:fetch": "tsx scripts/train/drafts-fetch.ts",
+    "yardstick": "tsx scripts/train/yardstick.ts",
     "train": "uv run --with torch --with numpy --index https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match python scripts/train/train.py"
   },
   "devDependencies": {
