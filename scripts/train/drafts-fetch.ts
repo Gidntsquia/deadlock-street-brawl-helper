@@ -59,7 +59,7 @@ const readGz = <T>(f: string): T => JSON.parse(gunzipSync(readFileSync(f)).toStr
 
 /**
  * A GET that waits out 429 and 503 (the larger of `Retry-After`, the body's `next_request_in` and a backoff up to a minute)
- * for up to an hour of quota (hero-stats and metadata share a budget of 65,000 MB read per IP per hour; a hero-stats call of
+ * for up to three hours of quota (hero-stats and metadata share a budget of 65,000 MB read per IP per hour; a hero-stats call of
  * 200 accounts reads about 22 MB), and retries network errors 10 times.
  */
 async function get(url: string, okMissing = false): Promise<any> {
@@ -84,7 +84,7 @@ async function get(url: string, okMissing = false): Promise<any> {
         const s = Math.max(Number(res.headers.get('retry-after')) || 0, next, Math.min(60, 5 * busy));
         if (busy === 1 || busy % 10 === 0) log(`HTTP ${res.status} on ${url.slice(0, 60)}: waiting ${s} s (${text.slice(0, 120)})`);
         waited += s;
-        if (waited > 3600) break;
+        if (waited > 3 * 3600) break;
         await sleep(s * 1000);
         continue;
       }
