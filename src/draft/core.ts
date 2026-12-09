@@ -206,8 +206,19 @@ export const SCORING_057: Scoring = {
   rows: { above: 1, below: 1, pick: 1, kit: 1, unbacked: 1 },
   pair: 0,
 };
-/** 0.5.8: the setting the merge kept (data/merge.json; a test checks the two agree). */
-export const SCORING_058: Scoring = SCORING_057;
+/**
+ * 0.5.8: the setting the merge kept (data/merge.json; a test checks the two agree). Approach A's win row: 0.3 score
+ * points per win-rate point of the shrunk rate (500 matches of prior) over or under the hero's average item, with no
+ * pick-share multiplier. C's row weights and pair row were left out.
+ */
+export const SCORING_058: Scoring = {
+  win: 'flat',
+  perPoint: 0.3,
+  k: 500,
+  popularity: POPULARITY_WEIGHT,
+  rows: { above: 1, below: 1, pick: 1, kit: 1, unbacked: 1 },
+  pair: 0,
+};
 let scoring: Scoring = SCORING_058;
 /** Runs `fn` under rules 8 with this setting (the held-out measure, the approaches' grids). */
 export function withScoring<T>(s: Scoring, fn: () => T): T {
@@ -309,17 +320,21 @@ export function winParts(input: BrawlInput, itemId: number, s: Scoring = scoring
     ? { above: 0, below: (w.rate - t.mean) * 10 }
     : { above: BRAWL_WEIGHTS.winLift * (basesOf(input).get(itemId)?.winLift ?? 0), below: 0 };
 }
-/** A card's 0.5.7 rows other than tier, each as 0.5.7 weighs it (approach C fits a multiplier per row): with nothing owned, a card scores tier + the sum of each row times its multiplier in `Scoring.rows`. Null for an item the engine has no row for. */
-export function rowValues(input: BrawlInput, itemId: number): Scoring['rows'] | null {
+/**
+ * A card's rows other than tier under a setting's win row and popularity, each at multiplier 1 (approach C fits a
+ * multiplier per row): with nothing owned, a card scores tier + the sum of each row times its multiplier in
+ * `Scoring.rows`. 0.5.7's setting by default. Null for an item the engine has no row for.
+ */
+export function rowValues(input: BrawlInput, itemId: number, s: Scoring = SCORING_057): Scoring['rows'] | null {
   const b = basesOf(input).get(itemId);
   if (!b) return null;
-  const w = winParts(input, itemId, SCORING_057) ?? { above: 0, below: 0 };
+  const w = winParts(input, itemId, s) ?? { above: 0, below: 0 };
   return {
     above: w.above,
     below: w.below,
-    pick: SCORING_057.popularity * Math.sqrt(b.pop),
+    pick: s.popularity * Math.sqrt(b.pop),
     kit: BRAWL_WEIGHTS.kit * b.kit,
-    unbacked: -SCORING_057.popularity * UNBACKED_SHARE * (popularityLack(input).get(itemId) ?? 0),
+    unbacked: -s.popularity * UNBACKED_SHARE * (popularityLack(input).get(itemId) ?? 0),
   };
 }
 /** Under rules 8, each row the setting in force changes on a card, with what it adds against the engine's own row. */

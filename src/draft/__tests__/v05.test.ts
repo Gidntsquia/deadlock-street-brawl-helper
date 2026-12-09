@@ -285,8 +285,10 @@ test('an enhanced card that wins more on the hero than the card beside it scores
   const v56 = withRules(6, () => callFor(input, grades, reads));
   assert.equal(v56.call, 'take Radiant Regeneration');
   assert.ok(v56.plates[1].rows.some((r) => r.startsWith('Enhanced beats Indomitable')) && v56.tie === 0);
-  const now = callFor(input, grades, reads);
+  // 0.5.7's rules (0.5.8 weighs the win row on both sides of the average, so the plain cards move too)
+  const now = withRules(7, () => callFor(input, grades, reads));
   assert.equal(now.call, 'take Radiant Regeneration');
+  assert.equal(callFor(input, grades, reads).call, 'take Radiant Regeneration');
   const gap = Math.round((er - pr) * 1000) / 100;
   assert.ok(Math.abs((now.plates[1].score as number) - (now.plates[0].score as number) - gap) <= 0.011, `${now.plates[1].score} ${now.plates[0].score} ${gap}`);
   const row = now.plates[1].rows.find((r) => /^Enhanced beats Indomitable [+]\d\.\d\d \(\d\d\.\d% to \d\d\.\d% wins\)$/.test(r));

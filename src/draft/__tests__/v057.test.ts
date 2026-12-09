@@ -48,7 +48,14 @@ test('draft 16 of the Solomon match: enhanced Vampiric Burst ends below Witchmai
   const grades = gradesOf(tierData(slim), input.items);
   const was = withRules(6, () => callFor(input, grades, reads, opts));
   assert.equal(was.call, 'take Vampiric Burst');
-  const now = callFor(input, grades, reads, opts);
+  const now = withRules(7, () => callFor(input, grades, reads, opts));
+  // 0.5.8 takes 0.3 points per point of win rate under the average: Vampiric Burst stays under Witchmail
+  const v58 = callFor(input, grades, reads, opts);
+  assert.ok((v58.plates[2].score as number) < (v58.plates[1].score as number), v58.plates.map((p) => p.score).join(' '));
+  assert.ok(
+    v58.plates[2].rows.some((r) => /^Wins below Solomon average −\d\.\d\d$/.test(r)),
+    v58.plates[2].rows.join(' | '),
+  );
   const [siphon, witch, burst] = now.plates.map((p) => p.score as number);
   assert.ok(burst < witch, `Vampiric Burst ${burst}, Witchmail ${witch}`);
   assert.ok(siphon < burst);
@@ -103,7 +110,14 @@ const draftOf = (names: string[], rerolls: number | null = 0): Reads => ({
 test('no hero or item is named in the rule: on a made-up hero a tier-4 card 6 points under the mean scores below an average card of its tier', () => {
   for (let low = 0; low < 3; low++) {
     const { input, names } = madeUp((k, mean) => (k === low ? mean - 0.06 : mean + 0.002));
-    const c = callFor(input, gradesOf(full.tiers, input.items), draftOf(names));
+    const c = withRules(7, () => callFor(input, gradesOf(full.tiers, input.items), draftOf(names)));
+    // 0.5.8: the same card, at 0.3 points per point of win rate (three times 0.5.7's)
+    const c58 = callFor(input, gradesOf(full.tiers, input.items), draftOf(names));
+    const s58 = c58.plates.map((p) => p.score as number);
+    assert.ok(s58[low] < Math.min(...s58.filter((_, k) => k !== low)), `${names[low]} ${s58.join(' ')}`);
+    const row58 = c58.plates[low].rows.find((r) => r.startsWith('Wins below Madeup average'))!;
+    const v58 = Number(row58.replace('−', '-').split(' ').pop());
+    assert.ok(v58 <= -1.44 && v58 >= -1.68, row58);
     const s = c.plates.map((p) => p.score as number);
     const others = s.filter((_, k) => k !== low);
     assert.ok(s[low] < Math.min(...others), `${names[low]} ${s.join(' ')}`);
@@ -114,67 +128,69 @@ test('no hero or item is named in the rule: on a made-up hero a tier-4 card 6 po
     assert.ok(v <= -0.48 && v >= -0.56, row);
     // the same card at the tier's average: the row is the plain win-rate row and it is no longer last
     const even = madeUp((_, mean) => mean + 0.002);
-    const e = callFor(even.input, gradesOf(full.tiers, even.input.items), draftOf(names));
+    const e = withRules(7, () => callFor(even.input, gradesOf(full.tiers, even.input.items), draftOf(names)));
     assert.ok(!e.plates[low].rows.some((r) => r.startsWith('Wins below')));
     assert.ok((e.plates[low].score as number) - s[low] > 0.4);
     assert.ok(c.plates[low].rows.includes('3000 matches on Madeup'));
   }
 });
 
-test('two cards 0.05 apart with no re-roll are both marked, each names the other, and the third dims', () => {
-  // the first two cards sit under the hero's mean, where a point of win rate is a set number of score points: the
-  // lower card's rate is stepped until the two scores are `gap` hundredths apart
-  const at = (gap: number) => {
-    let low = 0.04;
-    let lo = 1;
-    for (let step = 0; step < 12; step++) {
-      const m = madeUp((k, mean) => (k === 2 ? mean - 0.12 : k === lo ? mean - low : mean - 0.04));
-      const g = gradesOf(full.tiers, m.input.items);
-      const c = callFor(m.input, g, draftOf(m.names));
-      if (step === 0 && (c.plates[1].score as number) > (c.plates[0].score as number)) {
-        lo = 0;
-        continue;
+test('two cards 0.05 apart with no re-roll are both marked, each names the other, and the third dims', () =>
+  // under 0.5.7's rules, where a point of win rate under the mean is 10 score points in 100 (0.5.8 marks close calls the same way)
+  withRules(7, () => {
+    // the first two cards sit under the hero's mean, where a point of win rate is a set number of score points: the
+    // lower card's rate is stepped until the two scores are `gap` hundredths apart
+    const at = (gap: number) => {
+      let low = 0.04;
+      let lo = 1;
+      for (let step = 0; step < 12; step++) {
+        const m = madeUp((k, mean) => (k === 2 ? mean - 0.12 : k === lo ? mean - low : mean - 0.04));
+        const g = gradesOf(full.tiers, m.input.items);
+        const c = callFor(m.input, g, draftOf(m.names));
+        if (step === 0 && (c.plates[1].score as number) > (c.plates[0].score as number)) {
+          lo = 0;
+          continue;
+        }
+        const hi = 1 - lo;
+        const d = Math.round(((c.plates[hi].score as number) - (c.plates[lo].score as number)) * 100);
+        if (d === gap) return { c, hi, lo, names: m.names, input: m.input, g };
+        low += (gap - d) / 100 / 8.5;
       }
-      const hi = 1 - lo;
-      const d = Math.round(((c.plates[hi].score as number) - (c.plates[lo].score as number)) * 100);
-      if (d === gap) return { c, hi, lo, names: m.names, input: m.input, g };
-      low += (gap - d) / 100 / 8.5;
-    }
-    throw new Error(`no draft ${gap} hundredths apart`);
-  };
-  const tied = at(5);
-  assert.equal(tied.c.call, `take ${tied.names[tied.hi]}`);
-  assert.equal(tied.c.take, tied.hi + 1);
-  assert.equal(tied.c.tie, tied.lo + 1);
-  assert.deepEqual(
-    tied.c.plates.map((p) => p.look),
-    [0, 1, 2].map((k) => (k === 2 ? 'other' : 'take')),
-  );
-  assert.ok(tied.c.plates[tied.hi].notes.includes(`Close call with ${tied.names[tied.lo]}`));
-  assert.ok(tied.c.plates[tied.lo].notes.includes(`Close call with ${tied.names[tied.hi]}`));
-  assert.ok(!tied.c.plates[2].notes.some((n) => n.startsWith('Close call')));
-  // the log line names the other card
-  assert.equal(draftLog(tied.c).tie, tied.names[tied.lo]);
-  // 0.5.6 marked one card
-  const was = withRules(6, () => callFor(tied.input, tied.g, draftOf(tied.names)));
-  assert.equal(was.tie, 0);
-  assert.equal(was.plates.filter((p) => p.look === 'take').length, 1);
-  // further apart than 0.10: one card
-  const apart = at(15);
-  assert.equal(apart.c.tie, 0);
-  assert.equal(apart.c.plates.filter((p) => p.look === 'take').length, 1);
-  assert.ok(!apart.c.plates.some((p) => p.notes.some((n) => n.startsWith('Close call'))));
-  // a re-roll call marks no card at all
-  const rr = callFor(inputFor(slim, 85)!, gradesOf(tierData(slim), inputFor(slim, 85)!.items), {
-    ...DRAFT_16,
-    cards: DRAFT_16.cards.map((x) => ({ ...x, enhanced: false })),
-    round: 5,
-    owned: [],
-    ownedEnhanced: [],
-    seq: undefined,
-  });
-  if (rr.reroll) assert.ok(rr.tie === 0 && rr.plates.every((p) => p.look === 'other'));
-});
+      throw new Error(`no draft ${gap} hundredths apart`);
+    };
+    const tied = at(5);
+    assert.equal(tied.c.call, `take ${tied.names[tied.hi]}`);
+    assert.equal(tied.c.take, tied.hi + 1);
+    assert.equal(tied.c.tie, tied.lo + 1);
+    assert.deepEqual(
+      tied.c.plates.map((p) => p.look),
+      [0, 1, 2].map((k) => (k === 2 ? 'other' : 'take')),
+    );
+    assert.ok(tied.c.plates[tied.hi].notes.includes(`Close call with ${tied.names[tied.lo]}`));
+    assert.ok(tied.c.plates[tied.lo].notes.includes(`Close call with ${tied.names[tied.hi]}`));
+    assert.ok(!tied.c.plates[2].notes.some((n) => n.startsWith('Close call')));
+    // the log line names the other card
+    assert.equal(draftLog(tied.c).tie, tied.names[tied.lo]);
+    // 0.5.6 marked one card
+    const was = withRules(6, () => callFor(tied.input, tied.g, draftOf(tied.names)));
+    assert.equal(was.tie, 0);
+    assert.equal(was.plates.filter((p) => p.look === 'take').length, 1);
+    // further apart than 0.10: one card
+    const apart = at(15);
+    assert.equal(apart.c.tie, 0);
+    assert.equal(apart.c.plates.filter((p) => p.look === 'take').length, 1);
+    assert.ok(!apart.c.plates.some((p) => p.notes.some((n) => n.startsWith('Close call'))));
+    // a re-roll call marks no card at all
+    const rr = callFor(inputFor(slim, 85)!, gradesOf(tierData(slim), inputFor(slim, 85)!.items), {
+      ...DRAFT_16,
+      cards: DRAFT_16.cards.map((x) => ({ ...x, enhanced: false })),
+      round: 5,
+      owned: [],
+      ownedEnhanced: [],
+      seq: undefined,
+    });
+    if (rr.reroll) assert.ok(rr.tie === 0 && rr.plates.every((p) => p.look === 'other'));
+  }));
 
 test('the draft line carries every row of every card, the re-roll chance, gain and hold value; the pips line the budget, the points spent and each cost', () => {
   const input = inputFor(slim, 85)!;

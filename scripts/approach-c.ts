@@ -28,12 +28,12 @@ export interface RowTable {
   /** I x I: 10 x the pair lift of card c with owned item o at c * I + o. */
   pair: Float32Array;
 }
-export function rowTable(input: BrawlInput, ids: number[]): RowTable {
+export function rowTable(input: BrawlInput, ids: number[], s: Scoring = SCORING_057): RowTable {
   const I = ids.length;
   const ix = new Map(ids.map((id, i) => [id, i]));
   const rows = new Float64Array(I * (F - 1));
   ids.forEach((id, i) => {
-    const r = rowValues(input, id);
+    const r = rowValues(input, id, s);
     if (!r) return;
     rows.set([r.above, r.below, r.pick, r.kit, r.unbacked], i * (F - 1));
   });
@@ -85,14 +85,14 @@ export function fitWeights(X: Float64Array, y: Uint8Array, hero: Int32Array, H: 
   return { beta: Array.from(m.x.subarray(H)), converged: m.converged };
 }
 
-/** C's setting from the coefficients: 0.5.7's win row and popularity with each row's multiplier and the pair weight. */
-export function settingC(beta: number[]): Scoring {
+/** C's setting from the coefficients: the base setting's (0.5.7's) win row and popularity with each row's multiplier and the pair weight. */
+export function settingC(beta: number[], base: Scoring = SCORING_057): Scoring {
   const w = (r: Row): number => Math.round(PER_LOGIT * beta[ROWS.indexOf(r)] * 1e4) / 1e4;
-  return { ...SCORING_057, rows: { above: w('above'), below: w('below'), pick: w('pick'), kit: w('kit'), unbacked: w('unbacked') }, pair: w('pair') };
+  return { ...base, rows: { above: w('above'), below: w('below'), pick: w('pick'), kit: w('kit'), unbacked: w('unbacked') }, pair: w('pair') };
 }
 
-/** The Fit rows' sums, each half of the matches read through the other half's rates, and the fit. */
-export function gridC(ctx: Ctx, log = console.log): GridEntry[] {
+/** The Fit rows' sums under a base setting's rows (0.5.7's), each half of the matches read through the other half's rates, and the fit. */
+export function gridC(ctx: Ctx, log = console.log, base: Scoring = SCORING_057): GridEntry[] {
   const { rows, blocks, full } = ctx;
   const heroes = [...ctx.inputs.keys()].sort((a, b) => a - b);
   const heroIx = new Map(heroes.map((h, i) => [h, i]));
@@ -105,7 +105,7 @@ export function gridC(ctx: Ctx, log = console.log): GridEntry[] {
   for (const half of [0, 1]) {
     const inputs = fitInputs(rows, full, (r) => blocks[r] === FIT && rows.match[r] % 2 !== half);
     const tables = new Map<number, RowTable>();
-    for (const [h, input] of inputs) tables.set(h, rowTable(input, rows.ids));
+    for (const [h, input] of inputs) tables.set(h, rowTable(input, rows.ids, base));
     use.forEach((r, k) => {
       if (rows.match[r] % 2 !== half) return;
       const t = tables.get(rows.hero[r]);
@@ -118,7 +118,7 @@ export function gridC(ctx: Ctx, log = console.log): GridEntry[] {
   log(
     `  ${n} players, coefficients ${ROWS.map((r, j) => `${r} ${beta[j].toFixed(4)}`).join(', ')}${converged ? '' : ' (stopped before converging)'}, ${Math.round((Date.now() - t0) / 1000)} s`,
   );
-  return [{ label: 'rows fitted on Fit, halves by match', setting: settingC(beta) }];
+  return [{ label: 'rows fitted on Fit, halves by match', setting: settingC(beta, base) }];
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await runApproach('c', (ctx) => gridC(ctx));
