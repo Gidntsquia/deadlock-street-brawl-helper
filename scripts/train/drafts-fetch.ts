@@ -57,20 +57,42 @@ const writeGz = (f: string, v: unknown): void => {
 };
 const readGz = <T>(f: string): T => JSON.parse(gunzipSync(readFileSync(f)).toString('utf8')) as T;
 
-/** A GET that waits out 429 and 503 (`Retry-After`) and retries network errors. */
+/**
+ * A GET that waits out 429 and 503 (the larger of `Retry-After`, the body's `next_request_in` and a backoff up to a minute)
+ * for up to an hour of quota (the API caps requests per IP per hour), and retries network errors 10 times.
+ */
 async function get(url: string, okMissing = false): Promise<any> {
   let last = '';
-  for (let attempt = 1; attempt <= 10; attempt++) {
+  let errors = 0;
+  let waited = 0;
+  for (let busy = 0; ;) {
     try {
       const res = await fetch(url);
       if (res.ok) return await res.json();
       if (res.status === 404 && okMissing) return [];
-      last = `HTTP ${res.status} ${(await res.text()).slice(0, 200)}`;
-      const ra = Number(res.headers.get('retry-after'));
-      await sleep(res.status === 429 || res.status === 503 ? (ra || 5 * attempt) * 1000 : 3000 * attempt);
+      const text = await res.text();
+      last = `HTTP ${res.status} ${text.slice(0, 200)}`;
+      if (res.status === 429 || res.status === 503) {
+        busy++;
+        let next = 0;
+        try {
+          next = Number(JSON.parse(text)?.error?.quota?.next_request_in) || 0;
+        } catch {
+          next = 0;
+        }
+        const s = Math.max(Number(res.headers.get('retry-after')) || 0, next, Math.min(60, 5 * busy));
+        if (busy === 1 || busy % 10 === 0) log(`HTTP ${res.status} on ${url.slice(0, 60)}: waiting ${s} s (${text.slice(0, 120)})`);
+        waited += s;
+        if (waited > 3600) break;
+        await sleep(s * 1000);
+        continue;
+      }
+      if (++errors >= 10) break;
+      await sleep(3000 * errors);
     } catch (e) {
       last = String(e);
-      await sleep(3000 * attempt);
+      if (++errors >= 10) break;
+      await sleep(3000 * errors);
     }
   }
   throw new Error(`${url.slice(0, 200)}: ${last}`);
@@ -124,7 +146,7 @@ interface AccountStats {
 /** Earlier games on a hero from the kept form: the count below the window plus the ids inside it below this match. */
 export const earlierFrom = (kept: number[] | undefined, m: number): number => (kept?.length ? kept[0] + earlierGames(kept.slice(1), m) : 0);
 
-/** Step 2: Street Brawl hero stats of every account, 200 per call, 8 calls at once. Keeps games, wins and per hero the count of ids below the window and the ids inside it. */
+/** Step 2: Street Brawl hero stats of every account, 200 per call, 4 calls at once. Keeps games, wins and per hero the count of ids below the window and the ids inside it. */
 async function heroStats(accounts: number[], lo: number, hi: number): Promise<Map<number, AccountStats>> {
   const f = join(DIR, 'herostats.json.gz');
   const have: Record<string, AccountStats> = existsSync(f) ? readGz(f) : {};
@@ -148,7 +170,7 @@ async function heroStats(accounts: number[], lo: number, hi: number): Promise<Ma
       if (done % 20000 < 200) writeGz(f, have);
     }
   }
-  await Promise.all(Array.from({ length: 8 }, worker));
+  await Promise.all(Array.from({ length: 4 }, worker));
   writeGz(f, have);
   return new Map(Object.entries(have).map(([k, v]) => [Number(k), v]));
 }
