@@ -5,7 +5,7 @@
 //   report/pictures/bar-round-N.png   the ability bar after round N's last draft: of the 40 seconds after it, the
 //     frame with the most teal there (the pips show while Tab is held)
 //   report/pictures/draft-NN-compare.png  the same frame twice, side by side: left the 0.4.0 look (teal plates and
-//     ring), right the 0.5.0 look (game colours and font, a glow in the card's colour, the other cards dimmed)
+//     ring), right the 0.5.2 look (game colours and font, the card to take ringed and its plate filled in the card's colour, the others dimmed)
 //   report/pictures/imbue-NN-<item>.png  the frame of each imbue suggestion; -picker when the picker logged it
 // The app's plates come from the app's own engine on the logged reads, placed by the app's own
 // `cardSquares` and `plateGeometry`. ffmpeg draws them: boxes for the plates and the veil (the app
@@ -211,16 +211,22 @@ export function newFilter(call: Call, w: number, h: number, slots: string[], at?
     const x = Math.round(sq.x);
     const y = Math.round(sq.y);
     const e = Math.round(sq.edge);
-    if (p.look === 'other') f.push(`drawbox=x=${x}:y=${y}:w=${e}:h=${e}:color=${OFF_BLACK}@0.6:t=fill`);
+    if (p.look === 'other') f.push(`drawbox=x=${x}:y=${y}:w=${e}:h=${e}:color=${OFF_BLACK}@0.7:t=fill`);
     // the glow: rings of the card's colour fading outwards, no hard ring
     if (take)
       for (let k = 1; k <= 6; k++)
         f.push(`drawbox=x=${x - 4 * k}:y=${y - 4 * k}:w=${e + 8 * k}:h=${e + 8 * k}:color=${col}@${(0.5 - k * 0.07).toFixed(2)}:t=4`);
-    f.push(`drawbox=x=${g.x}:y=${g.y}:w=${g.w}:h=${g.h}:color=${OFF_BLACK}@0.9:t=fill`);
-    f.push(`drawbox=x=${g.x}:y=${g.y}:w=${g.w}:h=${g.h}:color=${take ? col : OFF_WHITE + '@0.2'}:t=1`);
+    // 0.5.2: a solid ring inside the light, and the advised plate filled with the card's colour under the word TAKE
+    if (take) f.push(`drawbox=x=${x - 5}:y=${y - 5}:w=${e + 10}:h=${e + 10}:color=${col}:t=5`);
+    const tw = take ? Math.round(g.font * 3.2) : 0;
+    const gx = g.x - Math.round(tw / 2);
+    f.push(`drawbox=x=${gx}:y=${g.y}:w=${g.w + tw}:h=${g.h}:color=${take ? col : OFF_BLACK + '@0.9'}:t=fill`);
+    f.push(`drawbox=x=${gx}:y=${g.y}:w=${g.w + tw}:h=${g.h}:color=${take ? OFF_WHITE : OFF_WHITE + '@0.2'}:t=${take ? 2 : 1}`);
     const ty = g.y + (g.h - g.font) / 2;
-    text(p.score === null ? '?' : p.grade, g.x + g.h * 0.3, ty, g.font, take ? col : `${OFF_WHITE}@0.67`);
-    text(label, g.x + g.h + g.pad, ty, g.font, take ? OFF_WHITE : `${OFF_WHITE}@0.67`);
+    const ink = take ? OFF_BLACK : `${OFF_WHITE}@${p.look === 'other' ? '0.45' : '0.67'}`;
+    if (take) text('TAKE', gx + g.h * 0.3, ty, g.font, ink);
+    text(p.score === null ? '?' : p.grade, gx + tw + g.h * 0.3, ty, g.font, ink);
+    text(label, gx + tw + g.h + g.pad, ty, g.font, ink);
     all.push(...(at ? f.map((d) => `${d}:enable='gte(t,${at[i].toFixed(2)})'`) : f));
   });
   f = all;
@@ -229,12 +235,17 @@ export function newFilter(call: Call, w: number, h: number, slots: string[], at?
     const r = { x: Math.round(b.x0), y: Math.round(b.y0), w: Math.round(b.x1 - b.x0), h: Math.round(b.y1 - b.y0) };
     const sq = cardSquares(w, h)[1];
     const fs = Math.max(14, Math.round(sq.edge * 0.2));
-    const g = plateGeometry(sq.edge, r.x + r.w / 2, r.y, 1, 1, 'RE-ROLL'.length * fs * 0.7 - fs * 1.7);
-    for (let k = 1; k <= 4; k++)
-      f.push(`drawbox=x=${r.x - 3 * k}:y=${r.y - 3 * k}:w=${r.w + 6 * k}:h=${r.h + 6 * k}:color=${GOLD}@${(0.5 - k * 0.1).toFixed(2)}:t=3`);
-    f.push(`drawbox=x=${g.x}:y=${g.y}:w=${g.w}:h=${g.h}:color=${OFF_BLACK}@0.9:t=fill`);
-    f.push(`drawbox=x=${g.x}:y=${g.y}:w=${g.w}:h=${g.h}:color=${GOLD}:t=1`);
-    text('RE-ROLL', g.x + g.pad, g.y + (g.h - g.font) / 2, g.font, GOLD);
+    // 0.5.2: a thick gold frame on the button and a filled gold plate half as tall again
+    const big = Math.round(fs * 1.5);
+    const g = plateGeometry(sq.edge, r.x + r.w / 2, r.y, 1, 1, 'RE-ROLL THIS SET'.length * big * 0.7 - fs * 1.7);
+    const gh = Math.round(g.h * 1.3);
+    const gy = g.y - (gh - g.h) - 4;
+    for (let k = 1; k <= 5; k++)
+      f.push(`drawbox=x=${r.x - 5 - 3 * k}:y=${r.y - 5 - 3 * k}:w=${r.w + 10 + 6 * k}:h=${r.h + 10 + 6 * k}:color=${GOLD}@${(0.6 - k * 0.1).toFixed(2)}:t=3`);
+    f.push(`drawbox=x=${r.x - 5}:y=${r.y - 5}:w=${r.w + 10}:h=${r.h + 10}:color=${GOLD}:t=5`);
+    f.push(`drawbox=x=${g.x}:y=${gy}:w=${g.w}:h=${gh}:color=${GOLD}:t=fill`);
+    f.push(`drawbox=x=${g.x}:y=${gy}:w=${g.w}:h=${gh}:color=${OFF_WHITE}:t=2`);
+    text('RE-ROLL THIS SET', g.x + g.pad, gy + (gh - Math.round(g.font * 1.3)) / 2, Math.round(g.font * 1.3), OFF_BLACK);
   }
   return f.join(',') || 'null';
 }
@@ -293,7 +304,7 @@ export function writePictures(logText: string, video: string, outDir: string, of
       grab(
         s.t,
         join(outDir, `draft-${nn}-compare.png`),
-        `split[a][b];[a]${appFilter(c, size[0], size[1])},drawtext=fontfile=${FONT}:text='0.4.0':x=20:y=20:fontsize=48:fontcolor=white[l];[b]${newFilter(c, size[0], size[1], slotsOf(s.reads))},drawtext=fontfile=${FONT}:text='0.5.0':x=20:y=20:fontsize=48:fontcolor=white[r];[l][r]hstack`,
+        `split[a][b];[a]${appFilter(c, size[0], size[1])},drawtext=fontfile=${FONT}:text='0.4.0':x=20:y=20:fontsize=48:fontcolor=white[l];[b]${newFilter(c, size[0], size[1], slotsOf(s.reads))},drawtext=fontfile=${FONT}:text='0.5.2':x=20:y=20:fontsize=48:fontcolor=white[r];[l][r]hstack`,
       );
   }
   const bar = barCrop(size[0], size[1]);

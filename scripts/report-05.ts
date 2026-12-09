@@ -32,6 +32,8 @@ export interface Extra05 {
   buyable: number;
   /** How buyable was told: the game's pill classes (0.5.0 logs) or the unlock order (older logs carry no class). */
   buyableBy: string;
+  /** Points bought (`SBH ability` lines) that were marked when bought. */
+  boughtMarked: number;
   /** `SBH ability` lines: points bought. */
   bought: number;
   /** Outside drafts: ticks per second and ms of script per second; null when the log does not tell. */
@@ -41,9 +43,10 @@ export interface Extra05 {
 const BUYABLE = /canAffordUpgrade|canUnlock/;
 
 export function extra05(lines: Line[], images: Record<string, number[]>, items: any[]): Extra05 {
-  const out: Extra05 = { bonus: [], marked: 0, buyable: 0, buyableBy: 'none marked', bought: 0, idle: null };
+  const out: Extra05 = { bonus: [], marked: 0, buyable: 0, buyableBy: 'none marked', bought: 0, boughtMarked: 0, idle: null };
   let byClass = 0;
   let byOrder = 0;
+  let byOpen = 0;
   const counted = new Set<number>();
   let version = '';
   let lastAt: number | null = null;
@@ -72,8 +75,14 @@ export function extra05(lines: Line[], images: Record<string, number[]>, items: 
     else if (l.kind === 'pips' && Array.isArray(v.where) && Array.isArray(v.want) && !v.retry && !counted.has(v.draft)) {
       counted.add(v.draft);
       out.marked += v.where.length;
+      // 0.5.2: at a draft the game shows no pill as buyable yet; the marks are then the next open points in order
+      const openOnly = typeof v.state === 'string' && Array.isArray(v.buyable) && !v.buyable.length;
       for (const w of v.where) {
-        if (w.cls !== undefined || Array.isArray(v.buyable)) {
+        if (openOnly) {
+          byOpen++;
+          const [ab, tier] = String(w.pip).split(':').map(Number);
+          if (tier === 1 || v.state[(ab - 1) * 3 + tier - 2] === 'b' || v.where.some((x: any) => x.pip === `${ab}:${tier - 1}`)) out.buyable++;
+        } else if (w.cls !== undefined || Array.isArray(v.buyable)) {
           byClass++;
           if (BUYABLE.test(String(w.cls ?? '')) || (Array.isArray(v.buyable) && v.buyable.includes(w.pip))) out.buyable++;
         } else {
@@ -83,8 +92,10 @@ export function extra05(lines: Line[], images: Record<string, number[]>, items: 
           if (tier === 1 || (v.bought ?? []).includes(`${ab}:${tier - 1}`)) out.buyable++;
         }
       }
-    } else if (l.kind === 'ability') out.bought++;
-    else if (l.kind === 'perf') {
+    } else if (l.kind === 'ability') {
+      out.bought++;
+      if (v.marked) out.boughtMarked++;
+    } else if (l.kind === 'perf') {
       if (typeof v.hiddenTicks === 'number') {
         newTicks += v.hiddenTicks;
         newMs += v.hiddenMs ?? 0;
@@ -98,7 +109,8 @@ export function extra05(lines: Line[], images: Record<string, number[]>, items: 
     }
     if (t !== null && l.kind === 'perf') lastAt = t;
   }
-  if (byClass || byOrder)
+  if (byOpen && !byClass && !byOrder) out.buyableBy = 'open in unlock order (the game showed no pill as buyable at the draft)';
+  else if (byClass || byOrder)
     out.buyableBy = byOrder ? (byClass ? 'pill classes and unlock order' : 'unlock order (this log has no pill classes)') : "the game's pill classes";
   if (newS > 0) out.idle = { ticksPerS: newTicks / newS, msPerS: newMs / newS, seconds: newS, how: 'hidden ticks of the perf lines' };
   else if (oldS > 0) out.idle = { ticksPerS: oldTicks / oldS, msPerS: oldMs / oldS, seconds: oldS, how: 'the perf line before the first round' };
@@ -106,7 +118,12 @@ export function extra05(lines: Line[], images: Record<string, number[]>, items: 
 }
 
 export function extra05Lines(e: Extra05): string[] {
-  const out = [`Advised points buyable: ${e.buyable} of ${e.marked}`, `Buyable told by: ${e.buyableBy}`, `Points bought: ${e.bought}`];
+  const out = [
+    `Advised points buyable: ${e.buyable} of ${e.marked}`,
+    `Buyable told by: ${e.buyableBy}`,
+    `Points bought: ${e.bought}`,
+    `Points bought that carried a mark: ${e.boughtMarked} of ${e.bought}`,
+  ];
   out.push(
     e.idle
       ? `Outside drafts: ${e.idle.ticksPerS.toFixed(1)} ticks per second, ${e.idle.msPerS.toFixed(2)} ms per second, over ${Math.round(e.idle.seconds)} s (${e.idle.how})`
@@ -152,7 +169,7 @@ export function advisedRanks(full: FullData, hero: number, tier: number, w: numb
 export const currentRanks = (full: FullData, hero: number, tier: number) => advisedRanks(full, hero, tier, POPULARITY_WEIGHT, UNBACKED_SHARE);
 
 export const INFERNUS = 1;
-/** Infernus's tier-4 items ranked as 0.4.0 (weight 1.0), 0.5.0 (0.5) and the current build ranks them, side by side (R11). */
+/** Infernus's tier-4 items ranked as 0.4.0 (weight 1.0), 0.5.0 (0.5) and the current build (0.2, less unbacked popularity) ranks them, side by side (R11). */
 export function infernusTable(full: FullData): string[] {
   const one = advisedRanks(full, INFERNUS, 4, 1.0);
   const half = advisedRanks(full, INFERNUS, 4, 0.5);

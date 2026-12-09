@@ -31,9 +31,9 @@ const VDATA = `{
 const full = fullData();
 const slim = slimData(full, VDATA);
 
-test('the popularity weight is 0.5 in the engine the mod runs', () => {
-  assert.equal(POPULARITY_WEIGHT, 0.5);
-  assert.equal(BRAWL_WEIGHTS.popularity, 0.5);
+test('the popularity weight is 0.2 in the engine the mod runs', () => {
+  assert.equal(POPULARITY_WEIGHT, 0.2);
+  assert.equal(BRAWL_WEIGHTS.popularity, 0.2);
 });
 
 test('a picture source names its item by file', () => {
@@ -108,6 +108,10 @@ test('only points buyable now are marked, in the hero order with bought points s
   assert.deepEqual(pipsToMark(ORDER, 1, state(['1:1', '2:1'], ['3:1'])), []);
   // pills not read: nothing (a mark must be a point the player can buy)
   assert.deepEqual(pipsToMark(ORDER, 2, null), []);
+  // the game shows no pill as buyable (a draft, before the points arrive): the next open points in order, a tier
+  // only after the one below it is bought or marked
+  assert.deepEqual(keys(pipsToMark(ORDER, 2, state(['4:1'], []))), ['1:1', '2:1', '1:2']);
+  assert.deepEqual(keys(pipsToMark(ORDER, 1, state(['1:1', '2:1'], []))), []);
   // the model's order when given
   assert.deepEqual(keys(pipsToMark(ORDER, 1, state([], ['1:1', '2:1', '3:1']), (a) => (a === 2 ? 1 : 0))), ['3:1', '1:1']);
 });
@@ -127,14 +131,14 @@ function randomModel(hero: number, E = 16, H = 32): ModelFile {
   return { version: 'test', tokens, embed: E, hidden: H, heroes: { [hero]: { q, s: [0.02, 0.01, 0.01, 0.01, 0.01, 0.02, 0.01], abilities: true } } };
 }
 
-test('Build fit: shares of the three cards times 0.5, and it moves with the order of the picks', () => {
+test('Build fit: shares of the three cards times 0.25, and it moves with the order of the picks', () => {
   const model = randomModel(66);
   const input = inputFor(slim, 66)!;
   const grades = gradesOf(tierData(slim), input.items);
   const a = callFor(input, grades, { ...LEECH, seq: [LEECH.owned[0], LEECH.owned[1], abilityToken(0, 1)] }, { model });
   const b = callFor(input, grades, { ...LEECH, seq: [abilityToken(0, 1), LEECH.owned[1], LEECH.owned[0]] }, { model });
   const fits = (c: typeof a): number[] => c.plates.map((p) => p.fit);
-  assert.ok(Math.abs(fits(a).reduce((x, y) => x + y, 0) - 0.5) < 1e-9, String(fits(a)));
+  assert.ok(Math.abs(fits(a).reduce((x, y) => x + y, 0) - 0.25) < 1e-9, String(fits(a)));
   assert.notDeepEqual(fits(a), fits(b));
   for (const p of a.plates)
     assert.ok(
@@ -173,12 +177,12 @@ test('popularity that neither wins nor the kit back is taken off: Ricochet falls
   const input = inputFor(slim, INFERNUS)!;
   const grades = gradesOf(tierData(slim), input.items);
   const id = itemByName(input.items, 'Ricochet')!.id;
-  assert.ok(unbackedPopularity(input, id) > 0.1);
+  assert.ok(unbackedPopularity(input, id) > 0.04); // at weight 0.2 (0.1 at the 0.5 of 0.5.1)
   const reads: Reads = { hero: INFERNUS, enemies: [], cards: [{ name: 'Ricochet', enhanced: false }], round: 4, choice: 1, rerolls: 0, owned: [] };
   const p = callFor(input, grades, reads).plates[0];
   const row = p.rows.find((x) => /^Popularity not backed by wins or kit \D0\.\d\d$/.test(x));
   assert.ok(row, p.rows.join(' | '));
-  const old = withPopularity(POPULARITY_WEIGHT, () => callFor(input, grades, reads).plates[0]);
+  const old = withPopularity(POPULARITY_WEIGHT, () => callFor(input, grades, reads).plates[0], 0, 0.25);
   assert.ok(!old.rows.some((x) => /not backed/.test(x)));
   assert.equal(Math.round((old.score! - p.score!) * 100), Math.round(Number(row.replace(/^.*\D(?=0\.)/, '')) * 100));
 });

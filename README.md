@@ -32,18 +32,18 @@ npm run check      # Typecheck, lint, formatting and tests
 
 ## Features 🔬
 
-- Draws a plate above each card with a tier letter and a score, fading in as that card lands, in the game's own fonts and colours. The card to take glows in its category's colour (orange, green or purple), and the others dim.
-- Weighs an item's pick rate at half what the app does, so a popular item no longer beats a better one on popularity alone.
+- Draws a plate above each card with a tier letter and a score, fading in as that card lands, in the game's own fonts and colours. The card to take gets a ring and a filled plate reading TAKE in its category's colour (orange, green or purple), and the others dim.
+- Weighs an item's pick rate at a fifth of what the app does, and less again when neither wins nor your hero's kit back it, so a popular item does not beat a better one on popularity alone.
 - Takes off popularity that neither a better win rate nor the hero's kit backs, so Ricochet no longer rates high on Infernus just for being picked a lot.
 - Adds a Build fit score: a small model, trained on the order winners picked their items in, rates how well each card follows your picks so far.
-- Shows a gold RE-ROLL plate on the re-roll button when a re-roll is the better call. It only does that while the game says a re-roll is left.
+- Shows a large gold RE-ROLL THIS SET plate and a pulsing gold frame on the re-roll button when a re-roll is the better call, with all three cards dimmed. It only does that while the game says a re-roll is left.
 - Reads your hero, the enemy heroes, the card names, the round and your owned items from the game's own HUD.
 - Shows how a score adds up when you hover its plate.
 - Adds an `Enhanced +n` cell to an enhanced card's plate.
 - Names the ability to put an imbue item on, and fills that option in the ability picker.
-- Marks the ability points to buy now, only ones the game lets you buy, in the order winners on your hero buy them.
-- Reads which item a card's bonus picture is, and counts it, and the owned item the card uses up, in the score.
-- Stays idle outside the draft screen: one check 4 times a second.
+- Marks the ability points to buy next, in the order winners on your hero buy them, and keeps the marks up after the draft closes until you buy them.
+- Counts a card's bonus item, and the owned item the card uses up, in the score. A script cannot read which item the bonus is, so the score uses the average of the items it can be, and with six or fewer the tooltip lists the card's score for each.
+- Stays nearly idle outside the draft screen: one check 4 times a second, plus a look at the 12 ability pills while points are still to buy.
 - Writes a line per draft to the game's `console.log`, which `npm run report` checks against the app's engine after a match.
 
 ## Documentation 📚

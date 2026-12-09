@@ -111,36 +111,69 @@
 /* The two cards not advised dim. */
 .SbhVeil
 {
-	background-color: #10130D99;
+	background-color: #10130Db3;
 	border-radius: 50%;
 }
 
-/* The advised card glows in its category's colour. */
+/* The advised card: a solid ring in its category's colour with that colour's light around it (0.5.2: the light alone
+   was too easy to miss). */
 .SbhGlow
 {
 	border-radius: 50%;
-	box-shadow: fill #FFEFD766 0px 0px 28px 10px;
+	border: 5px solid #FFEFD7;
+	box-shadow: fill #FFEFD799 0px 0px 36px 14px;
 }
 
 .SbhGlow.SbhisWeapon
 {
-	box-shadow: fill #EC9719aa 0px 0px 28px 10px;
+	border: 5px solid #EC9719;
+	box-shadow: fill #EC9719cc 0px 0px 36px 14px;
 }
 
 .SbhGlow.SbhisArmor
 {
-	box-shadow: fill #7BBA1Daa 0px 0px 28px 10px;
+	border: 5px solid #7BBA1D;
+	box-shadow: fill #7BBA1Dcc 0px 0px 36px 14px;
 }
 
 .SbhGlow.SbhisTech
 {
-	box-shadow: fill #CE90FFaa 0px 0px 28px 10px;
+	border: 5px solid #CE90FF;
+	box-shadow: fill #CE90FFcc 0px 0px 36px 14px;
 }
 
+/* The re-roll call: a thick gold frame on the button that pulses, under a filled gold plate. */
 .SbhGlow.SbhReroll
 {
 	border-radius: 4px;
-	box-shadow: fill #FFD277aa 0px 0px 18px 6px;
+	border: 5px solid #FFD277;
+	box-shadow: fill #FFD277cc 0px 0px 30px 10px;
+}
+
+.SbhGlow.SbhReroll.SbhOn
+{
+	animation-name: SbhFadeIn, SbhPulse;
+	animation-duration: 0.3s, 1.2s;
+	animation-timing-function: ease-in, ease-in-out;
+	animation-iteration-count: 1, infinite;
+}
+
+@keyframes 'SbhPulse'
+{
+	0%
+	{
+		pre-transform-scale2d: 1;
+	}
+
+	50%
+	{
+		pre-transform-scale2d: 1.08;
+	}
+
+	100%
+	{
+		pre-transform-scale2d: 1;
+	}
 }
 
 .SbhPlate
@@ -178,9 +211,26 @@
 	margin-right: 0px;
 }
 
+/* The word TAKE, on the advised plate only. */
+.SbhPlate .SbhCall
+{
+	visibility: collapse;
+	font-family: VALVEOracle, Reaver, sans-serif;
+	text-transform: uppercase;
+	font-size: 22px;
+}
+
+.SbhPlate.SbhTake .SbhCall
+{
+	visibility: visible;
+}
+
+/* The advised plate is filled with its card's colour, dark text on it (0.5.2: it was a dark plate with a thin
+   coloured edge, hard to tell from the other two). */
 .SbhPlate.SbhTake
 {
-	border: 1px solid #FFD277;
+	background-color: #FFD277;
+	border: 2px solid #FFEFD7;
 	animation-name: SbhTagGroove;
 	animation-duration: 2s;
 	animation-iteration-count: infinite;
@@ -188,48 +238,40 @@
 
 .SbhPlate.SbhTake Label
 {
-	color: #FFEFD7;
-	text-shadow: 0px 0px 6px #10130D;
-}
-
-.SbhPlate.SbhTake .SbhTier
-{
-	color: #FFD277;
+	color: #10130D;
 }
 
 .SbhPlate.SbhTake.SbhisWeapon
 {
-	border: 1px solid #EC9719;
-}
-
-.SbhPlate.SbhTake.SbhisWeapon .SbhTier
-{
-	color: #EC9719;
+	background-color: #EC9719;
 }
 
 .SbhPlate.SbhTake.SbhisArmor
 {
-	border: 1px solid #7BBA1D;
-}
-
-.SbhPlate.SbhTake.SbhisArmor .SbhTier
-{
-	color: #7BBA1D;
+	background-color: #7BBA1D;
 }
 
 .SbhPlate.SbhTake.SbhisTech
 {
-	border: 1px solid #CE90FF;
+	background-color: #CE90FF;
 }
 
-.SbhPlate.SbhTake.SbhisTech .SbhTier
+#SbhRerollPlate
 {
-	color: #CE90FF;
+	height: 48px;
+	padding-left: 16px;
+	padding-right: 16px;
+}
+
+#SbhRerollPlate .SbhTier
+{
+	font-size: 30px;
+	margin-right: 0px;
 }
 
 .SbhPlate.SbhDim
 {
-	opacity: 0.6;
+	opacity: 0.45;
 }
 
 #SbhLine

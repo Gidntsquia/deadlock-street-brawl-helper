@@ -8,6 +8,7 @@
 	<Panel id="SbhRerollGlow" class="SbhGlow SbhReroll" hittest="false" />
 	<Panel id="SbhSlot1" class="SbhSlot" hittest="false">
 		<Panel id="SbhPlate1" class="SbhPlate" hittest="true">
+			<Label id="SbhCall1" class="SbhCall" hittest="false" text="TAKE" />
 			<Label id="SbhTier1" class="SbhTier" hittest="false" text="" />
 			<Label id="SbhScore1" class="SbhScore" hittest="false" text="" />
 			<Label id="SbhEnh1" class="SbhEnh" hittest="false" text="" />
@@ -17,6 +18,7 @@
 	</Panel>
 	<Panel id="SbhSlot2" class="SbhSlot" hittest="false">
 		<Panel id="SbhPlate2" class="SbhPlate" hittest="true">
+			<Label id="SbhCall2" class="SbhCall" hittest="false" text="TAKE" />
 			<Label id="SbhTier2" class="SbhTier" hittest="false" text="" />
 			<Label id="SbhScore2" class="SbhScore" hittest="false" text="" />
 			<Label id="SbhEnh2" class="SbhEnh" hittest="false" text="" />
@@ -26,6 +28,7 @@
 	</Panel>
 	<Panel id="SbhSlot3" class="SbhSlot" hittest="false">
 		<Panel id="SbhPlate3" class="SbhPlate" hittest="true">
+			<Label id="SbhCall3" class="SbhCall" hittest="false" text="TAKE" />
 			<Label id="SbhTier3" class="SbhTier" hittest="false" text="" />
 			<Label id="SbhScore3" class="SbhScore" hittest="false" text="" />
 			<Label id="SbhEnh3" class="SbhEnh" hittest="false" text="" />
@@ -35,7 +38,7 @@
 	</Panel>
 	<Panel id="SbhRerollSlot" class="SbhSlot" hittest="false" hittestchildren="false">
 		<Panel id="SbhRerollPlate" class="SbhPlate SbhTake" hittest="false">
-			<Label class="SbhTier" hittest="false" text="RE-ROLL" />
+			<Label class="SbhTier" hittest="false" text="RE-ROLL THIS SET" />
 		</Panel>
 	</Panel>
 	<Panel id="SbhPip0" class="SbhPip" hittest="false" hittestchildren="false">

@@ -7,7 +7,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync,
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { POPULARITY_WEIGHT, callFor, gradesOf, imbueStats, itemByName, suggestImbue, withPopularity, type Reads } from '../src/draft/core.ts';
+import { callFor, gradesOf, imbueStats, itemByName, suggestImbue, withPopularity, type Reads } from '../src/draft/core.ts';
 import type { ModelFile } from '../src/draft/model.ts';
 import { before05, extra05, extra05Lines, gapMd, infernusTable, modelLines, type Extra05 } from './report-05.ts';
 import { CITADEL, ROOT, VERSION, etStamp } from './lib.ts';
@@ -74,8 +74,9 @@ export const appEngine: AppCall = (reads, version) => {
     if (model === undefined) model = existsSync(join(ROOT, 'data', 'model.json')) ? JSON.parse(readFileSync(join(ROOT, 'data', 'model.json'), 'utf8')) : null;
     slim ??= slimData(full);
     const run = () => callFor(input, grades, reads, { model, images: slim!.images });
-    // 0.5.0 halved the popularity weight; the unbacked-popularity rule came with 0.5.1
-    c = /^0\.5\.0\b/.test(String(version)) ? withPopularity(POPULARITY_WEIGHT, run) : run();
+    // 0.5.0 halved the popularity weight; the unbacked-popularity rule came with 0.5.1; 0.5.2 has popularity 0.2, build fit 0.25
+    const v = String(version);
+    c = /^0\.5\.0\b/.test(v) ? withPopularity(0.5, run, 0, 0.5) : /^0\.5\.1\b/.test(v) ? withPopularity(0.5, run, 0.75, 0.5) : run();
   }
   return { call: c.call, scores: c.plates.map((p) => (p.score === null ? null : Math.round(p.score * 100) / 100)) };
 };
@@ -126,7 +127,12 @@ export interface DraftRow {
   ms: number;
   /** Ms from the third card's reveal to the plates; null when the line carries none (0.3.0, or no reveal seen). */
   revealMs: number | null;
+  /** What the build that runs this report calls for the same draft, and its scores. */
+  now: string;
+  nowScores: (number | null)[];
 }
+/** A version later than any gated one: the engine as this checkout has it. */
+const CURRENT = '99.0.0';
 export interface Analysis {
   lines: number;
   drafts: DraftRow[];
@@ -142,6 +148,36 @@ export interface Analysis {
   version: string;
   /** 0.5.0: bonus pictures, buyable points, cost outside drafts. */
   extra: Extra05;
+}
+/**
+ * The picks where the player took another card than the one the mod called (or picked when it called a re-roll):
+ * what the log's build scored, what was taken, and what this build calls for the same draft.
+ */
+export function differed(
+  a: Analysis,
+): { draft: number; cards: string[]; scores: (number | null)[]; call: string; took: string; now: string; nowScores: (number | null)[] }[] {
+  const out = [];
+  for (const p of a.picks) {
+    const d = a.drafts.filter((x) => x.n === p.draft && !/^none/.test(x.mod)).pop();
+    if (!d || d.mod === `take ${p.name}`) continue;
+    out.push({ draft: d.n, cards: d.cards, scores: d.modScores, call: d.mod, took: p.name, now: d.now, nowScores: d.nowScores });
+  }
+  return out;
+}
+function differedMd(a: Analysis): string[] {
+  const rows = differed(a);
+  const called = a.picks.filter((p) => a.drafts.some((x) => x.n === p.draft && !/^none/.test(x.mod))).length;
+  if (!called) return ['No pick with a call in this log.'];
+  const back = rows.filter((r) => r.now === `take ${r.took}`).length;
+  const out = [
+    `${rows.length} of ${called} picks differed from the call. This build (${VERSION}) calls ${back} of those ${rows.length} the way they were played.`,
+    '',
+  ];
+  if (!rows.length) return out;
+  out.push('| draft | cards | scores in the log | call in the log | taken | scores now | call now |', '| --- | --- | --- | --- | --- | --- | --- |');
+  for (const r of rows)
+    out.push(`| ${r.draft} | ${cell(r.cards.join(', '))} | ${nums(r.scores)} | ${cell(r.call)} | ${cell(r.took)} | ${nums(r.nowScores)} | ${cell(r.now)} |`);
+  return out;
 }
 /** Lines REPORT.md prints whole under Diagnostics: what one match says about hover, pips, card timing and script cost. */
 export const DIAG_KINDS = [
@@ -161,6 +197,7 @@ export const DIAG_KINDS = [
   'perf',
   'ability',
   'bonusprobe',
+  'bonuswide',
 ];
 /** Pictures and items for naming bonus pictures; lazy, since it needs the extracted vdata. */
 export type ImageSource = () => { images: Record<string, number[]>; items: any[] };
@@ -184,7 +221,7 @@ export function analyse(lines: Line[], engine: AppCall = appEngine, lookup: Imbu
     errors: [],
     diag: [],
     version: '',
-    extra: { bonus: [], marked: 0, buyable: 0, buyableBy: 'none marked', bought: 0, idle: null },
+    extra: { bonus: [], marked: 0, buyable: 0, buyableBy: 'none marked', bought: 0, boughtMarked: 0, idle: null },
   };
   let hero = 0;
   let load = 0;
@@ -220,6 +257,7 @@ export function analyse(lines: Line[], engine: AppCall = appEngine, lookup: Imbu
       };
       const modHasCall = !/^none/.test(String(v.call));
       const app = modHasCall || reads.hero ? engine(reads, a.version) : null;
+      const cur = reads.hero ? engine(reads, CURRENT) : null;
       a.drafts.push({
         load: Math.max(1, load),
         n: v.draft,
@@ -238,6 +276,8 @@ export function analyse(lines: Line[], engine: AppCall = appEngine, lookup: Imbu
         same: !!app && modHasCall && app.call === v.call && sameScores(v.scores ?? [], app.scores),
         ms: Number(v.ms) || 0,
         revealMs: typeof v.revealMs === 'number' ? v.revealMs : null,
+        now: cur ? cur.call : '',
+        nowScores: cur ? cur.scores : [],
       });
     } else if (l.kind === 'pick') a.picks.push({ draft: v.draft, name: v.name, slot: v.slot, enhanced: !!v.enhanced });
     else if (l.kind === 'slot')
@@ -419,7 +459,8 @@ export function reportMd(a: Analysis, source: string, when: string): string {
       `| ${d.load} | ${d.n}${d.redraw ? ' (redraw)' : ''} | ${d.at} | ${d.round} | ${d.choice} | ${cell(d.cards.join(', '))} | ${d.rerolls ?? 'unread'} | ${d.owned.join(' ') || 'none'} | ${cell(d.mod)} | ${cell(d.app)} | ${nums(d.modScores)} | ${nums(d.appScores)} | ${d.same ? 'yes' : '**no**'} | ${d.ms} | ${d.revealMs ?? 'none'} |`,
     );
   }
-  out.push('', '## 0.5.0', '', `Log written by: ${a.version || 'unknown'}`, '', ...extra05Lines(a.extra).map((l) => `- ${l}`), '');
+  out.push('', '## Picks that differed from the advice', '', ...differedMd(a), '');
+  out.push('## 0.5.0', '', `Log written by: ${a.version || 'unknown'}`, '', ...extra05Lines(a.extra).map((l) => `- ${l}`), '');
   if (a.extra.bonus.length) {
     out.push('| draft | card | bonus | item read |', '| --- | --- | --- | --- |');
     for (const b of a.extra.bonus) out.push(`| ${b.draft} | ${b.slot} | ${b.n} | ${cell(b.name)} |`);
@@ -428,7 +469,7 @@ export function reportMd(a: Analysis, source: string, when: string): string {
   out.push(...modelLines().map((l) => `- ${l}`), '');
   full ??= fullData();
   out.push(
-    '## Infernus tier 4 at popularity weight 1.0 (0.4.0), 0.5 alone (0.5.0) and 0.5 with unbacked popularity taken off (0.5.1)',
+    '## Infernus tier 4 at popularity weight 1.0 (0.4.0), 0.5 alone (0.5.0) and now (0.2 with unbacked popularity taken off, 0.5.2)',
     '',
     ...infernusTable(full),
     '',

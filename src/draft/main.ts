@@ -60,6 +60,8 @@ const CARD_BOX = [
 /** The card's circle inside its 400 px box: 350 px across, centred (measured on the recording). */
 const CIRCLE = 0.875;
 const PLATE_H = 40;
+/** The re-roll plate is taller than a card's (0.5.2: the call was easy to miss). */
+const REROLL_H = 48;
 const NAMES_ATTR = 'sbh_names';
 /** Names of the cards picked this match, kept on the topmost panel like the seen names (it outlives a script reload). */
 const PICKS_ATTR = 'sbh_picks';
@@ -444,9 +446,79 @@ function bonusRead(card: Panel, key: string, slot: number): BonusRead[] | undefi
     if (!src && !probed.has(`${key}:${slot}:${n}`)) {
       probed.add(`${key}:${slot}:${n}`);
       say('bonusprobe', { slot, n, ...bonusProbe(img, ATTR_TRY, BONUS_CLS) });
+      bonusWide(card, img, slot, n);
     }
   }
   return out.length ? out : undefined;
+}
+
+/**
+ * 0.5.2: the 0.5.1 match's probe read nothing off the picture (no source, no attribute, size 0). One more line per
+ * bonus card with everything else a script can list: the members the picture and the card answer to, every value
+ * among them that is not a function, their `Data()`, and a few attribute names from the game's own code.
+ */
+function bonusWide(card: any, img: any, slot: number, n: number): void {
+  const vals = (o: any): Record<string, string> => {
+    const out: Record<string, string> = {};
+    for (const k of keysOf(o, 300)) {
+      const v = tryGet(() => o[k]);
+      if (v === undefined || v === null || typeof v === 'function' || v === '') continue;
+      out[k] = typeof v === 'object' ? `{${keysOf(v, 12).join(',')}}` : String(v).slice(0, 80);
+    }
+    return out;
+  };
+  const dataOf = (o: any): string => {
+    const d = tryGet(() => o.Data());
+    return d ? `{${keysOf(d, 40).join(',')}} ${String(tryGet(() => JSON.stringify(d)) ?? '').slice(0, 300)}` : '';
+  };
+  const attrs = (o: any): string[] => {
+    const out: string[] = [];
+    for (const k of [
+      'itemType',
+      'ItemType',
+      'item',
+      'itemname',
+      'item_name',
+      'bonus_item',
+      'BonusItem',
+      'ability',
+      'abilityname',
+      'AbilityName',
+      'modname',
+      'tooltip',
+      'src',
+    ]) {
+      const str = tryGet(() => o.GetAttributeString(k, ''));
+      const num = tryGet(() => o.GetAttributeInt(k, 0));
+      const u = tryGet(() => o.GetAttributeUInt32(k, 0));
+      if ((typeof str === 'string' && str) || num || u) out.push(`${k}=${str}/${num}/${u}`);
+    }
+    return out;
+  };
+  const dialog = (k: string): string => String(tryGet(() => $.Localize(`{${k}}`, card)) ?? '').slice(0, 60);
+  say('bonuswide', {
+    slot,
+    n,
+    img: vals(img),
+    imgFns: keysOf(img, 300).filter(
+      (k) =>
+        typeof tryGet(() => img[k]) === 'function' &&
+        !/^(Set|Add|Remove|Toggle|Move|Delete|Scroll|Apply|Clear|Trigger|Switch|Update|Load|Create|Play|Register)/.test(k),
+    ),
+    imgData: dataOf(img) || undefined,
+    imgAttrs: attrs(img),
+    card: vals(card),
+    cardData: dataOf(card) || undefined,
+    cardAttrs: attrs(card),
+    vars: ['s:bonus_mod_name_1', 's:bonus_item_name', 's:bonus_name', 's:bonus_item', 's:item_name', 's:mod_name', 'd:bonus_item_id', 'd:bonus_mod_id']
+      .map((k) => `${k}=${dialog(k)}`)
+      .filter((x) => !/=$|=\{/.test(x)),
+    up: [1, 2, 3].map((d) => {
+      let q = img;
+      for (let i = 0; i < d && q; i++) q = parentOf(q);
+      return q ? `${String(tryGet(() => q.paneltype))}#${String(tryGet(() => q.id))}` : '';
+    }),
+  });
 }
 
 const BONUS_CLS = [
@@ -583,11 +655,16 @@ function layout(cards: Panel[]): void {
     place(ui.glow[i], { x: Math.round(cx), y: Math.round(cy), w: d, h: d });
     bottom = Math.max(bottom, b.y + b.h - o.y);
     if (hovered === i + 1)
-      place(ui.tip, { x: b.x - o.x + Math.round((b.w - tipW) / 2), y: Math.round(cy), w: tipW, h: 26 * (1 + (shown.call?.plates[i].rows.length ?? 0)) + 12 });
+      place(ui.tip, {
+        x: b.x - o.x + Math.round((b.w - tipW) / 2),
+        y: Math.round(cy),
+        w: tipW,
+        h: 26 * Math.min(ui.tipRows.length, 1 + (shown.call?.plates[i].rows.length ?? 0) + (shown.call?.plates[i].notes.length ?? 0)) + 12,
+      });
   }
   const btn = relPos(find(ctx, 'ReRollButton'));
   if (btn) {
-    place(ui.rerollSlot, { x: Math.round(btn.x + btn.w / 2 - 200 - o.x), y: btn.y - PLATE_H - 10 - o.y, w: 400, h: PLATE_H });
+    place(ui.rerollSlot, { x: Math.round(btn.x + btn.w / 2 - 200 - o.x), y: btn.y - REROLL_H - 12 - o.y, w: 400, h: REROLL_H });
     place(ui.rerollGlow, { x: btn.x - o.x, y: btn.y - o.y, w: btn.w, h: btn.h });
     bottom = Math.max(bottom, btn.y + btn.h - o.y);
   }
@@ -626,7 +703,7 @@ function draw(cards: Panel[]): void {
     const im = p ? shown.imbue[i] : null;
     setText(ui.imb[i], im ? imbueText(im.bar, im.ability, short) : '');
     setClass(ui.imb[i], 'SbhOn', !!im);
-    // each card's plate, glow and veil come when that card's reveal ends, and fade in (sb_helper.css)
+    // each card's plate, ring and veil come when that card's reveal ends, and ease in (sb_helper.css)
     const on = !!p && shown.revealed[i];
     setClass(ui.slot[i], 'SbhOn', on);
     if (!p || !on) {
@@ -661,7 +738,7 @@ function showTip(slot: number, via = 'event'): void {
   if (!p || !ui.tip) return;
   hovered = slot;
   hoverVia = via;
-  const rows = p.score === null ? ['Name not matched to an item'] : [`${p.name}  ${scoreText(p.score)}`, ...p.rows];
+  const rows = p.score === null ? ['Name not matched to an item'] : [`${p.name}  ${scoreText(p.score)}`, ...p.rows, ...p.notes].slice(0, ui.tipRows.length);
   // wide enough for its longest row (18 px text): the bonus rows are longer than the 300 px the other rows fit in
   tipW = Math.min(640, Math.max(300, Math.round(26 + 9.5 * Math.max(...rows.map((x) => x.length)))));
   ui.tipRows.forEach((l, k) => {
@@ -988,7 +1065,8 @@ function pipStates(slots: Panel[]): PipState[] | null {
     for (let t = 1; t <= 3; t++) {
       const box = find(find(slots[a], 'AbilityUpgradePips'), `AbilityUnlock${t}`);
       if (!box) return null;
-      out.push({ bought: pipBought(box), buyable: has(box, 'canAffordUpgrade') || has(box, 'canUnlock') || kids(box).some((k) => has(k, 'canAffordUpgrade')) });
+      // `canUnlock` is not "buyable": the 0.5.1 match had it on 2:2 while 2:1 was not bought
+      out.push({ bought: pipBought(box), buyable: has(box, 'canAffordUpgrade') || kids(box).some((k) => has(k, 'canAffordUpgrade')) });
     }
   return out;
 }
@@ -1004,9 +1082,34 @@ function pointRate(hero: number): ((ability: number, tier: number) => number) | 
 }
 /** The 12 pill states at the last read, to log the point bought when one turns bought. */
 let lastPipStates: PipState[] | null = null;
-function markPips(hero: number, round: number, n: number, retry = 0): void {
-  const states = pipStates(pipSlots());
-  lastPipStates = states;
+/**
+ * The draft whose points are still owed. Its marks stay after the draft panel closes, and the 12 pills are read 4
+ * times a second until the points are bought: at a draft the game shows no pill as buyable yet (0.5.1 match), so the
+ * marks have to follow the pills as points arrive and are spent.
+ */
+let pipJob: { hero: number; round: number; n: number } | null = null;
+let pipSig = '';
+const sigOf = (s: PipState[] | null): string => (s ? s.map((x) => (x.bought ? 'b' : x.buyable ? 'a' : '-')).join('') : '');
+/** Reads the 12 pills; each point bought since the last read gets an `SBH ability` line and a token in the pick order. */
+function readPips(slots: Panel[]): PipState[] | null {
+  const now = pipStates(slots);
+  if (!now) return null;
+  if (lastPipStates)
+    now.forEach((x, i) => {
+      if (x.bought && !lastPipStates![i].bought) {
+        const ability = Math.floor(i / 3);
+        const level = (i % 3) + 1;
+        say('ability', { ability: ability + 1, level, marked: pipMarks.some((m) => m.ability === ability && m.tier === level) });
+        pushSeq(abilityToken(ability, level));
+      }
+    });
+  lastPipStates = now;
+  return now;
+}
+function markPips(hero: number, round: number, n: number, retry = 0, why = ''): void {
+  const states = readPips(why && slotKeep.length === 4 ? slotKeep : pipSlots());
+  pipSig = sigOf(states);
+  pipJob = { hero, round, n };
   const want = pipsToMark(data.stats[String(hero)]?.pills ?? null, round, states, pointRate(hero));
   const outlined: { pip: string; how: string }[] = [];
   const bought: string[] = [];
@@ -1100,6 +1203,8 @@ function markPips(hero: number, round: number, n: number, retry = 0): void {
   say('pips', {
     draft: n,
     retry: retry || undefined,
+    why: why || undefined,
+    state: pipSig || undefined,
     round,
     want: want.map((w) => `${w.ability + 1}:${w.tier}`),
     buyable: states ? states.map((x, i) => (x.buyable && !x.bought ? `${Math.floor(i / 3) + 1}:${(i % 3) + 1}` : '')).filter(Boolean) : null,
@@ -1112,27 +1217,29 @@ function markPips(hero: number, round: number, n: number, retry = 0): void {
     refused: refused.length ? refused.filter((k, i) => refused.indexOf(k) === i) : undefined,
     diag: diag.length ? diag : undefined,
   });
+  // nothing owed any more: the pills are not read again until the next draft
+  if (states && !want.length) pipJob = null;
+  if (why) return;
   if (!retry) {
     pipRetry = missing.length ? { hero, round, n, due: [1000, 3000, 8000].map((ms) => Date.now() + ms), k: 0 } : null;
     if (missing.length) pipDump(n);
   } else if (!missing.length) pipRetry = null;
 }
-/** Each point bought since the last read: an `SBH ability` line and a token in the match's pick order. */
+/**
+ * 4 times a second: with points owed, the pills are read and the marks redone when a pill changed (bought, or now
+ * buyable). With none owed the pills are read only while the draft panel is up, for the points bought.
+ */
 let abilityAt = 0;
-function abilityBuys(): void {
-  if (!lastPipStates || slotKeep.length !== 4 || Date.now() - abilityAt < 250) return;
+function pipTrack(hidden: boolean): void {
+  if (slotKeep.length !== 4 || Date.now() - abilityAt < 250) return;
+  if (!pipJob && (hidden || !lastPipStates)) return;
   abilityAt = Date.now();
+  if (!pipJob) {
+    readPips(slotKeep);
+    return;
+  }
   const now = pipStates(slotKeep);
-  if (!now) return;
-  now.forEach((x, i) => {
-    if (x.bought && !lastPipStates![i].bought) {
-      const ability = Math.floor(i / 3);
-      const level = (i % 3) + 1;
-      say('ability', { ability: ability + 1, level, marked: pipMarks.some((m) => m.ability === ability && m.tier === level) });
-      pushSeq(abilityToken(ability, level));
-    }
-  });
-  lastPipStates = now;
+  if (now && sigOf(now) !== pipSig) markPips(pipJob.hero, pipJob.round, pipJob.n, 0, hidden ? 'pill changed, draft closed' : 'pill changed');
 }
 /** The pips of a new draft are marked two ticks after its plates are drawn, so the search never holds the plates back. */
 let pipDue: { hero: number; round: number; n: number; at: number } | null = null;
@@ -1142,6 +1249,7 @@ function watchPips(rt: string): void {
     pipRound = rt;
     pipRetry = null;
     pipDue = null;
+    pipJob = null;
   }
   if (pipDue && Date.now() >= pipDue.at) {
     const d = pipDue;
@@ -1155,7 +1263,7 @@ function watchPips(rt: string): void {
     if (!r.due.length) pipRetry = null;
     markPips(r.hero, r.round, r.n, r.k);
   }
-  abilityBuys();
+  pipTrack(false);
   if (!pipMarks.length) return;
   const keep: PipMark[] = [];
   for (const m of pipMarks) {
@@ -1613,18 +1721,24 @@ function step(): void {
 let wasHidden = false;
 function tick(): void {
   const s = Date.now();
-  // While no draft is showing the tick reads one thing, 4 times a second (0.5.0: the 0.4.0 idle tick read the round,
-  // the hero, the cards and the pips 10 times a second).
+  // While no draft is showing the tick reads the panel's visibility, 4 times a second, and the 12 pills while ability
+  // points are owed (0.5.0: the 0.4.0 idle tick read the round, the hero, the cards and the pips 10 times a second).
   if (tryGet(() => ctx.visible) === false) {
     if (!wasHidden) {
       wasHidden = true;
       perf.hiddenFrom = s;
-      clearPips('panel hidden');
       if (shown) {
         shown = null;
         hideAll();
       }
     }
+    // 0.5.2: the marks stay after the draft closes, and while points are owed the 12 pills are read here
+    if (pipJob)
+      try {
+        pipTrack(true);
+      } catch (e) {
+        fail('pips', e);
+      }
     perf.hidden++;
     perf.hiddenMs += Date.now() - s;
     tryGet(() => $.Schedule(HIDDEN_S, tick));

@@ -7,8 +7,13 @@ import type { BrawlInput, Offer } from '@app/src/brawl/types';
 import type { ClassRow } from './data.ts';
 import { nextChances, type ModelFile, type Token } from './model.ts';
 
-/** The popularity weight of the mod's scores (the app's engine has 1.0): the user's call after the 0.4.0 matches. */
-export const POPULARITY_WEIGHT = 0.5;
+/**
+ * The popularity weight of the mod's scores (the app's engine has 1.0). 0.5 after the 0.4.0 matches; 0.2 from 0.5.2,
+ * after the 0.5.1 match: the user took another card than the advised one in 3 of 12 picks, each time over a more
+ * picked item. Of that match's 16 calls (12 picks, 4 re-rolls he followed), 0.5 gives 13 as he played and 0.2 gives
+ * 14, with a second pick within 0.01; 0.15 and below lose re-roll calls he followed.
+ */
+export const POPULARITY_WEIGHT = 0.2;
 BRAWL_WEIGHTS.popularity = POPULARITY_WEIGHT;
 /**
  * The share of an item's popularity points that has to be backed, by wins or by the hero's kit (0.5.1). Halving the
@@ -18,20 +23,25 @@ BRAWL_WEIGHTS.popularity = POPULARITY_WEIGHT;
  */
 export const UNBACKED_SHARE = 0.75;
 let unbackedShare = UNBACKED_SHARE;
+/** The build-fit weight in force (BUILD_FIT_WEIGHT; 0.5 in builds before 0.5.2). */
+let buildFit = 0.5;
 /**
  * Runs `fn` with another popularity weight (the report's side by side, and logs of earlier builds). `share` is the
  * unbacked-popularity share: 0 for builds before 0.5.1, which had no such rule.
  */
-export function withPopularity<T>(w: number, fn: () => T, share = 0): T {
+export function withPopularity<T>(w: number, fn: () => T, share = 0, fit = 0.5): T {
   const was = BRAWL_WEIGHTS.popularity;
   const wasShare = unbackedShare;
+  const wasFit = buildFit;
   BRAWL_WEIGHTS.popularity = w;
   unbackedShare = share;
+  buildFit = fit;
   try {
     return fn();
   } finally {
     BRAWL_WEIGHTS.popularity = was;
     unbackedShare = wasShare;
+    buildFit = wasFit;
   }
 }
 const lackCache = new WeakMap<BrawlInput, Map<number, number>>();
@@ -57,8 +67,9 @@ function popularityLack(input: BrawlInput): Map<number, number> {
 export function unbackedPopularity(input: BrawlInput, itemId: number): number {
   return BRAWL_WEIGHTS.popularity * unbackedShare * (popularityLack(input).get(itemId) ?? 0);
 }
-/** What the build-fit ratings of the three cards add in all: shares summing to 1, times this. */
-export const BUILD_FIT_WEIGHT = 0.5;
+/** What the build-fit ratings of the three cards add in all: shares summing to 1, times this (0.5 before 0.5.2: the model learns what players pick, so it pulled the same way as popularity). */
+export const BUILD_FIT_WEIGHT = 0.25;
+buildFit = BUILD_FIT_WEIGHT;
 
 /** One bonus item pictured on a card (the game gives it with the pick, in place of an owned item the card is built from). */
 export interface BonusRead {
@@ -199,6 +210,8 @@ export interface Plate {
   fit: number;
   /** Tooltip lines, summing to the score. */
   rows: string[];
+  /** Rows under the sum that are not part of it: the card's score for each item an unread bonus can be. */
+  notes: string[];
   /** take: plate in the card's colour and a glow; other: dimmed; plain: grey, no veil (nothing to take and no re-roll). */
   look: 'take' | 'other' | 'plain';
 }
@@ -264,10 +277,14 @@ export function componentsOf(items: AnyItem[], item: AnyItem): Set<string> {
   return out;
 }
 
+/** The bonus picture cannot be read by a script (0.5.1 match), but the player sees it: with this many items or fewer it can be, the tooltip lists the card's score for each. */
+export const BONUS_NAMED_MAX = 6;
 interface BonusAdjust {
   /** Tooltip rows, in hundredths of a point. */
   rows: { label: string; cents: number }[];
   cents: number;
+  /** An unnamed bonus with few items it can be: each one, and what it adds over the average the score counts. */
+  cands: { name: string; cents: number }[];
 }
 
 /**
@@ -287,9 +304,10 @@ function bonusAdjust(input: BrawlInput, r: Reads, at: number, item: AnyItem, bon
     .sort((a, b) => b.item_tier - a.item_tier)
     .slice(0, bonus.length);
   const rows: { label: string; cents: number }[] = [];
+  const cands: { name: string; cents: number }[] = [];
   if (!lost.length) {
     rows.push({ label: 'Bonus not counted, replaced item not identified', cents: 0 });
-    return { rows, cents: 0 };
+    return { rows, cents: 0, cands: [] };
   }
   const owned = r.owned.filter((id) => !lost.some((l) => l.id === id));
   // named by the picture's file where it read (0.5.0), else by a name the game gave (never seen)
@@ -321,11 +339,14 @@ function bonusAdjust(input: BrawlInput, r: Reads, at: number, item: AnyItem, bon
         label: `Bonus, average of ${pools[k].length} tier ${l.item_tier}${bonus[k].active && pools[k].every((i) => i.is_active_item) ? ' active' : ''} items`,
         cents: Math.round(mean * 100),
       });
+      if (lost.length === 1 && pools[k].length <= BONUS_NAMED_MAX)
+        for (const i of [...pools[k]].sort((a, b) => scoreOf(b.id) - scoreOf(a.id)))
+          cands.push({ name: i.name, cents: Math.round(scoreOf(i.id) * 100) - Math.round(mean * 100) });
     }
     rows.push({ label: `Uses up ${l.name}${enh.has(l.id) ? ' (enhanced)' : ''}`, cents: -Math.round(scoreOf(l.id) * 100) });
   });
   for (let k = lost.length; k < bonus.length; k++) rows.push({ label: 'Second bonus not counted, replaced item not identified', cents: 0 });
-  return { rows, cents: rows.reduce((a, x) => a + x.cents, 0) };
+  return { rows, cents: rows.reduce((a, x) => a + x.cents, 0), cands };
 }
 
 /** The app's call for one draft, as BrawlView makes it: the cards go in as the set of this choice. */
@@ -354,6 +375,7 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
     bonusCounted: false,
     fit: 0,
     rows: [],
+    notes: [],
     look: 'plain',
   }));
   if (!cards.length) return { plates, take: 0, reroll: false, call: 'none' };
@@ -368,6 +390,7 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
   /** The set's best card on the scale the engine's re-roll gain uses (no synergy, counter or upgrade part), bonus included. */
   let poolBest = -Infinity;
   let moved = false;
+  const cands = new Map<Plate, { name: string; cents: number }[]>();
   // The build-fit model's chances for the three cards given this match's picks, as shares of 1, times BUILD_FIT_WEIGHT.
   const chances =
     r.seq && model
@@ -401,15 +424,18 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
       p.bonus = adj.cents / 100;
       p.bonusCounted = adj.rows.some((row) => !/not counted/.test(row.label));
       if (adj.cents) moved = true;
+      if (adj.cands.length) cands.set(p, adj.cands);
       p.score = (Math.round(p.score * 100) + adj.cents) / 100;
       for (const row of adj.rows) p.rows.push(/not counted/.test(row.label) ? row.label : `${row.label} ${formatSigned(row.cents)}`);
     }
     if (chances && total > 0) {
-      p.fit = (BUILD_FIT_WEIGHT * chances[p.slot - 1]) / total;
+      p.fit = (buildFit * chances[p.slot - 1]) / total;
       const cents = Math.round(p.fit * 100);
       p.score = (Math.round(p.score * 100) + cents) / 100;
       p.rows.push(`Build fit ${formatSigned(cents)}`);
     }
+    // what the card is worth for each item the bonus can be, for the player who sees which one it is
+    for (const c of cands.get(p) ?? []) p.notes.push(`With ${c.name} ${((Math.round((p.score as number) * 100) + c.cents) / 100).toFixed(2)}`);
     // the card to take is the best by plate score; the engine's order breaks a tie
     poolBest = Math.max(poolBest, ro.score - ro.parts.synergy - ro.parts.counter - ro.parts.upgrade + (p.bonus ?? 0) - lackCents / 100);
     const rank = ranked.indexOf(ro);
@@ -535,10 +561,12 @@ export interface PipState {
   buyable: boolean;
 }
 /**
- * The pills to mark at a draft: as many as the hero's order owes by this round less the points already bought (in
- * any order), taken from the pills the game shows as buyable now. Their order is the hero's (bought pills skipped),
- * or the model's ratings when `rate` is given (highest first). `state`: 12 entries, ability * 3 + tier - 1; null when
- * not read, and then nothing is marked (a mark must be a point the player can buy).
+ * The pills to mark: as many as the hero's order owes by this round less the points already bought (in any order).
+ * While the game shows pills as buyable now, the marks are taken from those. While it shows none (0.5.1 match: at a
+ * draft the points are not there yet, so nothing was ever marked), the marks are the next points in order that are
+ * open: tier 1, or the tier above one bought or marked. The order is the hero's (bought pills skipped), or the
+ * model's ratings when `rate` is given (highest first). `state`: 12 entries, ability * 3 + tier - 1; null when not
+ * read, and then nothing is marked.
  */
 export function pipsToMark(
   pills: number[] | null,
@@ -550,14 +578,25 @@ export function pipsToMark(
   const owed = pills ? pills.filter((r) => r >= 1 && r <= round).length : 0;
   const bought = state.filter((s) => s.bought).length;
   const k = Math.max(0, owed - bought);
-  const cands = state
-    .map((s, i) => ({ i, s, ability: Math.floor(i / 3), tier: (i % 3) + 1, at: pills ? pills[i] || 99 : 99 }))
-    .filter((c) => !c.s.bought && c.s.buyable);
-  if (rate) {
-    const score = new Map(cands.map((c) => [c.i, rate(c.ability, c.tier)]));
-    cands.sort((a, b) => (score.get(b.i) as number) - (score.get(a.i) as number) || a.at - b.at || a.i - b.i);
-  } else cands.sort((a, b) => a.at - b.at || a.i - b.i);
-  return cands.slice(0, k).map((c) => ({ ability: c.ability, tier: c.tier }));
+  if (!k) return [];
+  const all = state.map((s, i) => ({ i, s, ability: Math.floor(i / 3), tier: (i % 3) + 1, at: pills ? pills[i] || 99 : 99 }));
+  const score = new Map(all.map((c) => [c.i, rate ? rate(c.ability, c.tier) : 0]));
+  const order = (a: (typeof all)[0], b: (typeof all)[0]): number => (score.get(b.i) as number) - (score.get(a.i) as number) || a.at - b.at || a.i - b.i;
+  const buyable = all.filter((c) => !c.s.bought && c.s.buyable);
+  if (buyable.length)
+    return buyable
+      .sort(order)
+      .slice(0, k)
+      .map((c) => ({ ability: c.ability, tier: c.tier }));
+  const have = state.map((s) => s.bought);
+  const out: { ability: number; tier: number }[] = [];
+  while (out.length < k) {
+    const open = all.filter((c) => !have[c.i] && (c.tier === 1 || have[c.i - 1])).sort(order);
+    if (!open.length) break;
+    have[open[0].i] = true;
+    out.push({ ability: open[0].ability, tier: open[0].tier });
+  }
+  return out;
 }
 
 /** Pills (ability 0-3, tier 1-3) the standard order buys in `round`. */
