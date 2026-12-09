@@ -13,7 +13,7 @@ const y: Yardstick = {
   tickRate: 64,
   tickAssumed: true,
   tickFitted: { ticksPerSecond: 64.1, n: 900 },
-  players: { slots: 4000, badge: 300, wr: 500, both: 100, qualifying: 700, accounts: { all: 3500, badge: 250, wr: 400, both: 90 } },
+  players: { slots: 4000, badge: 300, wr: 500, both: 100, qualifying: 700, accounts: { all: 3500, badge: 250, wr: 400, both: 90, qualifying: 600 } },
   sets: { all: 5000, keptKnown: 4000, rerolled: 500, unknown: 50, sharedClose: 300 },
   table: [
     { name: 'random', y1: 33.4, y1se: 0.2, y2: 0, y2se: 0.1, sets: 1200 },
@@ -28,6 +28,7 @@ const y: Yardstick = {
     { cards: ['Spirit Burn', 'Greater Expansion'], who: 'qualifying Solomon players', sets: 0, kept: [0, 0], other: 0, unknown: 0, rerolled: 0 },
     { cards: ['Spirit Burn', 'Greater Expansion'], who: 'qualifying players, all heroes', sets: 7, kept: [4, 2], other: 1, unknown: 0, rerolled: 0 },
   ],
+  cards: [{ card: 'Mystic Expansion', offered: 4, round1choice1: 4, bought: 227, boughtSolomon: 13 }],
   shares: { hero: { '85': { '1': [20, 40] } }, pooled: { '1': [30, 90], '2': [10, 90] } },
 };
 const reads = (cards: string[]): Reads => ({
@@ -81,6 +82,8 @@ test('the High-elo drafts section: marks, the three-row table with SEs, the pair
   assert.match(md, /Kept card known: 4000 \(80\.0%\)\. Rerolled: 500 \(10\.0%\)/);
   assert.match(md, /qualifying Solomon players \| none in the sample/);
   assert.match(md, /qualifying players, all heroes \| 7 \| Spirit Burn 4 \| Greater Expansion 2 \| 1 \|/);
+  assert.match(md, /\| qualifying \(a mark and 10 earlier matches on the hero\) \| 700 \| 600 \|/);
+  assert.match(md, /\| Mystic Expansion \| 4 \| 4 \| 227 \| 13 \|/);
   assert.match(md, /Draft 1: Solomon, round 1, choice 1\. The user did: take B\./);
   assert.match(md, /Draft 8: Solomon/);
   assert.match(md, /seconds \(64 ticks\/s assumed\)/);

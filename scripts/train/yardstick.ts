@@ -354,7 +354,14 @@ export interface Yardstick {
   tickAssumed: boolean;
   tickFitted: { ticksPerSecond: number | null; n: number };
   /** Player slots of the fetched matches by mark, and distinct players. */
-  players: { slots: number; badge: number; wr: number; both: number; qualifying: number; accounts: { all: number; badge: number; wr: number; both: number } };
+  players: {
+    slots: number;
+    badge: number;
+    wr: number;
+    both: number;
+    qualifying: number;
+    accounts: { all: number; badge: number; wr: number; both: number; qualifying?: number };
+  };
   sets: { all: number; keptKnown: number; rerolled: number; unknown: number; sharedClose: number };
   table: { name: string; y1: number | null; y1se: number | null; y2: number | null; y2se: number | null; sets: number }[];
   /** Test sets the 0.5.8 scorer could not read (a card's id has no item). */
@@ -363,7 +370,35 @@ export interface Yardstick {
   reroll: { sets: number; callYesRerolled: number; callYesKept: number; callNoRerolled: number; callNoKept: number };
   medians: { round: number; sets: number; seconds: number | null }[];
   pairs: PairCount[];
+  /** How often the replays show each card of the pairs, against how many qualifying players bought it. */
+  cards: CardSeen[];
   shares: Shares;
+}
+
+export interface CardSeen {
+  card: string;
+  /** Sets of qualifying players showing the card, and of them round 1 choice 1. */
+  offered: number;
+  round1choice1: number;
+  /** Qualifying players who bought the card in the match, and of them Solomon players. */
+  bought: number;
+  boughtSolomon: number;
+}
+/** Choice 1 of a round mostly shows no cards in the replay: a card dealt there is seen offered far less often than bought. */
+export function cardSeen(ds: DraftMatch[], rows: SetRow[], id: number, card: string, solomon: number): CardSeen {
+  const out: CardSeen = { card, offered: 0, round1choice1: 0, bought: 0, boughtSolomon: 0 };
+  for (const r of rows) {
+    if (!r.cards.some((c) => c.id === id)) continue;
+    out.offered++;
+    if (r.round === 1 && r.choice === 1) out.round1choice1++;
+  }
+  for (const d of ds)
+    for (const p of d.players) {
+      if (!p.qual || !p.items.some((i) => i[1] === id)) continue;
+      out.bought++;
+      if (p.hero === solomon) out.boughtSolomon++;
+    }
+  return out;
 }
 
 const kindOf = (p: DraftPlayer): 'badge' | 'wr' | 'both' | null => (p.marks.badge && p.marks.wr ? 'both' : p.marks.badge ? 'badge' : p.marks.wr ? 'wr' : null);
@@ -376,8 +411,9 @@ export function yardstick(
   heroId: (name: string) => number | null,
 ): Yardstick {
   const { fit, test } = splitMatches(ds.map((d) => d.m));
-  const players = { slots: 0, badge: 0, wr: 0, both: 0, qualifying: 0, accounts: { all: 0, badge: 0, wr: 0, both: 0 } };
+  const players = { slots: 0, badge: 0, wr: 0, both: 0, qualifying: 0, accounts: { all: 0, badge: 0, wr: 0, both: 0, qualifying: 0 } };
   const seen = new Map<number, DraftPlayer>();
+  const qualAccounts = new Set<number>();
   const sets = { all: 0, keptKnown: 0, rerolled: 0, unknown: 0, sharedClose: 0 };
   const all: SetRow[] = [];
   for (const d of ds) {
@@ -386,7 +422,10 @@ export function yardstick(
       players.slots++;
       const k = kindOf(p);
       if (k) players[k]++;
-      if (p.qual) players.qualifying++;
+      if (p.qual) {
+        players.qualifying++;
+        qualAccounts.add(p.acc);
+      }
       seen.set(p.acc, p);
       if (!p.qual) continue;
       for (const s of p.sets) {
@@ -400,6 +439,7 @@ export function yardstick(
     all.push(...rowsOf(d, g));
   }
   players.accounts.all = seen.size;
+  players.accounts.qualifying = qualAccounts.size;
   for (const p of seen.values()) {
     const k = kindOf(p);
     if (k) players.accounts[k]++;
@@ -472,6 +512,7 @@ export function yardstick(
     );
     pairs.push(pairCount(all, [id(a), id(b)], [a, b], 'qualifying players, all heroes'));
   }
+  const cards = ['Spirit Burn', 'Greater Expansion', 'Mystic Expansion', 'Extra Spirit'].map((c) => cardSeen(ds, all, id(c), c, solomon));
   const heroes = [...perHero]
     .filter(([, h]) => h.v.length >= HERO_SETS_MIN)
     .map(([hero, h]) => ({ hero, sets: h.v.length, random: y12(h.r).y1, v058: y12(h.v).y1, share: y12(h.s).y1 }))
@@ -496,6 +537,7 @@ export function yardstick(
     reroll,
     medians,
     pairs,
+    cards,
     shares,
   };
 }

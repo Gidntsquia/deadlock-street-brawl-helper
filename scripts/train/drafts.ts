@@ -103,8 +103,13 @@ export function tickRateOf(rows: DemoRow[]): { rate: number; assumed: boolean } 
 /**
  * The demo rows read into sets (R4): per pawn, rows with the no-draft id or three ids of 0 are left out, rows of the same
  * set id and options are one set, a set's rows of zero ids under the same id after it mark it `z`. Rounds: a pawn's rows
- * run tick after tick inside a round; a gap starts a new one, and round starts within 10 s across pawns are one round.
+ * run tick after tick inside a round; a gap starts a new one when rr goes back up (a round opens at rr 3 and counts down)
+ * or lasts over ROUND_GAP_S, and round starts within 10 s across pawns are one round. On the 546 fetched replays, gaps where
+ * rr did not go up lasted 17 s at most (the replay drops a pawn's draft for a few seconds, often at a 60 s mark) and a
+ * new round's rr went up after 12 s or more; without the rr rule, such a gap made a round of its own (6 of 500 matches).
  */
+export const ROUND_GAP_S = 40;
+
 export function setsOf(rows: DemoRow[], rate = TICKS_ASSUMED): PawnSets[] {
   const byPawn = new Map<number, DemoRow[]>();
   for (const r of rows) {
@@ -118,10 +123,13 @@ export function setsOf(rows: DemoRow[], rate = TICKS_ASSUMED): PawnSets[] {
     const draft = list.filter((r) => hexU32(r.id) !== NO_DRAFT).sort((a, b) => a.t0 - b.t0);
     const rounds: { start: number; rows: DemoRow[] }[] = [];
     let lastEnd = -Infinity;
+    let lastRr = Infinity;
     for (const r of draft) {
-      if (r.t0 > lastEnd + 1) rounds.push({ start: r.t0, rows: [] });
+      const gap = r.t0 - lastEnd;
+      if (!rounds.length || (gap > 1 && (r.rr > lastRr || gap > ROUND_GAP_S * rate))) rounds.push({ start: r.t0, rows: [] });
       rounds[rounds.length - 1].rows.push(r);
       lastEnd = Math.max(lastEnd, r.t1);
+      lastRr = r.rr;
     }
     pawnRounds.set(pawn, rounds);
   }

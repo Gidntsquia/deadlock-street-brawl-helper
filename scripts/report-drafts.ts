@@ -49,7 +49,7 @@ export function highEloMd(y: Yardstick | null, saved: Choice[], as: CallAs, name
     `| win rate 55% or more over 100 games, badge under 70 | ${p.wr} | ${p.accounts.wr} |`,
     `| both marks | ${p.both} | ${p.accounts.both} |`,
     `| no mark | ${p.slots - p.badge - p.wr - p.both} | ${p.accounts.all - p.accounts.badge - p.accounts.wr - p.accounts.both} |`,
-    `| qualifying (a mark and 10 earlier matches on the hero) | ${p.qualifying} | |`,
+    `| qualifying (a mark and 10 earlier matches on the hero) | ${p.qualifying} | ${p.accounts.qualifying ?? ''} |`,
     '',
     `Sets offered to qualifying players: ${s.all}. Kept card known: ${s.keptKnown} (${pct(s.keptKnown, s.all)}). Rerolled: ${s.rerolled} (${pct(s.rerolled, s.all)}). Re-roll marks unknown (a round with more than two re-rolls): ${s.unknown} (${pct(s.unknown, s.all)}). Closed on the same tick as sets of two or more other players (likely the round closing them, not a pick): ${s.sharedClose} (${pct(s.sharedClose, s.all)}).`,
     '',
@@ -96,6 +96,16 @@ export function highEloMd(y: Yardstick | null, saved: Choice[], as: CallAs, name
         : `| ${c.cards[0]} and ${c.cards[1]} | ${c.who} | none in the sample | | | | | |`,
     ),
     '',
+    ...(y.cards?.length
+      ? [
+          'How often the replays show each of these cards to qualifying players, against how many of them bought it. Choice 1 of a round mostly shows no cards in the replay, so a card the game deals mostly as round 1 choice 1 is seldom seen offered even when many players buy it.',
+          '',
+          '| card | sets showing it | of them round 1 choice 1 | qualifying players who bought it | of them Solomon |',
+          '| --- | --- | --- | --- | --- |',
+          ...y.cards.map((c) => `| ${c.card} | ${c.offered} | ${c.round1choice1} | ${c.bought} | ${c.boughtSolomon} |`),
+          '',
+        ]
+      : []),
     `### Drafts ${PLAN_DRAFTS.drafts.join(' and ')} of ${PLAN_DRAFTS.log} under 0.5.8`,
     '',
   );

@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { readMatch, type DemoRow, type DraftMatch, type MetaPlayer } from '../train/drafts.ts';
 import {
   POOL_UNDER,
+  cardSeen,
   pairCount,
   rowsOf,
   shareFirst,
@@ -175,4 +176,19 @@ test('the card pairs: sets offering both, and what was kept', () => {
   const rows = [row(85, [1, 2, 3], 1), row(85, [2, 1, 4], 2), row(85, [1, 2, 5], 5), row(85, [1, 2, 6], null), row(85, [1, 3, 6], 1)];
   rows[3].rer = 'yes';
   assert.deepEqual(pairCount(rows, [1, 2], ['A', 'B'], 'x'), { cards: ['A', 'B'], who: 'x', sets: 4, kept: [1, 1], other: 1, unknown: 0, rerolled: 1 });
+});
+
+test('a card seen offered against bought: sets showing it, round 1 choice 1 among them, qualifying buyers and Solomon buyers', () => {
+  const rows = [row(85, [1, 2, 3], 1), row(85, [1, 4, 5], 4), row(7, [6, 1, 2], 2)];
+  rows[1].round = 2;
+  rows[2].choice = 3;
+  const d = match();
+  const [a, b] = d.players;
+  a.qual = true;
+  a.hero = 85;
+  a.items = [[30, 1, 0, 2]];
+  b.qual = false;
+  b.items = [[30, 1, 0, 2]];
+  for (const p of d.players.slice(2)) p.qual = false;
+  assert.deepEqual(cardSeen([d], rows, 1, 'A', 85), { card: 'A', offered: 3, round1choice1: 1, bought: 1, boughtSolomon: 1 });
 });
