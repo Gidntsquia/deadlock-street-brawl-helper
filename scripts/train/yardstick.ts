@@ -507,21 +507,27 @@ export function readYardstick(file = YARDSTICK): Yardstick | null {
   return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Yardstick) : null;
 }
 
+/** The game facts the yardstick reads, from the full game data (`fullData()` in scripts/slim.ts). */
+export function gameFactsOf(full: any): GameFacts {
+  const byId = new Map<number, any>(full.items.map((i: any) => [i.id, i]));
+  const abilityId = new Map<string, number>(full.abilities.map((a: any) => [a.class_name, a.id]));
+  const draftable = (id: number): boolean => {
+    const i = byId.get(id);
+    return !!i && !i.disabled && i.item_tier >= 1 && i.shopable !== false && !/^upgrade_|Disabled/.test(i.name) && i.type !== 'ability';
+  };
+  return {
+    name: (id) => byId.get(id)?.name ?? null,
+    draftable,
+    bar: (hero) => (full.heroes.find((h: any) => h.id === hero)?.abilities ?? []).map((c: string) => abilityId.get(c) ?? -1),
+    rerollsPerRound: full.config.item_draft_rerolls_per_round ?? [1, 1, 1, 1, 1],
+  };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { fullData } = await import('../slim.ts');
   const { callAs } = await import('../report.ts');
   const full = fullData();
-  const byId = new Map<number, any>(full.items.map((i: any) => [i.id, i]));
-  const abilityId = new Map<string, number>(full.abilities.map((a: any) => [a.class_name, a.id]));
-  const g: GameFacts = {
-    name: (id) => byId.get(id)?.name ?? null,
-    draftable: (id) => {
-      const i = byId.get(id);
-      return !!i && !i.disabled && i.item_tier >= 1 && i.shopable !== false && !/^upgrade_|Disabled/.test(i.name) && i.type !== 'ability';
-    },
-    bar: (hero) => (full.heroes.find((h: any) => h.id === hero)?.abilities ?? []).map((c: string) => abilityId.get(c) ?? -1),
-    rerollsPerRound: full.config.item_draft_rerolls_per_round ?? [1, 1, 1, 1, 1],
-  };
+  const g = gameFactsOf(full);
   const ds = readDrafts();
   if (!ds.length) {
     console.log(`no drafts at ${DRAFTS}: run npm run drafts:fetch first`);

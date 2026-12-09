@@ -30,7 +30,8 @@ export const WANT = Number(process.env.SBH_DRAFTS ?? 500);
 /** Matches ranked exactly: the 500 and spares for matches without a demo. */
 const SPARE = 2000;
 const TRAIN = join(ROOT, 'build', 'train');
-export const DIR = join(TRAIN, 'drafts');
+/** The caches and restart state; `SBH_DRAFTS_DIR` points it elsewhere (the restart test uses a temporary folder). */
+export const DIR = process.env.SBH_DRAFTS_DIR ?? join(TRAIN, 'drafts');
 export const OUT = join(TRAIN, 'drafts.jsonl.gz');
 const DEMO = join(DIR, 'demo');
 const POSTS = join(DIR, 'posts.jsonl');
@@ -221,7 +222,7 @@ async function itemsOf(ids: number[]): Promise<Record<string, MetaPlayer[]>> {
   return have;
 }
 
-interface DemoResult {
+export interface DemoResult {
   status: 'ok' | 'missing' | 'failed';
   error?: string;
   job?: string;
@@ -263,7 +264,7 @@ async function finish(m: number, job: string): Promise<DemoResult> {
 }
 
 /** R8: one demo query, never sent twice: a job in flight (pending.json) is polled, a query is sent only after the hour's count allows it. */
-async function demo(m: number): Promise<DemoResult> {
+export async function demo(m: number): Promise<DemoResult> {
   if (existsSync(PENDING)) {
     const p = readJson<{ m: number; job: string }>(PENDING);
     if (p.m === m) {
