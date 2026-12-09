@@ -63,7 +63,7 @@ const readGz = <T>(f: string): T => JSON.parse(gunzipSync(readFileSync(f)).toStr
  * for up to three hours of quota (hero-stats and metadata share a budget of 65,000 MB read per IP per hour; a hero-stats call of
  * 200 accounts reads about 22 MB), and retries network errors 10 times.
  */
-async function get(url: string, okMissing = false): Promise<any> {
+async function get(url: string, okMissing = false, maxWait = 3 * 3600): Promise<any> {
   let last = '';
   let errors = 0;
   let waited = 0;
@@ -85,7 +85,7 @@ async function get(url: string, okMissing = false): Promise<any> {
         const s = Math.max(Number(res.headers.get('retry-after')) || 0, next, Math.min(60, 5 * busy));
         if (busy === 1 || busy % 10 === 0) log(`HTTP ${res.status} on ${url.slice(0, 60)}: waiting ${s} s (${text.slice(0, 120)})`);
         waited += s;
-        if (waited > 3 * 3600) break;
+        if (waited > maxWait) break;
         await sleep(s * 1000);
         continue;
       }
@@ -194,19 +194,24 @@ async function badges(accounts: number[]): Promise<Map<number, number>> {
   return new Map(Object.entries(have).map(([k, v]) => [Number(k), v]));
 }
 
-/** Items of the players of these matches, 200 matches per call. */
-async function itemsOf(ids: number[]): Promise<Record<string, MetaPlayer[]>> {
+/**
+ * Items of the players of these matches, from the per-match metadata (`/v1/matches/{id}/metadata`, served from S3 at 100
+ * calls per 10 s per IP). The bulk metadata endpoint gives the same items (checked on match 149525546, all 8 players) but
+ * draws on the 65,000 MB an hour read budget that hero-stats uses up. 4 calls at once, at most 8 a second.
+ */
+export async function itemsOf(ids: number[]): Promise<Record<string, MetaPlayer[]>> {
   const f = join(DIR, 'items.json.gz');
   const have: Record<string, MetaPlayer[]> = existsSync(f) ? readGz(f) : {};
   const todo = ids.filter((m) => !(m in have));
-  for (let i = 0; i < todo.length; i += 200) {
-    const b = todo.slice(i, i + 200);
-    const page: any[] = await get(
-      `${API}/matches/metadata?game_mode=street_brawl&include_player_items=true&extra_player_columns=account_id,hero_id,team&match_ids=${b.join(',')}&limit=1000`,
-      true,
-    );
-    for (const m of page) {
-      have[m.match_id] = (m.players ?? []).map((p: any) => ({
+  let done = 0;
+  async function worker(): Promise<void> {
+    for (let m = todo.shift(); m !== undefined; m = todo.shift()) {
+      // a match the API cannot serve answers 503 ("A needed request failed"), not 404: after 2 minutes it counts as missing
+      const d: any = await get(`${API}/matches/${m}/metadata`, true, 120).catch((e: unknown) => {
+        log(`match ${m}: no metadata (${String(e).slice(-120)})`);
+        return null;
+      });
+      have[m] = (d?.match_info?.players ?? []).map((p: any) => ({
         acc: p.account_id ?? 0,
         hero: p.hero_id,
         team: teamOf(p.team),
@@ -215,10 +220,12 @@ async function itemsOf(ids: number[]): Promise<Record<string, MetaPlayer[]>> {
           .map((i: any) => [i.game_time_s, i.item_id >>> 0, i.sold_time_s ?? 0, (i.upgrade_info ?? 0) >>> 16])
           .sort((x: number[], y: number[]) => x[0] - y[0]),
       }));
+      if (++done % 50 === 0) writeGz(f, have);
+      await sleep(500);
     }
-    for (const m of b) have[m] = have[m] ?? [];
-    writeGz(f, have);
   }
+  await Promise.all(Array.from({ length: 4 }, worker));
+  writeGz(f, have);
   return have;
 }
 
@@ -363,6 +370,8 @@ async function main(): Promise<void> {
       // badges of every player of these matches, for the counts by mark
       ranks = await badges([...new Set(next.flatMap((x) => (items[x] ?? []).map((p) => p.acc)).filter((a) => a > 0))]);
     }
+    // a match without metadata items cannot give kept cards: the next in rank takes its place, without a demo query
+    if (!items[m]?.length) continue;
     let r: DemoResult;
     if (existsSync(demoFile(m))) r = readGz<DemoResult>(demoFile(m));
     else {
@@ -373,7 +382,7 @@ async function main(): Promise<void> {
         `match ${m}: ${r.status}${r.rows ? `, ${r.rows.length} rows` : ''}${r.error ? ` (${r.error})` : ''}; ${lines.length + (r.status === 'ok' ? 1 : 0)} of ${WANT}`,
       );
     }
-    if (r.status !== 'ok' || !items[m]?.length) continue;
+    if (r.status !== 'ok') continue;
     lines.push(build(m, r));
     if (lines.length % 25 === 0) writeOut(lines);
   }
