@@ -2,10 +2,12 @@
 // the same function on the app's whole data files, so "same as app" compares the mod's data and reads, not this code.
 import { breakdownRows, formatSigned } from '@app/src/brawl/breakdown';
 import { AP_PER_ROUND } from '@app/src/brawl/abilities';
-import { ACTIVE_OVERFLOW_PENALTY, BRAWL_WEIGHTS, adviseDraft, baseScores, roundTiers, unknownCeiling, type Base } from '@app/src/brawl/engine';
+import { ACTIVE_OVERFLOW_PENALTY, BRAWL_WEIGHTS, adviseDraft, baseScores, unknownCeiling } from '@app/src/brawl/engine';
 import { itemTiers } from '@app/src/brawl/tierlist';
 import type { BrawlInput, Offer } from '@app/src/brawl/types';
+import DRAW_RULES from '../../data/draw-rules.json';
 import type { ClassRow } from './data.ts';
+import { rerollOdds, type DrawCtx, type DrawRules, type RerollOdds } from './draw.ts';
 import { nextChances, type ModelFile, type Token } from './model.ts';
 
 /**
@@ -170,113 +172,61 @@ export function scoreMove(input: BrawlInput, itemId: number): number {
   return (rules >= 7 ? (winTable(input).rows.get(itemId)?.delta ?? 0) : 0) - unbackedPopularity(input, itemId);
 }
 
-// ---- a fresh draw, on the mod's scores ------------------------------------------------------------------------
-// The engine's re-roll gain is a fresh draw's expected best card minus this set's best card, both on its own scores.
-// From 0.5.7 both sides are on the mod's scores (`adjust`): the same draw as the engine's `cardDist`, `maxDist` and
-// hold value, with each item's score moved. With no move it gives the engine's own numbers (tested).
-/** Rare and enhanced chance per card, as the engine has them (seen on screen: 4 rare and 3 enhanced of 27 cards). */
-const RARE_PER_CARD = 4 / 27;
-const ENHANCED_PER_CARD = 3 / 27;
+// ---- the re-roll, on the game's own draw ---------------------------------------------------------------------
+// 0.5.8: a re-roll's odds come from the game's draw (data/draw-rules.json, read from the game's files by
+// `npm run extract`; see draw.ts), not from guessed chances. Its cards are scored as this set's are: base, the rules'
+// move, the enhanced bonus of an enhanced slot, and the penalty for a fifth active.
 const MAX_ACTIVES = 4;
-interface Dist {
-  s: number;
-  w: number;
+/** What a draw needs to know of this hero's match: the draftable items, the hero and the enemy heroes. */
+export function drawCtx(input: BrawlInput, enemies: number[], rules: DrawRules = DRAW_RULES as DrawRules, bases = baseScores(input)): DrawCtx {
+  const items = [...bases.values()].map((b) => ({ id: b.item.id, tier: b.item.item_tier }));
+  return { rules, items, hero: input.hero.id, enemies };
 }
-function cardDist(
+/** A card's worth on the re-roll scale (no synergy, counter or upgrade part), as a re-roll would deal it. */
+export function drawValue(
   input: BrawlInput,
-  bases: Base[],
-  round: number,
-  set: number,
-  enhanced: boolean | null,
-  rare: boolean | null,
-  actives: number,
-  move: (id: number) => number,
-): Dist[] | null {
-  const rounds = input.config.item_draft_rounds_per_game_round;
-  const tiers = rounds[Math.min(round, rounds.length) - 1]?.item_draft_rounds[set];
-  if (!tiers) return null;
-  const pRare = rare === null ? RARE_PER_CARD : rare ? 1 : 0;
-  const pEnh = enhanced === null ? ENHANCED_PER_CARD : enhanced ? 1 : 0;
-  const out: Dist[] = [];
-  for (const [tier, p] of [
-    [tiers.normal_mod_tier, 1 - pRare],
-    [tiers.rare_mod_tier, pRare],
-  ] as const) {
-    if (p <= 0) continue;
-    const xs = bases.filter((b) => b.item.item_tier === tier);
-    // even within a tier, except the 800-soul set: its "good" bucket is spread by popularity
-    const bucket = tier === 1 ? input.config.item_drafts?.[String(tier)]?.bucket : undefined;
-    const total = bucket ? bucket.normal + bucket.good : 0;
-    const good = total ? bucket!.good / total : 0;
-    const popSum = xs.reduce((a, b) => a + b.pop, 0);
-    let ws = xs.map((b) => (popSum ? (1 - good) / xs.length + (good * b.pop) / popSum : 1 / xs.length));
-    // a rare slot's draw favours the hero's top items of the rare tier
-    if (tier === tiers.rare_mod_tier && tier !== tiers.normal_mod_tier) {
-      const boosted = xs.map((b, k) => ws[k] * (b.topGrade ? BRAWL_WEIGHTS.legendaryS : 1));
-      const all = boosted.reduce((a, x) => a + x, 0);
-      if (all) ws = boosted.map((x) => x / all);
-    }
-    xs.forEach((b, k) => {
-      const plain = b.base + move(b.item.id) + (b.item.is_active_item && actives >= MAX_ACTIVES ? -ACTIVE_OVERFLOW_PENALTY : 0);
-      if (pEnh < 1) out.push({ s: plain, w: p * ws[k] * (1 - pEnh) });
-      if (pEnh > 0) out.push({ s: plain + b.enhBonus, w: p * ws[k] * pEnh });
-    });
-  }
-  return out.length ? out : null;
-}
-/** The best of one draw per slot: P(max <= v) is the product of the slots' P(card <= v). */
-function maxDist(slots: Dist[][]): Dist[] {
-  const values = [...new Set(slots.flatMap((sl) => sl.map((d) => d.s)))].sort((a, b) => a - b);
-  const sorted = slots.map((sl) => [...sl].sort((a, b) => a.s - b.s));
-  const idx = slots.map(() => 0);
-  const F = slots.map(() => 0);
-  const out: Dist[] = [];
-  let prev = 0;
-  for (const v of values) {
-    let G = 1;
-    for (let j = 0; j < sorted.length; j++) {
-      while (idx[j] < sorted[j].length && sorted[j][idx[j]].s <= v) F[j] += sorted[j][idx[j]++].w;
-      G *= F[j];
-    }
-    if (G - prev > 0) out.push({ s: v, w: G - prev });
-    prev = G;
-  }
-  return out;
+  owned: number[],
+  move: (id: number) => number = (id) => scoreMove(input, id),
+  bases = baseScores(input),
+): (id: number, enhanced: boolean) => number {
+  const actives = owned.filter((id) => input.items.find((i) => i.id === id)?.is_active_item).length;
+  return (id, enhanced) => {
+    const b = bases.get(id);
+    if (!b) return -Infinity;
+    return b.base + move(id) + (b.item.is_active_item && actives >= MAX_ACTIVES ? -ACTIVE_OVERFLOW_PENALTY : 0) + (enhanced ? b.enhBonus : 0);
+  };
 }
 /**
- * A fresh draw of set `set` (0 to 2) with the slots' enhanced and rare flags kept, as a re-roll keeps them: its
- * expected best card, and what the re-roll is worth if held for the sets still to come this round.
+ * The odds of re-rolling set `set` (0 to 2) of `round` with these cards against `best`, the set's best card on the
+ * re-roll scale: the share of re-rolls with a better best card, the expected best card, and the hold value.
  */
 export function freshDraw(
   input: BrawlInput,
   round: number,
   set: number,
-  enhanced: boolean[],
-  rare: boolean[],
+  cards: { id: number; enhanced: boolean }[],
   owned: number[],
+  enemies: number[],
+  best: number,
   move: (id: number) => number = (id) => scoreMove(input, id),
-): { expected: number; hold: number } | null {
-  const bases = [...baseScores(input).values()];
-  const actives = owned.filter((id) => input.items.find((i) => i.id === id)?.is_active_item).length;
-  const best = (j: number, e: (boolean | null)[], r: (boolean | null)[]): Dist[] | null => {
-    const slots = e.map((x, k) => cardDist(input, bases, round, j, x, r[k], actives, move));
-    return slots.some((x) => !x) ? null : maxDist(slots as Dist[][]);
-  };
-  const mean = (d: Dist[]): number => d.reduce((a, x) => a + x.s * x.w, 0);
-  const now = best(set, enhanced, rare);
-  if (!now) return null;
-  const rounds = input.config.item_draft_rounds_per_game_round;
-  const n = rounds[Math.min(round, rounds.length) - 1]?.item_draft_rounds.length ?? 0;
-  let hold = 0;
-  for (let j = n - 1; j > set; j--) {
-    const d = best(j, [null, null, null], [null, null, null]);
-    if (!d) continue;
-    const e = mean(d);
-    const after = hold;
-    hold = d.reduce((a, x) => a + x.w * Math.max(e - x.s, after), 0);
-  }
-  return { expected: mean(now), hold };
+  rules: DrawRules = DRAW_RULES as DrawRules,
+): RerollOdds | null {
+  const bases = baseScores(input);
+  const ctx = drawCtx(input, enemies, rules, bases);
+  const tier = new Map(ctx.items.map((i) => [i.id, i.tier]));
+  if (cards.some((c) => !tier.has(c.id))) return null;
+  return rerollOdds(
+    ctx,
+    round,
+    set,
+    cards.map((c) => ({ id: c.id, tier: tier.get(c.id) as number, enhanced: c.enhanced })),
+    owned,
+    drawValue(input, owned, move, bases),
+    best,
+  );
 }
+/** A re-roll is called when over half of re-rolls bring a better best card and the expected gain beats keeping it (R17). */
+export const REROLL_CHANCE = 0.5;
 
 /** One bonus item pictured on a card (the game gives it with the pick, in place of an owned item the card is built from). */
 export interface BonusRead {
@@ -433,12 +383,14 @@ export interface Call {
   /** Slot of the second card when it scores within CLOSE_CALL of the card to take (both are marked); else 0. */
   tie: number;
   /**
-   * The re-roll's numbers, null with no re-roll left or an unread card: the gain (a fresh draw's expected best card
-   * minus this set's best) and the worth of holding the re-roll for the sets to come. A re-roll is called when the
-   * gain is above 0 and above the hold value.
+   * The re-roll's numbers, null with no re-roll left or an unread card: the gain (a re-roll's expected best card
+   * minus this set's best) and the worth of holding the re-roll for the sets to come. From 0.5.8 a re-roll is called
+   * when `chance` (the share of re-rolls whose best card beats this set's best, on the game's draw) is over half and
+   * the gain is above the hold value; before, when the gain was above 0 and above the hold value.
    */
   gain: number | null;
   hold: number | null;
+  chance: number | null;
 }
 
 const norm = (s: string): string =>
@@ -575,6 +527,8 @@ function bonusAdjust(input: BrawlInput, r: Reads, at: number, item: AnyItem, bon
 export interface Extras {
   model?: ModelFile | null;
   images?: Record<string, number[]> | null;
+  /** The game's draw (data/draw-rules.json, which the script carries); the copy in the repo when absent. */
+  draw?: DrawRules | null;
 }
 export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras = {}): Call {
   const model = extras.model;
@@ -599,7 +553,7 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
     notes: [],
     look: 'plain',
   }));
-  if (!cards.length) return { plates, take: 0, reroll: false, call: 'none', tie: 0, gain: null, hold: null };
+  if (!cards.length) return { plates, take: 0, reroll: false, call: 'none', tie: 0, gain: null, hold: null, chance: null };
   const sets: Offer[][] = [[], [], []];
   const at = Math.min(3, Math.max(1, r.choice)) - 1;
   sets[at] = cards;
@@ -738,30 +692,41 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
       bestRank = rank;
     }
   }
-  // No re-roll call on a set with an unread card. A counted bonus moves the set's best card, and the engine's gain
-  // from a re-roll (a fresh draw's expected best minus this set's best) is worked out again from the moved best, under
-  // the engine's own rule: above 0 and above the worth of keeping the re-roll.
+  // No re-roll call on a set with an unread card. Before 0.5.7 the engine's own re-roll numbers stand, worked out
+  // again from a moved best card. From 0.5.7 (rules 7) the re-roll's odds come from the game's own draw on the mod's
+  // scores (freshDraw): re-roll when over half of re-rolls bring a better best card and the expected gain is above
+  // what the re-roll is worth kept for the round's later sets.
   let reroll = !unsure && !!advice.reroll;
   const cons = advice.considered?.find((c) => c.set === at);
   let gain: number | null = !unsure && cons ? cons.gain : null;
   let hold: number | null = !unsure && cons ? cons.holdValue : null;
-  if (!unsure && cons && rules >= 7) {
-    // 0.5.7: the fresh draw and the hold value are on the mod's scores too, not only this set's best card
-    const normal = roundTiers(input, r.round)[at]?.normal ?? 0;
+  let chance: number | null = null;
+  if (rules >= 7) {
+    reroll = false;
+    gain = null;
+    hold = null;
     const scored = plates.filter((p) => pool.has(p));
-    const flags = (of: (p: Plate) => boolean): boolean[] => [0, 1, 2].map((k) => (scored[k] ? of(scored[k]) : false));
-    const fresh = freshDraw(
-      input,
-      r.round,
-      at,
-      flags((p) => p.enhanced),
-      flags((p) => (input.items.find((i) => i.id === p.itemId)?.item_tier ?? 0) > normal),
-      r.owned,
-    );
-    if (fresh) {
-      gain = fresh.expected - poolBest;
-      hold = fresh.hold;
-      reroll = gain > 0 && gain > hold;
+    if (!unsure && (r.rerolls ?? 0) > 0 && scored.length === plates.length) {
+      const odds = freshDraw(
+        input,
+        r.round,
+        at,
+        scored.map((p) => ({ id: p.itemId as number, enhanced: p.enhanced })),
+        r.owned,
+        r.enemies,
+        poolBest,
+        undefined,
+        extras.draw ?? undefined,
+      );
+      if (odds) {
+        gain = odds.expected - poolBest;
+        hold = odds.hold;
+        chance = odds.chance;
+        reroll = chance > REROLL_CHANCE && gain > hold;
+        const row = `Better card on a re-roll: ${Math.round(chance * 100)}%`;
+        // before the other notes (after a close call): the hover box shows 15 lines and cuts the last ones
+        for (const p of plates) p.notes.unshift(row);
+      }
     }
   } else if (!unsure && moved && cons) {
     gain = cons.expectedBest - poolBest;
@@ -783,7 +748,16 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
     }
   }
   const round2 = (x: number | null): number | null => (x === null ? null : Math.round(x * 100) / 100);
-  return { plates, take, reroll, call: reroll ? 're-roll' : take ? `take ${plates[take - 1].name}` : 'none', tie, gain: round2(gain), hold: round2(hold) };
+  return {
+    plates,
+    take,
+    reroll,
+    call: reroll ? 're-roll' : take ? `take ${plates[take - 1].name}` : 'none',
+    tie,
+    gain: round2(gain),
+    hold: round2(hold),
+    chance: round2(chance),
+  };
 }
 
 // ---- owned items ----------------------------------------------------------------------------------------------
@@ -1038,13 +1012,14 @@ export function bonusTarget(cards: { bonus: number[]; got: string[]; tries: numb
 }
 
 /** What the `SBH draft` line says of a call beyond its scores: per card every hover row with its value, the card marked beside the one to take, and the two numbers of the re-roll rule. */
-export function draftLog(call: Call | null): { rows: string[][]; tie?: string; gain?: number; hold?: number } | Record<string, never> {
+export function draftLog(call: Call | null): { rows: string[][]; tie?: string; gain?: number; hold?: number; chance?: number } | Record<string, never> {
   if (!call) return {};
   return {
     rows: call.plates.map((p) => [...p.rows, ...p.notes]),
     tie: call.tie ? call.plates[call.tie - 1].name : undefined,
     gain: call.gain ?? undefined,
     hold: call.hold ?? undefined,
+    chance: call.chance ?? undefined,
   };
 }
 /** What the `SBH pips` line says of the marks: the points handed out by this round, the points spent, the budget the marks share and each mark's cost. */

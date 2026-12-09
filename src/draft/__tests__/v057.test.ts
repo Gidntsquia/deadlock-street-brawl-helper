@@ -2,25 +2,11 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { adviseDraft, roundTiers } from '@app/src/brawl/engine';
 import type { BrawlInput } from '@app/src/brawl/types';
 import { asPlayed, asPlayedMd, callText, choicesOf, draftMd, followed } from '../../../scripts/report-057.ts';
 import { callAs, parseLog } from '../../../scripts/report.ts';
 import { fullData, fullInput, slimData } from '../../../scripts/slim.ts';
-import {
-  callFor,
-  draftLog,
-  freshDraw,
-  gradesOf,
-  itemByName,
-  missingPanels,
-  pipPlan,
-  pipsLog,
-  winTable,
-  withRules,
-  type PipState,
-  type Reads,
-} from '../core.ts';
+import { callFor, draftLog, gradesOf, itemByName, missingPanels, pipPlan, pipsLog, winTable, withRules, type PipState, type Reads } from '../core.ts';
 import { inputFor, tierData } from '../data.ts';
 
 const full = fullData();
@@ -190,7 +176,7 @@ test('two cards 0.05 apart with no re-roll are both marked, each names the other
   if (rr.reroll) assert.ok(rr.tie === 0 && rr.plates.every((p) => p.look === 'other'));
 });
 
-test('the draft line carries every row of every card, the re-roll gain and the hold value; the pips line the budget, the points spent and each cost', () => {
+test('the draft line carries every row of every card, the re-roll chance, gain and hold value; the pips line the budget, the points spent and each cost', () => {
   const input = inputFor(slim, 85)!;
   const c = callFor(input, gradesOf(tierData(slim), input.items), DRAFT_16, opts);
   const line = JSON.parse(JSON.stringify({ draft: 16, call: c.call, ...draftLog(c) }));
@@ -200,8 +186,10 @@ test('the draft line carries every row of every card, the re-roll gain and the h
   assert.equal(typeof line.gain, 'number');
   assert.equal(typeof line.hold, 'number');
   assert.deepEqual([line.gain, line.hold], [c.gain, c.hold]);
-  // the rule the two numbers feed: a re-roll only when the gain is positive and above the hold value
-  assert.equal(c.reroll, (c.gain as number) > 0 && (c.gain as number) > (c.hold as number));
+  assert.equal(line.chance, c.chance);
+  // the rule the three numbers feed: a re-roll only when over half of re-rolls beat the best card and the gain beats the hold value
+  assert.equal(typeof c.chance, 'number');
+  assert.equal(c.reroll, (c.chance as number) > 0.5 && (c.gain as number) > (c.hold as number));
   // no re-roll left: no gain to log
   const none = draftLog(callFor(input, gradesOf(tierData(slim), input.items), { ...DRAFT_16, rerolls: 0 }));
   assert.ok(!('gain' in JSON.parse(JSON.stringify(none))));
@@ -216,33 +204,6 @@ test('the draft line carries every row of every card, the re-roll gain and the h
   assert.equal(pips.budget, pips.owed - pips.spent);
   assert.ok(pips.costs.reduce((a, b) => a + b, 0) <= pips.budget);
   pips.want.forEach((w, k) => assert.equal(pips.costs[k], [1, 2, 5][Number(w[2]) - 1]));
-});
-
-test("a fresh draw on the mod's scores is the engine's own when the scores are not moved", () => {
-  const input = fullInput(full, 85)!;
-  const owned = DRAFT_16.owned.slice(0, 6);
-  for (const [round, set] of [
-    [1, 0],
-    [3, 1],
-    [5, 2],
-  ] as const) {
-    const offers = DRAFT_16.cards.map((c, k) => ({ itemId: itemByName(input.items, c.name)!.id, enhanced: k === 2 }));
-    const sets: (typeof offers)[] = [[], [], []];
-    sets[set] = offers;
-    const a = adviseDraft(input, { round, owned, enemies: [], sets, rerollsLeft: 1 });
-    const mine = freshDraw(
-      input,
-      round,
-      set,
-      offers.map((o) => o.enhanced),
-      offers.map((o) => input.items.find((i) => i.id === o.itemId)!.item_tier > roundTiers(input, round)[set].normal),
-      owned,
-      () => 0,
-    )!;
-    const theirs = a.considered!.find((x) => x.set === set)!;
-    assert.ok(Math.abs(mine.expected - theirs.expectedBest) < 1e-9, `round ${round}: ${mine.expected} vs ${theirs.expectedBest}`);
-    assert.ok(Math.abs(mine.hold - theirs.holdValue) < 1e-9, `round ${round}: ${mine.hold} vs ${theirs.holdValue}`);
-  }
 });
 
 test('a panel the layout did not give is named, and none missing is an empty list', () => {
