@@ -198,6 +198,7 @@ export const DIAG_KINDS = [
   'ability',
   'bonusprobe',
   'bonuswide',
+  'bonustip',
 ];
 /** Pictures and items for naming bonus pictures; lazy, since it needs the extracted vdata. */
 export type ImageSource = () => { images: Record<string, number[]>; items: any[] };

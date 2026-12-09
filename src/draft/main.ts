@@ -20,6 +20,7 @@ import {
   enhancedText,
   unnamedLine,
   pipsToMark,
+  bonusFromTip,
   imageSrcOf,
   bonusProbe,
   type BonusRead,
@@ -433,13 +434,37 @@ function bonusOf(card: Panel): Record<string, unknown>[] | undefined {
  * the items the bonus can be.
  */
 const probed = new Set<string>();
+/** Per card of a set (`key:slot`): the bonus item names the game's tooltip showed while that card was hovered. */
+const bonusTips = new Map<string, string[]>();
+const TIP_ATTR = 'sbh_tip';
+/**
+ * The bonus picture gives a script nothing, but the game's item tooltip names the bonus item while the cursor is on
+ * the picture (the card keeps its hover style meanwhile). So: a card with a bonus is hovered and the tooltip shows an
+ * item that is none of the three cards and not owned: that is the card's bonus item, and the set is scored again.
+ */
+function watchBonusTip(cards: Panel[], names: string[], key: string, owned: number[]): void {
+  const i = cards.findIndex((c) => has(c, 'hasBonus1') && hoverStyle(c));
+  if (i < 0) return;
+  const tip = tryGet(() => hud().GetAttributeString(TIP_ATTR, ''));
+  if (typeof tip !== 'string' || !tip) return;
+  const name = bonusFromTip(data.items as any, names, owned, tip.trim());
+  if (!name) return;
+  const k = `${key}:${i + 1}`;
+  const got = bonusTips.get(k) ?? [];
+  const max = has(cards[i], 'hasBonus2') ? 2 : 1;
+  if (got.indexOf(name) >= 0 || got.length >= max) return;
+  bonusTips.set(k, [...got, name]);
+  say('bonustip', { draft: draftN, slot: i + 1, name });
+}
 function bonusRead(card: Panel, key: string, slot: number): BonusRead[] | undefined {
   const out: BonusRead[] = [];
   for (const n of [1, 2]) {
     if (!has(card, `hasBonus${n}`)) continue;
     const img = find(card, `BonusItem${n}`);
     const loc = tryGet(() => $.Localize(`{s:bonus_mod_name_${n}}`, card));
-    const name = typeof loc === 'string' && !/[{}#]/.test(loc) && itemByName(data.items as any, loc.trim()) ? loc.trim() : '';
+    const own = typeof loc === 'string' && !/[{}#]/.test(loc) && itemByName(data.items as any, loc.trim()) ? loc.trim() : '';
+    // 0.5.3: else the name the game's tooltip showed while the cursor was on this card's bonus picture
+    const name = own || (bonusTips.get(`${key}:${slot}`) ?? [])[out.length] || '';
     const src = imageSrcOf(img).src;
     out.push({ name, active: has(img, 'isActiveItem'), src: src || undefined });
     // no source names a file: everything a script can read of the picture goes to the log, once per card of a set
@@ -581,6 +606,8 @@ interface Shown {
   line: string;
   n: number;
   imbue: (Imbue | null)[];
+  /** Owned item ids the advice was worked out on. */
+  owned?: number[];
 }
 interface Imbue {
   item: string;
@@ -1071,14 +1098,21 @@ function pipStates(slots: Panel[]): PipState[] | null {
   return out;
 }
 /** The model's chance for an ability point next, or null when the hero's model has no ability points. */
-function pointRate(hero: number): ((ability: number, tier: number) => number) | null {
+function pointRate(hero: number): ((ability: number, tier: number, planned: { ability: number; tier: number }[]) => number) | null {
   if (!data.model || !modelHasAbilities(data.model, hero)) return null;
   const seq = seqOf();
   const toks = [] as Token[];
   for (let a = 0; a < 4; a++) for (let t = 1; t <= 3; t++) toks.push(abilityToken(a, t));
-  const ch = tryGet(() => nextChances(data.model!, hero, seq, toks));
-  if (!ch) return null;
-  return (a, t) => ch[a * 3 + t - 1] ?? 0;
+  // asked once per length of the plan: each planned point goes on the end of the picks, as if bought
+  const memo: (number[] | null)[] = [];
+  const chances = (planned: { ability: number; tier: number }[]): number[] | null => {
+    const n = planned.length;
+    if (memo[n] === undefined)
+      memo[n] = tryGet(() => nextChances(data.model!, hero, [...seq, ...planned.map((x) => abilityToken(x.ability, x.tier))], toks)) ?? null;
+    return memo[n];
+  };
+  if (!chances([])) return null;
+  return (a, t, planned) => chances(planned)?.[a * 3 + t - 1] ?? 0;
 }
 /** The 12 pill states at the last read, to log the point bought when one turns bought. */
 let lastPipStates: PipState[] | null = null;
@@ -1205,6 +1239,7 @@ function markPips(hero: number, round: number, n: number, retry = 0, why = ''): 
     retry: retry || undefined,
     why: why || undefined,
     state: pipSig || undefined,
+    plan: true,
     round,
     want: want.map((w) => `${w.ability + 1}:${w.tier}`),
     buyable: states ? states.map((x, i) => (x.buyable && !x.bought ? `${Math.floor(i / 3) + 1}:${(i % 3) + 1}` : '')).filter(Boolean) : null,
@@ -1533,8 +1568,15 @@ function step(): void {
   const slots = slotsCache;
   const seen = seenNames();
   const picked = pickedNames();
+  if (shown && shown.key === key && shown.owned)
+    try {
+      watchBonusTip(cards, names, key, shown.owned);
+    } catch (e) {
+      fail('bonustip', e);
+    }
   const sig = [
     key,
+    [1, 2, 3].map((n) => (bonusTips.get(`${key}:${n}`) ?? []).join('+')).join(','),
     enh,
     countText,
     rerollText,
@@ -1690,7 +1732,7 @@ function step(): void {
     if (round > 1) say('resume', { round, named: named.filter((s) => s.id !== null).length, slots: named.length, saved: seen.length });
   }
   const imbue = cards.map((_, i) => (call && call.plates[i] && hero ? imbueFor(hero, names[i]) : null));
-  shown = { key, sig, call, line, n: draftN, imbue, revealed };
+  shown = { key, sig, call, line, n: draftN, imbue, revealed, owned: reads.owned };
   draw(cards);
   if (isNew) plateLogAt = Date.now() + 300;
   const now = Date.now();

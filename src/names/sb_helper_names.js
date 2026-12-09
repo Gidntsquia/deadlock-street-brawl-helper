@@ -5,6 +5,7 @@
   var IDS = ['ModName', 'modNameToPurchase'];
   var last = '';
   var wasVisible = false;
+  var tipNow = '';
   function get(fn) {
     try {
       var v = fn();
@@ -70,6 +71,14 @@
           $.Msg('SBH name 1/1: ' + JSON.stringify({ name: t, from: String(ctx.paneltype || ''), top: String(root.id || root.paneltype || '') }));
         });
       }
+    }
+    // the name the item tooltip shows now ('' while it is closed): the draft script reads the bonus item from it
+    if (isTip && t !== tipNow) {
+      tipNow = t;
+      var r2 = top();
+      get(function () {
+        r2.SetAttributeString('sbh_tip', t);
+      });
     }
     wasVisible = visible;
     get(function () {

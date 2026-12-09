@@ -65,18 +65,23 @@ export function extra05(lines: Line[], images: Record<string, number[]>, items: 
       continue;
     }
     if (!v || typeof v !== 'object') continue;
-    if (l.kind === 'draft' && !v.redraw && Array.isArray(v.cards))
+    if (l.kind === 'draft' && Array.isArray(v.cards))
+      // a redraw of the same draft counts too: the tooltip names a bonus item only once the cursor is on its picture (0.5.3)
       v.cards.forEach((c: any, i: number) =>
         (c.bonus ?? []).forEach((b: any, k: number) => {
           const it = b.src ? itemByImage(images, items, b.src) : null;
-          out.bonus.push({ draft: v.draft, slot: i + 1, n: k + 1, name: it ? it.name : 'not read' });
+          const name = it ? it.name : b.name || 'not read';
+          const row = out.bonus.find((x) => x.draft === v.draft && x.slot === i + 1 && x.n === k + 1);
+          if (!row) out.bonus.push({ draft: v.draft, slot: i + 1, n: k + 1, name });
+          else if (row.name === 'not read') row.name = name;
         }),
       );
     else if (l.kind === 'pips' && Array.isArray(v.where) && Array.isArray(v.want) && !v.retry && !counted.has(v.draft)) {
       counted.add(v.draft);
       out.marked += v.where.length;
       // 0.5.2: at a draft the game shows no pill as buyable yet; the marks are then the next open points in order
-      const openOnly = typeof v.state === 'string' && Array.isArray(v.buyable) && !v.buyable.length;
+      // 0.5.3: the marks are the whole round's plan, so a pill above a marked one counts the same way
+      const openOnly = typeof v.state === 'string' && Array.isArray(v.buyable) && (!v.buyable.length || v.plan === true);
       for (const w of v.where) {
         if (openOnly) {
           byOpen++;

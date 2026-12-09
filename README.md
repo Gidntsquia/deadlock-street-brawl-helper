@@ -32,7 +32,7 @@ npm run check      # Typecheck, lint, formatting and tests
 
 ## Features 🔬
 
-- Draws a plate above each card with a tier letter and a score, fading in as that card lands, in the game's own fonts and colours. The card to take gets a ring and a filled plate reading TAKE in its category's colour (orange, green or purple), and the others dim.
+- Draws a plate above each card with a tier letter and a score, fading in as that card lands, in the game's own fonts and colours. The card to take gets a ring and a filled plate in its category's colour (orange, green or purple), and the others dim.
 - Weighs an item's pick rate at a fifth of what the app does, and less again when neither wins nor your hero's kit back it, so a popular item does not beat a better one on popularity alone.
 - Takes off popularity that neither a better win rate nor the hero's kit backs, so Ricochet no longer rates high on Infernus just for being picked a lot.
 - Adds a Build fit score: a small model, trained on the order winners picked their items in, rates how well each card follows your picks so far.
@@ -41,8 +41,8 @@ npm run check      # Typecheck, lint, formatting and tests
 - Shows how a score adds up when you hover its plate.
 - Adds an `Enhanced +n` cell to an enhanced card's plate.
 - Names the ability to put an imbue item on, and fills that option in the ability picker.
-- Marks the ability points to buy next, in the order winners on your hero buy them, and keeps the marks up after the draft closes until you buy them.
-- Counts a card's bonus item, and the owned item the card uses up, in the score. A script cannot read which item the bonus is, so the score uses the average of the items it can be, and with six or fewer the tooltip lists the card's score for each.
+- Marks every ability point this round's points buy, in the order winners on your hero buy them, and keeps the marks up after the draft closes until you buy them.
+- Counts a card's bonus item, and the owned item the card uses up, in the score. A script cannot read the bonus picture, so the score starts from the average of the items it can be. Put the cursor on the bonus picture and the game's tooltip names the item: the score then counts that exact item.
 - Stays nearly idle outside the draft screen: one check 4 times a second, plus a look at the 12 ability pills while points are still to buy.
 - Writes a line per draft to the game's `console.log`, which `npm run report` checks against the app's engine after a match.
 

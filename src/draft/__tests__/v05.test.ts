@@ -14,6 +14,7 @@ import {
   imageSrcOf,
   itemByName,
   pipsToMark,
+  bonusFromTip,
   unbackedPopularity,
   withPopularity,
   type PipState,
@@ -98,22 +99,57 @@ const state = (bought: string[], buyable: string[]): PipState[] =>
   });
 const keys = (w: { ability: number; tier: number }[]): string[] => w.map((x) => `${x.ability + 1}:${x.tier}`);
 
-test('only points buyable now are marked, in the hero order with bought points skipped', () => {
-  // round 2 owes 4 points; one bought out of order (4:1): three to mark, from what the game says is buyable
-  const s = state(['4:1'], ['1:1', '2:1', '3:1', '1:2']);
-  assert.deepEqual(keys(pipsToMark(ORDER, 2, s)), ['1:1', '2:1', '1:2']);
-  // 1:2 is not buyable before 1:1: the game leaves it off, so it is never marked
-  assert.deepEqual(keys(pipsToMark(ORDER, 2, state(['4:1'], ['1:1', '2:1', '3:1']))), ['1:1', '2:1', '3:1']);
-  // all owed points bought: nothing
-  assert.deepEqual(pipsToMark(ORDER, 1, state(['1:1', '2:1'], ['3:1'])), []);
-  // pills not read: nothing (a mark must be a point the player can buy)
+test('the marks are everything the points of the round buy, not only the next purchase', () => {
+  // round 2 owes 1:1, 2:1, 1:2 and 3:1 (5 points). The game shows only the tier 1 pills as affordable now: 1:2 is
+  // marked all the same, since it opens once 1:1 is bought (0.5.2 left it out until then)
+  assert.deepEqual(keys(pipsToMark(ORDER, 2, state([], ['1:1', '2:1', '3:1', '4:1']))), ['1:1', '2:1', '1:2', '3:1']);
+  // the same at the draft, before the game shows any pill as affordable
+  assert.deepEqual(keys(pipsToMark(ORDER, 2, state([], []))), ['1:1', '2:1', '1:2', '3:1']);
+  // one point spent out of order (4:1): 4 points left, which buy 1:1, 2:1 and 1:2
+  assert.deepEqual(keys(pipsToMark(ORDER, 2, state(['4:1'], ['1:1', '2:1', '3:1']))), ['1:1', '2:1', '1:2']);
+  // a tier is marked only above one bought or marked, and never a pill the points left cannot pay for
+  assert.deepEqual(keys(pipsToMark(ORDER, 2, state(['1:1', '2:1', '3:1'], ['1:2', '2:2']))), ['1:2']);
+  // all owed points spent: nothing, unless the game itself shows a pill as affordable
+  assert.deepEqual(pipsToMark(ORDER, 1, state(['1:1', '2:1'], [])), []);
+  assert.deepEqual(keys(pipsToMark(ORDER, 1, state(['1:1', '2:1'], ['3:1']))), ['3:1']);
+  // pills not read: nothing
   assert.deepEqual(pipsToMark(ORDER, 2, null), []);
-  // the game shows no pill as buyable (a draft, before the points arrive): the next open points in order, a tier
-  // only after the one below it is bought or marked
-  assert.deepEqual(keys(pipsToMark(ORDER, 2, state(['4:1'], []))), ['1:1', '2:1', '1:2']);
-  assert.deepEqual(keys(pipsToMark(ORDER, 1, state(['1:1', '2:1'], []))), []);
-  // the model's order when given
-  assert.deepEqual(keys(pipsToMark(ORDER, 1, state([], ['1:1', '2:1', '3:1']), (a) => (a === 2 ? 1 : 0))), ['3:1', '1:1']);
+  // the model's order when given: asked again after each planned point, with the plan so far
+  const asked: number[] = [];
+  const rate = (a: number, _t: number, planned: { ability: number; tier: number }[]): number => {
+    asked.push(planned.length);
+    return a === 2 ? 1 : 0;
+  };
+  assert.deepEqual(keys(pipsToMark(ORDER, 1, state([], ['1:1', '2:1', '3:1']), rate)), ['3:1', '1:1']);
+  assert.deepEqual(keys(pipsToMark(ORDER, 2, state([], []), rate)), ['3:1', '3:2', '1:1', '2:1']);
+  assert.ok(asked.includes(0) && asked.includes(1) && asked.includes(3), String(asked));
+});
+
+test('the tooltip over a bonus picture names the bonus item, and the card is scored with it', () => {
+  const input = inputFor(slim, 66)!;
+  const grades = gradesOf(tierData(slim), input.items);
+  const names = LEECH.cards.map((c) => c.name);
+  // an item that can be drafted, not a card of the set and not owned
+  assert.equal(bonusFromTip(input.items, names, LEECH.owned, 'Enduring Speed'), 'Enduring Speed');
+  assert.equal(bonusFromTip(input.items, names, LEECH.owned, 'Leech'), '');
+  assert.equal(bonusFromTip(input.items, names, LEECH.owned, 'Fury Trance'), '');
+  assert.equal(bonusFromTip(input.items, names, LEECH.owned, itemByName(input.items, 'Spirit Lifesteal')!.name), '');
+  assert.equal(bonusFromTip(input.items, names, LEECH.owned, 'Not An Item'), '');
+  assert.equal(bonusFromTip(input.items, names, LEECH.owned, ''), '');
+  const card = (name: string): Reads => ({ ...LEECH, cards: LEECH.cards.map((c, i) => (i === 1 ? { ...c, bonus: [{ name, active: false }] } : c)) });
+  const unread = callFor(input, grades, card('')).plates[1];
+  assert.ok(unread.rows.some((r) => /^Bonus, average of/.test(r)));
+  assert.ok(unread.notes.includes('Hover the bonus picture to count the exact item'), unread.notes.join(' | '));
+  const read = callFor(input, grades, card('Enduring Speed')).plates[1];
+  const rows = read.rows.filter((r) => /^(Bonus|Uses up)/.test(r));
+  assert.match(rows[0], /^Bonus Enduring Speed [+−-]\d/);
+  assert.match(rows[1], /^Uses up Spirit Lifesteal [−-]\d/);
+  assert.equal(rows.length, 2);
+  assert.ok(!read.notes.some((n) => /Hover the bonus/.test(n)));
+  assert.notEqual(read.score, unread.score);
+  // a name of another tier than the item used up is not this card's bonus: the average stands
+  const t4 = input.items.find((i) => i.item_tier === 4 && !i.disabled && i.name !== 'Leech')!;
+  assert.equal(callFor(input, grades, card(t4.name)).plates[1].score, unread.score);
 });
 
 /** A model with random weights, the size train.py makes, over every draftable item and the 12 points. */

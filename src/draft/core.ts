@@ -310,10 +310,15 @@ function bonusAdjust(input: BrawlInput, r: Reads, at: number, item: AnyItem, bon
     return { rows, cents: 0, cands: [] };
   }
   const owned = r.owned.filter((id) => !lost.some((l) => l.id === id));
-  // named by the picture's file where it read (0.5.0), else by a name the game gave (never seen)
-  const named = bonus.map((b, k) =>
-    b.src && images && lost[k] ? itemByImage(images, input.items, b.src, lost[k].item_tier) : b.name ? itemByName(input.items, b.name) : null,
-  );
+  // named by the picture's file where it read (never has), else by the name the game's tooltip showed for the
+  // picture (0.5.3): a name counts for the used-up item of its own tier, once
+  const tips = bonus.map((b) => (b.name ? itemByName(input.items, b.name) : null)).filter((i): i is AnyItem => !!i);
+  const named = bonus.map((b, k) => {
+    if (!lost[k]) return null;
+    if (b.src && images) return itemByImage(images, input.items, b.src, lost[k].item_tier);
+    const at = tips.findIndex((i) => i.item_tier === lost[k].item_tier && i.id !== item.id);
+    return at < 0 ? null : tips.splice(at, 1)[0];
+  });
   const free = (i: AnyItem): boolean => draftable(i) && i.id !== item.id && owned.indexOf(i.id) < 0 && !lost.some((l) => l.id === i.id);
   const pools = lost.map((l, k) => {
     if (named[k]) return [];
@@ -434,6 +439,8 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
       p.score = (Math.round(p.score * 100) + cents) / 100;
       p.rows.push(`Build fit ${formatSigned(cents)}`);
     }
+    // an unread bonus counts as an average: the game names the item in its tooltip once the cursor is on the picture
+    if (p.rows.some((x) => /^Bonus, average/.test(x))) p.notes.push('Hover the bonus picture to count the exact item');
     // what the card is worth for each item the bonus can be, for the player who sees which one it is
     for (const c of cands.get(p) ?? []) p.notes.push(`With ${c.name} ${((Math.round((p.score as number) * 100) + c.cents) / 100).toFixed(2)}`);
     // the card to take is the best by plate score; the engine's order breaks a tie
@@ -560,43 +567,56 @@ export interface PipState {
   bought: boolean;
   buyable: boolean;
 }
+/** What the three tiers of an ability cost, in ability points. */
+export const PILL_COST = [1, 2, 5];
 /**
- * The pills to mark: as many as the hero's order owes by this round less the points already bought (in any order).
- * While the game shows pills as buyable now, the marks are taken from those. While it shows none (0.5.1 match: at a
- * draft the points are not there yet, so nothing was ever marked), the marks are the next points in order that are
- * open: tier 1, or the tier above one bought or marked. The order is the hero's (bought pills skipped), or the
- * model's ratings when `rate` is given (highest first). `state`: 12 entries, ability * 3 + tier - 1; null when not
- * read, and then nothing is marked.
+ * The pills to mark: everything the round's ability points buy, not only the next purchase (0.5.2 marked just the
+ * pills the game showed as affordable at that moment, so a tier 2 was never marked before its tier 1 was bought).
+ * The budget is the cost of every pill the hero's order buys by this round, less the cost of the pills bought (in
+ * any order); when the game shows a pill as affordable now, the budget is at least that pill's cost. The plan then
+ * buys one pill at a time until no open pill fits: open is tier 1, or the tier above one bought or already in the
+ * plan. The order is the hero's (bought pills skipped), or the model's ratings when `rate` is given (highest first;
+ * it is asked again after each planned pill, with the plan so far). `state`: 12 entries, ability * 3 + tier - 1;
+ * null when not read, and then nothing is marked.
  */
 export function pipsToMark(
   pills: number[] | null,
   round: number,
   state: PipState[] | null,
-  rate?: ((ability: number, tier: number) => number) | null,
+  rate?: ((ability: number, tier: number, planned: { ability: number; tier: number }[]) => number) | null,
 ): { ability: number; tier: number }[] {
   if (!state || state.length !== 12) return [];
-  const owed = pills ? pills.filter((r) => r >= 1 && r <= round).length : 0;
-  const bought = state.filter((s) => s.bought).length;
-  const k = Math.max(0, owed - bought);
-  if (!k) return [];
+  const cost = (i: number): number => PILL_COST[i % 3];
+  const owed = pills ? pills.reduce((a, r, i) => a + (r >= 1 && r <= round ? cost(i) : 0), 0) : 0;
+  const spent = state.reduce((a, s, i) => a + (s.bought ? cost(i) : 0), 0);
+  const shown = state.reduce((a, s, i) => (s.buyable && !s.bought ? Math.max(a, cost(i)) : a), 0);
+  let budget = Math.max(owed - spent, shown);
   const all = state.map((s, i) => ({ i, s, ability: Math.floor(i / 3), tier: (i % 3) + 1, at: pills ? pills[i] || 99 : 99 }));
-  const score = new Map(all.map((c) => [c.i, rate ? rate(c.ability, c.tier) : 0]));
-  const order = (a: (typeof all)[0], b: (typeof all)[0]): number => (score.get(b.i) as number) - (score.get(a.i) as number) || a.at - b.at || a.i - b.i;
-  const buyable = all.filter((c) => !c.s.bought && c.s.buyable);
-  if (buyable.length)
-    return buyable
-      .sort(order)
-      .slice(0, k)
-      .map((c) => ({ ability: c.ability, tier: c.tier }));
   const have = state.map((s) => s.bought);
   const out: { ability: number; tier: number }[] = [];
-  while (out.length < k) {
-    const open = all.filter((c) => !have[c.i] && (c.tier === 1 || have[c.i - 1])).sort(order);
+  while (budget > 0) {
+    const open = all.filter((c) => !have[c.i] && (c.tier === 1 || have[c.i - 1]) && cost(c.i) <= budget);
     if (!open.length) break;
+    const score = new Map(open.map((c) => [c.i, rate ? rate(c.ability, c.tier, out) : 0]));
+    open.sort((a, b) => (score.get(b.i) as number) - (score.get(a.i) as number) || a.at - b.at || a.i - b.i);
     have[open[0].i] = true;
+    budget -= cost(open[0].i);
     out.push({ ability: open[0].ability, tier: open[0].tier });
   }
   return out;
+}
+
+/**
+ * The bonus item a tooltip names. The bonus picture gives a script nothing, but the game's own item tooltip names
+ * the bonus item while the cursor is on the picture (0.5.1 match, draft 20: "Healing Booster" shown over the Spirit
+ * Rend card, and Healing Booster was the item received). `tip` is the name the tooltip shows while a card with a
+ * bonus is hovered: it is the bonus when it is an item that can be drafted, none of the three cards, and not owned.
+ */
+export function bonusFromTip(items: AnyItem[], cards: string[], owned: number[], tip: string): string {
+  const it = tip ? itemByName(items, tip) : null;
+  if (!it || !draftable(it) || owned.indexOf(it.id) >= 0) return '';
+  if (cards.some((c) => c && itemByName(items, c)?.id === it.id)) return '';
+  return it.name;
 }
 
 /** Pills (ability 0-3, tier 1-3) the standard order buys in `round`. */
