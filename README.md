@@ -38,9 +38,11 @@ npm run check      # Typecheck, lint, formatting and tests
 - Adds a Build fit score: a small model, trained on the order winners picked their items in, rates how well each card follows your picks so far.
 - Shows a large gold RE-ROLL THIS SET plate and a pulsing gold frame on the re-roll button when a re-roll is the better call, with all three cards dimmed. It only does that while the game says a re-roll is left.
 - Reads your hero, the enemy heroes, the card names, the round and your owned items from the game's own HUD.
-- Shows how a score adds up when you hover its plate.
+- Marks two cards when the second is within 0.10 of the first and no re-roll is called: both get the ring and the filled plate, and each hover box says `Close call with` the other card.
+- Takes points off a card that wins less than your hero's average item: 10 score points per point of win rate, shown as `Wins below <hero> average`. Rates from few matches are pulled toward the hero's average first.
+- Shows how a score adds up when you hover its plate, and how many matches on your hero the win rate rests on.
 - Adds an `Enhanced +n` cell to an enhanced card's plate.
-- Scores an enhanced card above the card beside it when the enhanced copy wins more matches on your hero, even a card one tier up.
+- Scores an enhanced card above the card beside it when the enhanced copy wins more matches on your hero, even a card one tier up. A copy with few matches counts for little.
 - Names the ability to put an imbue item on, and fills that option in the ability picker.
 - Marks every ability point the game has handed you by this round (6, 6, 5, 5, 10 per round), in the order winners on your hero buy them, and keeps the marks up after the draft closes until you buy them.
 - Counts a card's bonus item, and the owned item the card uses up, in the score. The game gives a script only the bonus picture, so the mod reads the item's name from the game's own tooltip: it asks the game for that picture's tooltip, keeps it unseen, and scores the card with that exact item. Your mouse is not used. Until the name is read the score uses the average of the items it can be.

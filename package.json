@@ -1,6 +1,6 @@
 {
   "name": "deadlock-street-brawl-mod",
-  "version": "0.5.6",
+  "version": "0.5.7",
   "private": true,
   "type": "module",
   "description": "Street Brawl Helper: a Deadlock mod that grades the three item cards of every Street Brawl draft in game",
@@ -18,6 +18,7 @@
     "lint": "oxlint --deny-warnings",
     "format": "prettier --check .",
     "test": "tsx --test scripts/__tests__/*.test.ts src/draft/__tests__/*.test.ts",
+    "heldout": "tsx scripts/heldout.ts",
     "train:fetch": "tsx scripts/train/fetch.ts",
     "train": "uv run --with torch --with numpy --index https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match python scripts/train/train.py"
   },

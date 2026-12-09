@@ -2,7 +2,7 @@
 // the same function on the app's whole data files, so "same as app" compares the mod's data and reads, not this code.
 import { breakdownRows, formatSigned } from '@app/src/brawl/breakdown';
 import { AP_PER_ROUND } from '@app/src/brawl/abilities';
-import { BRAWL_WEIGHTS, adviseDraft, baseScores, unknownCeiling } from '@app/src/brawl/engine';
+import { ACTIVE_OVERFLOW_PENALTY, BRAWL_WEIGHTS, adviseDraft, baseScores, roundTiers, unknownCeiling, type Base } from '@app/src/brawl/engine';
 import { itemTiers } from '@app/src/brawl/tierlist';
 import type { BrawlInput, Offer } from '@app/src/brawl/types';
 import type { ClassRow } from './data.ts';
@@ -77,16 +77,205 @@ buildFit = BUILD_FIT_WEIGHT;
  * `callFor` reads its win rate; the engine's own minimum for an enhanced-only row.
  */
 export const ENHANCED_WINS_MIN = 200;
-/** The 0.5.6 enhanced rule in force; `withRules` switches it off to replay the log of an earlier build. */
-let enhancedWins = true;
-export function withRules<T>(on: boolean, fn: () => T): T {
-  const was = enhancedWins;
-  enhancedWins = on;
+/**
+ * The scoring rules in force, by the 0.5.x build that brought them: 5 is everything before the enhanced win-rate rule,
+ * 6 adds that rule (0.5.6), 7 adds the 0.5.7 rules below. `withRules` runs `fn` as an earlier build did, to replay its
+ * log or to set two builds side by side (true: this build, false: before 0.5.6).
+ */
+export type Rules = 5 | 6 | 7;
+let rules: Rules = 7;
+export function withRules<T>(on: boolean | Rules, fn: () => T): T {
+  const was = rules;
+  rules = on === true ? 7 : on === false ? 5 : on;
   try {
     return fn();
   } finally {
-    enhancedWins = was;
+    rules = was;
   }
+}
+
+/**
+ * 0.5.7. Matches of prior belief behind an item's win rate on a hero: the rate the score reads is
+ * (wins + 500 x prior) / (matches + 500). The prior is the hero's item mean plus what the item wins over all heroes
+ * above the all-hero item mean, so an item with few matches on the hero reads as it does everywhere else.
+ */
+export const WIN_PRIOR_MATCHES = 500;
+/** The same for an enhanced-only row, toward the item's own shrunk rate on the hero. */
+export const ENHANCED_PRIOR_MATCHES = 200;
+/** With no re-roll called, a second card within this much of the first is marked as well (a close call). */
+export const CLOSE_CALL = 0.1;
+
+export interface WinRow {
+  wins: number;
+  matches: number;
+  /** What the item's rate is pulled toward. */
+  prior: number;
+  /** The shrunk win rate, 0 to 1. */
+  rate: number;
+  /**
+   * The win term of an item whose shrunk rate is under the hero's item mean: (rate - mean) x 10, so one win-rate
+   * point is 0.1 of score whatever the item's pick share. 0 at or above the mean. The engine multiplies the lift by
+   * the pick share, which is right for a good item (many picks back it) and hides a poor one: an item few players
+   * take on the hero, because it is poor there, kept nearly all of its tier and enhanced points.
+   */
+  below: number;
+  /** `below` minus the engine's own win term: what the card's score moves by. 0 at or above the mean. */
+  delta: number;
+}
+const winCache = new WeakMap<BrawlInput, { mean: number; rows: Map<number, WinRow> }>();
+/** Every item's shrunk win rate on the hero and the hero's item mean (weighted by matches), from the rows the engine reads. */
+export function winTable(input: BrawlInput): { mean: number; rows: Map<number, WinRow> } {
+  let t = winCache.get(input);
+  if (t) return t;
+  const ok = new Set(input.items.filter(draftable).map((i) => i.id));
+  const stats = input.analytics.item_stats.filter((s) => ok.has(s.item_id) && s.matches > 0);
+  const sum = (xs: { wins: number; matches: number }[]): number => {
+    const m = xs.reduce((a, x) => a + x.matches, 0);
+    return m ? xs.reduce((a, x) => a + x.wins, 0) / m : 0.5;
+  };
+  const mean = sum(stats);
+  // over all heroes: the enhanced-only and plain rows pooled, the only all-hero rows the data carries
+  const es = input.analytics.enhanced_stats;
+  const all = new Map<number, { wins: number; matches: number }>();
+  for (const r of [...(es?.pooled_only ?? []), ...(es?.pooled_plain ?? [])]) {
+    if (!ok.has(r.item_id)) continue;
+    const a = all.get(r.item_id) ?? { wins: 0, matches: 0 };
+    a.wins += r.wins;
+    a.matches += r.matches;
+    all.set(r.item_id, a);
+  }
+  const allMean = sum([...all.values()]);
+  const bases = baseScores(input);
+  const rows = new Map<number, WinRow>();
+  for (const s of stats) {
+    const a = all.get(s.item_id);
+    const prior = mean + (a && a.matches > 0 ? a.wins / a.matches - allMean : 0);
+    const rate = (s.wins + WIN_PRIOR_MATCHES * prior) / (s.matches + WIN_PRIOR_MATCHES);
+    const below = rate < mean ? (rate - mean) * 10 : 0;
+    rows.set(s.item_id, {
+      wins: s.wins,
+      matches: s.matches,
+      prior,
+      rate,
+      below,
+      delta: below ? below - BRAWL_WEIGHTS.winLift * (bases.get(s.item_id)?.winLift ?? 0) : 0,
+    });
+  }
+  t = { mean, rows };
+  winCache.set(input, t);
+  return t;
+}
+/** What the rules in force move an item's score by before the cards beside it count: the 0.5.7 win term less the unbacked popularity. */
+export function scoreMove(input: BrawlInput, itemId: number): number {
+  return (rules >= 7 ? (winTable(input).rows.get(itemId)?.delta ?? 0) : 0) - unbackedPopularity(input, itemId);
+}
+
+// ---- a fresh draw, on the mod's scores ------------------------------------------------------------------------
+// The engine's re-roll gain is a fresh draw's expected best card minus this set's best card, both on its own scores.
+// From 0.5.7 both sides are on the mod's scores (`adjust`): the same draw as the engine's `cardDist`, `maxDist` and
+// hold value, with each item's score moved. With no move it gives the engine's own numbers (tested).
+/** Rare and enhanced chance per card, as the engine has them (seen on screen: 4 rare and 3 enhanced of 27 cards). */
+const RARE_PER_CARD = 4 / 27;
+const ENHANCED_PER_CARD = 3 / 27;
+const MAX_ACTIVES = 4;
+interface Dist {
+  s: number;
+  w: number;
+}
+function cardDist(
+  input: BrawlInput,
+  bases: Base[],
+  round: number,
+  set: number,
+  enhanced: boolean | null,
+  rare: boolean | null,
+  actives: number,
+  move: (id: number) => number,
+): Dist[] | null {
+  const rounds = input.config.item_draft_rounds_per_game_round;
+  const tiers = rounds[Math.min(round, rounds.length) - 1]?.item_draft_rounds[set];
+  if (!tiers) return null;
+  const pRare = rare === null ? RARE_PER_CARD : rare ? 1 : 0;
+  const pEnh = enhanced === null ? ENHANCED_PER_CARD : enhanced ? 1 : 0;
+  const out: Dist[] = [];
+  for (const [tier, p] of [
+    [tiers.normal_mod_tier, 1 - pRare],
+    [tiers.rare_mod_tier, pRare],
+  ] as const) {
+    if (p <= 0) continue;
+    const xs = bases.filter((b) => b.item.item_tier === tier);
+    // even within a tier, except the 800-soul set: its "good" bucket is spread by popularity
+    const bucket = tier === 1 ? input.config.item_drafts?.[String(tier)]?.bucket : undefined;
+    const total = bucket ? bucket.normal + bucket.good : 0;
+    const good = total ? bucket!.good / total : 0;
+    const popSum = xs.reduce((a, b) => a + b.pop, 0);
+    let ws = xs.map((b) => (popSum ? (1 - good) / xs.length + (good * b.pop) / popSum : 1 / xs.length));
+    // a rare slot's draw favours the hero's top items of the rare tier
+    if (tier === tiers.rare_mod_tier && tier !== tiers.normal_mod_tier) {
+      const boosted = xs.map((b, k) => ws[k] * (b.topGrade ? BRAWL_WEIGHTS.legendaryS : 1));
+      const all = boosted.reduce((a, x) => a + x, 0);
+      if (all) ws = boosted.map((x) => x / all);
+    }
+    xs.forEach((b, k) => {
+      const plain = b.base + move(b.item.id) + (b.item.is_active_item && actives >= MAX_ACTIVES ? -ACTIVE_OVERFLOW_PENALTY : 0);
+      if (pEnh < 1) out.push({ s: plain, w: p * ws[k] * (1 - pEnh) });
+      if (pEnh > 0) out.push({ s: plain + b.enhBonus, w: p * ws[k] * pEnh });
+    });
+  }
+  return out.length ? out : null;
+}
+/** The best of one draw per slot: P(max <= v) is the product of the slots' P(card <= v). */
+function maxDist(slots: Dist[][]): Dist[] {
+  const values = [...new Set(slots.flatMap((sl) => sl.map((d) => d.s)))].sort((a, b) => a - b);
+  const sorted = slots.map((sl) => [...sl].sort((a, b) => a.s - b.s));
+  const idx = slots.map(() => 0);
+  const F = slots.map(() => 0);
+  const out: Dist[] = [];
+  let prev = 0;
+  for (const v of values) {
+    let G = 1;
+    for (let j = 0; j < sorted.length; j++) {
+      while (idx[j] < sorted[j].length && sorted[j][idx[j]].s <= v) F[j] += sorted[j][idx[j]++].w;
+      G *= F[j];
+    }
+    if (G - prev > 0) out.push({ s: v, w: G - prev });
+    prev = G;
+  }
+  return out;
+}
+/**
+ * A fresh draw of set `set` (0 to 2) with the slots' enhanced and rare flags kept, as a re-roll keeps them: its
+ * expected best card, and what the re-roll is worth if held for the sets still to come this round.
+ */
+export function freshDraw(
+  input: BrawlInput,
+  round: number,
+  set: number,
+  enhanced: boolean[],
+  rare: boolean[],
+  owned: number[],
+  move: (id: number) => number = (id) => scoreMove(input, id),
+): { expected: number; hold: number } | null {
+  const bases = [...baseScores(input).values()];
+  const actives = owned.filter((id) => input.items.find((i) => i.id === id)?.is_active_item).length;
+  const best = (j: number, e: (boolean | null)[], r: (boolean | null)[]): Dist[] | null => {
+    const slots = e.map((x, k) => cardDist(input, bases, round, j, x, r[k], actives, move));
+    return slots.some((x) => !x) ? null : maxDist(slots as Dist[][]);
+  };
+  const mean = (d: Dist[]): number => d.reduce((a, x) => a + x.s * x.w, 0);
+  const now = best(set, enhanced, rare);
+  if (!now) return null;
+  const rounds = input.config.item_draft_rounds_per_game_round;
+  const n = rounds[Math.min(round, rounds.length) - 1]?.item_draft_rounds.length ?? 0;
+  let hold = 0;
+  for (let j = n - 1; j > set; j--) {
+    const d = best(j, [null, null, null], [null, null, null]);
+    if (!d) continue;
+    const e = mean(d);
+    const after = hold;
+    hold = d.reduce((a, x) => a + x.w * Math.max(e - x.s, after), 0);
+  }
+  return { expected: mean(now), hold };
 }
 
 /** One bonus item pictured on a card (the game gives it with the pick, in place of an owned item the card is built from). */
@@ -241,6 +430,15 @@ export interface Call {
   reroll: boolean;
   /** `take <name>`, `re-roll` or `none`. */
   call: string;
+  /** Slot of the second card when it scores within CLOSE_CALL of the card to take (both are marked); else 0. */
+  tie: number;
+  /**
+   * The re-roll's numbers, null with no re-roll left or an unread card: the gain (a fresh draw's expected best card
+   * minus this set's best) and the worth of holding the re-roll for the sets to come. A re-roll is called when the
+   * gain is above 0 and above the hold value.
+   */
+  gain: number | null;
+  hold: number | null;
 }
 
 const norm = (s: string): string =>
@@ -401,7 +599,7 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
     notes: [],
     look: 'plain',
   }));
-  if (!cards.length) return { plates, take: 0, reroll: false, call: 'none' };
+  if (!cards.length) return { plates, take: 0, reroll: false, call: 'none', tie: 0, gain: null, hold: null };
   const sets: Offer[][] = [[], [], []];
   const at = Math.min(3, Math.max(1, r.choice)) - 1;
   sets[at] = cards;
@@ -432,9 +630,28 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
     if (!ro) continue;
     p.score = ro.score;
     p.enhancedBonus = ro.enhancedBonus;
-    p.rows = breakdownRows(ro.parts, ro.score, ro.known, ro.enhancedBonus, ro.enhancedNote).map(
-      (row) => `${row.label} ${formatSigned(row.cents)}${row.note ? ` (${row.note})` : ''}`,
-    );
+    const parts = breakdownRows(ro.parts, ro.score, ro.known, ro.enhancedBonus, ro.enhancedNote);
+    // 0.5.7: an item that wins under the hero's average loses the whole gap, not the gap times its pick share
+    const win = rules >= 7 ? winTable(input).rows.get(ro.item.id) : undefined;
+    let winCents = 0;
+    if (win) {
+      let k = parts.findIndex((row) => row.label === 'Win rate');
+      winCents = Math.round(win.delta * 100);
+      if (winCents) {
+        moved = true;
+        const cents = (k < 0 ? 0 : parts[k].cents) + winCents;
+        const row = { label: `Wins below ${input.hero.name} average`, cents };
+        if (k < 0) parts.unshift(row);
+        else parts[k] = row;
+        k = Math.max(0, k);
+        p.score = (Math.round(p.score * 100) + winCents) / 100;
+      }
+      // how much data the win rate rests on: under the win row, or first when the win row rounds to nothing
+      parts.splice(k < 0 ? 0 : k + 1, 0, { label: `${win.matches} matches on ${input.hero.name}`, cents: NaN });
+    }
+    p.rows = parts
+      .filter((row) => row.cents !== 0)
+      .map((row) => (Number.isNaN(row.cents) ? row.label : `${row.label} ${formatSigned(row.cents)}${row.note ? ` (${row.note})` : ''}`));
     // popularity that neither wins nor the kit back (see UNBACKED_SHARE); taken off the re-roll scale as well
     const lackCents = Math.round(unbackedPopularity(input, ro.item.id) * 100);
     if (lackCents) {
@@ -463,7 +680,7 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
     if (p.rows.some((x) => /^Bonus, average/.test(x))) p.notes.push('Hover the bonus picture to count the exact item');
     // what the card is worth for each item the bonus can be, for the player who sees which one it is
     for (const c of cands.get(p) ?? []) p.notes.push(`With ${c.name} ${((Math.round((p.score as number) * 100) + c.cents) / 100).toFixed(2)}`);
-    pool.set(p, ro.score - ro.parts.synergy - ro.parts.counter - ro.parts.upgrade + (p.bonus ?? 0) - lackCents / 100);
+    pool.set(p, ro.score - ro.parts.synergy - ro.parts.counter - ro.parts.upgrade + (p.bonus ?? 0) - lackCents / 100 + winCents / 100);
     rankOf.set(p, ranked.indexOf(ro));
   }
   // An enhanced card against the cards beside it, by the hero's own rows (0.5.6): matches with the enhanced copy
@@ -471,11 +688,20 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
   // the gap, at the engine's scale (10 per win-rate point in ten). The tier term alone had a plain card one tier up
   // beat every enhanced card: enhanced Radiant Regeneration on Victor wins 54.6% of 6217, plain Indomitable 53.8%.
   // Over the 138 choices of the four logs to 12/08 it moves 5 calls, each to what the user did (107 to 112 as played).
-  const es = enhancedWins ? input.analytics.enhanced_stats : null;
+  // 0.5.7: both rates are shrunk first, and the 200-match minimum is gone. The plain card's row is pulled toward its
+  // item's prior (WIN_PRIOR_MATCHES), the enhanced-only row toward the item's own shrunk rate on the hero
+  // (ENHANCED_PRIOR_MATCHES), so a row of 150 matches counts for what 150 matches can say.
+  const es = rules >= 6 ? input.analytics.enhanced_stats : null;
   if (es && !unsure) {
     const rate = (p: Plate): number | null => {
       const row = (p.enhanced ? es.only : es.plain)?.find((x) => x.item_id === p.itemId);
-      return row && row.matches >= ENHANCED_WINS_MIN ? row.wins / row.matches : null;
+      if (rules < 7) return row && row.matches >= ENHANCED_WINS_MIN ? row.wins / row.matches : null;
+      const item = winTable(input).rows.get(p.itemId ?? -1);
+      if (!item) return null;
+      if (!row) return item.rate;
+      return p.enhanced
+        ? (row.wins + ENHANCED_PRIOR_MATCHES * item.rate) / (row.matches + ENHANCED_PRIOR_MATCHES)
+        : (row.wins + WIN_PRIOR_MATCHES * item.prior) / (row.matches + WIN_PRIOR_MATCHES);
     };
     const before = new Map(plates.map((p) => [p, p.score]));
     for (const e of plates) {
@@ -517,14 +743,47 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
   // the engine's own rule: above 0 and above the worth of keeping the re-roll.
   let reroll = !unsure && !!advice.reroll;
   const cons = advice.considered?.find((c) => c.set === at);
-  if (!unsure && moved && cons) {
-    const gain = cons.expectedBest - poolBest;
+  let gain: number | null = !unsure && cons ? cons.gain : null;
+  let hold: number | null = !unsure && cons ? cons.holdValue : null;
+  if (!unsure && cons && rules >= 7) {
+    // 0.5.7: the fresh draw and the hold value are on the mod's scores too, not only this set's best card
+    const normal = roundTiers(input, r.round)[at]?.normal ?? 0;
+    const scored = plates.filter((p) => pool.has(p));
+    const flags = (of: (p: Plate) => boolean): boolean[] => [0, 1, 2].map((k) => (scored[k] ? of(scored[k]) : false));
+    const fresh = freshDraw(
+      input,
+      r.round,
+      at,
+      flags((p) => p.enhanced),
+      flags((p) => (input.items.find((i) => i.id === p.itemId)?.item_tier ?? 0) > normal),
+      r.owned,
+    );
+    if (fresh) {
+      gain = fresh.expected - poolBest;
+      hold = fresh.hold;
+      reroll = gain > 0 && gain > hold;
+    }
+  } else if (!unsure && moved && cons) {
+    gain = cons.expectedBest - poolBest;
     reroll = gain > 0 && gain > cons.holdValue;
   }
   const takeOk = !unsure || (best ? (best.score as number) > unknownCeiling(input, state, at) : false);
   const take = !reroll && takeOk && best ? best.slot : 0;
   for (const p of plates) p.look = reroll ? 'other' : take ? (p.slot === take ? 'take' : 'other') : 'plain';
-  return { plates, take, reroll, call: reroll ? 're-roll' : take ? `take ${plates[take - 1].name}` : 'none' };
+  // 0.5.7: a second card within CLOSE_CALL of the first is marked like it, and each names the other in its hover box
+  let tie = 0;
+  if (take && !unsure && rules >= 7) {
+    const top = plates[take - 1];
+    const second = plates.filter((p) => p !== top && p.score !== null).sort((a, b) => (b.score as number) - (a.score as number) || a.slot - b.slot)[0];
+    if (second && Math.round((top.score as number) * 100) - Math.round((second.score as number) * 100) <= Math.round(CLOSE_CALL * 100)) {
+      tie = second.slot;
+      second.look = 'take';
+      top.notes.unshift(`Close call with ${second.name}`);
+      second.notes.unshift(`Close call with ${top.name}`);
+    }
+  }
+  const round2 = (x: number | null): number | null => (x === null ? null : Math.round(x * 100) / 100);
+  return { plates, take, reroll, call: reroll ? 're-roll' : take ? `take ${plates[take - 1].name}` : 'none', tie, gain: round2(gain), hold: round2(hold) };
 }
 
 // ---- owned items ----------------------------------------------------------------------------------------------
@@ -650,12 +909,29 @@ export function pipsToMark(
   rate?: ((ability: number, tier: number, planned: { ability: number; tier: number }[]) => number) | null,
   ap: readonly number[] = AP_PER_ROUND,
 ): { ability: number; tier: number }[] {
-  if (!state || state.length !== 12) return [];
+  return pipPlan(pills, round, state, rate, ap).marks.map((m) => ({ ability: m.ability, tier: m.tier }));
+}
+/** The marks of `pipsToMark` with what the log says of them: the points handed out by this round, the points spent on bought pills, the budget the marks share, and each mark's cost. */
+export interface PipPlan {
+  owed: number;
+  spent: number;
+  budget: number;
+  marks: { ability: number; tier: number; cost: number }[];
+}
+export function pipPlan(
+  pills: number[] | null,
+  round: number,
+  state: PipState[] | null,
+  rate?: ((ability: number, tier: number, planned: { ability: number; tier: number }[]) => number) | null,
+  ap: readonly number[] = AP_PER_ROUND,
+): PipPlan {
+  if (!state || state.length !== 12) return { owed: 0, spent: 0, budget: 0, marks: [] };
   const cost = (i: number): number => PILL_COST[i % 3];
   const owed = ap.slice(0, Math.max(0, round)).reduce((a, x) => a + x, 0);
   const spent = state.reduce((a, s, i) => a + (s.bought ? cost(i) : 0), 0);
   const shown = state.reduce((a, s, i) => (s.buyable && !s.bought ? Math.max(a, cost(i)) : a), 0);
   let budget = Math.max(owed - spent, shown);
+  const plan: PipPlan = { owed, spent, budget, marks: [] };
   const all = state.map((s, i) => ({ i, s, ability: Math.floor(i / 3), tier: (i % 3) + 1, at: pills ? pills[i] || 99 : 99 }));
   const have = state.map((s) => s.bought);
   const out: { ability: number; tier: number }[] = [];
@@ -667,8 +943,9 @@ export function pipsToMark(
     have[open[0].i] = true;
     budget -= cost(open[0].i);
     out.push({ ability: open[0].ability, tier: open[0].tier });
+    plan.marks.push({ ability: open[0].ability, tier: open[0].tier, cost: cost(open[0].i) });
   }
-  return out;
+  return plan;
 }
 
 /**
@@ -758,4 +1035,34 @@ export function bonusTarget(cards: { bonus: number[]; got: string[]; tries: numb
     }
   }
   return null;
+}
+
+/** What the `SBH draft` line says of a call beyond its scores: per card every hover row with its value, the card marked beside the one to take, and the two numbers of the re-roll rule. */
+export function draftLog(call: Call | null): { rows: string[][]; tie?: string; gain?: number; hold?: number } | Record<string, never> {
+  if (!call) return {};
+  return {
+    rows: call.plates.map((p) => [...p.rows, ...p.notes]),
+    tie: call.tie ? call.plates[call.tie - 1].name : undefined,
+    gain: call.gain ?? undefined,
+    hold: call.hold ?? undefined,
+  };
+}
+/** What the `SBH pips` line says of the marks: the points handed out by this round, the points spent, the budget the marks share and each mark's cost. */
+export function pipsLog(plan: PipPlan): { owed: number; spent: number; budget: number; want: string[]; costs: number[] } {
+  return {
+    owed: plan.owed,
+    spent: plan.spent,
+    budget: plan.budget,
+    want: plan.marks.map((m) => `${m.ability + 1}:${m.tier}`),
+    costs: plan.marks.map((m) => m.cost),
+  };
+}
+/** The names of the mod's own panels the layout did not give it. With any missing, nothing is drawn. */
+export function missingPanels(panels: Record<string, unknown>): string[] {
+  const out: string[] = [];
+  for (const [k, v] of Object.entries(panels)) {
+    if (Array.isArray(v)) v.forEach((x, i) => !x && out.push(`${k}${i + 1}`));
+    else if (!v) out.push(k);
+  }
+  return out;
 }

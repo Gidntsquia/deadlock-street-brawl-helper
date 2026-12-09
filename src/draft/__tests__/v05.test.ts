@@ -14,6 +14,7 @@ import {
   imageSrcOf,
   itemByName,
   pipsToMark,
+  winTable,
   withRules,
   bonusFromTip,
   unbackedPopularity,
@@ -274,21 +275,31 @@ test('an enhanced card that wins more on the hero than the card beside it scores
   const enh = es.only.find((x) => x.item_id === id('Radiant Regeneration'))!;
   const plain = es.plain.find((x) => x.item_id === id('Indomitable'))!;
   // the data the rule reads: the enhanced copy wins more than the plain tier-4 card
-  assert.ok(enh.matches >= 200 && plain.matches >= 200);
-  assert.ok(enh.wins / enh.matches > plain.wins / plain.matches);
+  const t = winTable(input);
+  const er = (enh.wins + 200 * t.rows.get(enh.item_id)!.rate) / (enh.matches + 200);
+  const pr = (plain.wins + 500 * t.rows.get(plain.item_id)!.prior) / (plain.matches + 500);
+  assert.ok(er > pr);
   const was = withRules(false, () => callFor(input, grades, reads));
   assert.equal(was.call, 're-roll');
+  // 0.5.6 read the raw rates and wanted 200 matches of each
+  const v56 = withRules(6, () => callFor(input, grades, reads));
+  assert.equal(v56.call, 'take Radiant Regeneration');
+  assert.ok(v56.plates[1].rows.some((r) => r.startsWith('Enhanced beats Indomitable')) && v56.tie === 0);
   const now = callFor(input, grades, reads);
   assert.equal(now.call, 'take Radiant Regeneration');
-  const gap = Math.round((enh.wins / enh.matches - plain.wins / plain.matches) * 1000) / 100;
+  const gap = Math.round((er - pr) * 1000) / 100;
   assert.ok(Math.abs((now.plates[1].score as number) - (now.plates[0].score as number) - gap) <= 0.011, `${now.plates[1].score} ${now.plates[0].score} ${gap}`);
   const row = now.plates[1].rows.find((r) => /^Enhanced beats Indomitable [+]\d\.\d\d \(\d\d\.\d% to \d\d\.\d% wins\)$/.test(r));
   assert.ok(row, now.plates[1].rows.join(' | '));
   assert.ok(!/[!—→·]/.test(row!));
   // the rows still add up to the score
-  const sum = now.plates[1].rows.reduce((a, r) => a + Number((/([+−-]\d+\.\d+)(?: \([^)]*\))?$/.exec(r)?.[1] ?? '0').replace('−', '-')), 0);
+  const sum = now.plates[1].rows
+    .filter((r) => !/ matches on /.test(r))
+    .reduce((a, r) => a + Number((/([+−-]\d+\.\d+)(?: \([^)]*\))?$/.exec(r)?.[1] ?? '0').replace('−', '-')), 0);
   assert.ok(Math.abs(sum - (now.plates[1].score as number)) <= 0.03, `${sum} ${now.plates[1].score}`);
-  // a plain card is never lifted, and the other two plates keep their scores
+  // a plain card is never lifted: the card above the hero's average keeps its score, and the third card moves only by
+  // the 0.5.7 win term under that average
   assert.equal(now.plates[0].score, was.plates[0].score);
-  assert.equal(now.plates[2].score, was.plates[2].score);
+  assert.equal(v56.plates[2].score, was.plates[2].score);
+  assert.ok((now.plates[2].score as number) < (was.plates[2].score as number) && now.plates[2].rows.some((r) => r.startsWith('Wins below Victor average')));
 });

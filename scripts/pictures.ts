@@ -20,7 +20,7 @@ import { cardSquares, rerollButtonRect } from '@app/src/brawl/recognise';
 import { bonusText, callFor, enhancedText, gradesOf, scoreText, type Call, type Reads } from '../src/draft/core.ts';
 import { CITADEL, ROOT, VERSION } from './lib.ts';
 import { chooseLog, parseLog, type Line } from './report.ts';
-import { fullData, fullInput, type FullData } from './slim.ts';
+import { fullData, fullInput, slimData, type FullData } from './slim.ts';
 
 export const OBS_DIR = '/mnt/d/OBS Videos';
 const FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf';
@@ -258,10 +258,13 @@ export function findVideo(dir: string, firstDraft: number): string | null {
 }
 
 let full: FullData | null = null;
+let slim: ReturnType<typeof slimData> | null = null;
 export function appCall(reads: Reads): Call | null {
   full ??= fullData();
   const input = fullInput(full, reads.hero);
-  return input ? callFor(input, gradesOf(full.tiers, input.items), reads) : null;
+  // as the game runs it: with the build-fit model and the item pictures
+  slim ??= slimData(full);
+  return input ? callFor(input, gradesOf(full.tiers, input.items), reads, { model: slim.model, images: slim.images }) : null;
 }
 /** Each card's category for the glow colour, from the item's slot type. */
 export function slotsOf(reads: Reads): string[] {

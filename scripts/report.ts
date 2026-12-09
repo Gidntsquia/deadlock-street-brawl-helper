@@ -7,8 +7,10 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync,
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { callFor, gradesOf, imbueStats, itemByName, suggestImbue, withPopularity, withRules, type Reads } from '../src/draft/core.ts';
+import { callFor, gradesOf, imbueStats, itemByName, suggestImbue, withPopularity, withRules, type Call, type Reads, type Rules } from '../src/draft/core.ts';
 import type { ModelFile } from '../src/draft/model.ts';
+import { heldoutLines } from './heldout.ts';
+import { asPlayed, asPlayedMd, draftMd, savedChoices, type CallAs } from './report-057.ts';
 import { before05, extra05, extra05Lines, gapMd, infernusTable, modelLines, type Extra05 } from './report-05.ts';
 import { CITADEL, ROOT, VERSION, etStamp } from './lib.ts';
 import { fullData, fullInput, slimData, type FullData } from './slim.ts';
@@ -55,7 +57,7 @@ export function parseLog(text: string): Line[] {
 }
 
 /** What the app's engine says for a logged draft: its call and the three scores (2 decimals, null for an unread card). */
-export type AppCall = (reads: Reads, version?: string) => { call: string; scores: (number | null)[] } | null;
+export type AppCall = (reads: Reads, version?: string) => { call: string; scores: (number | null)[]; tie?: string } | null;
 
 let full: FullData | null = null;
 let model: ModelFile | null | undefined;
@@ -74,15 +76,30 @@ export const appEngine: AppCall = (reads, version) => {
     if (model === undefined) model = existsSync(join(ROOT, 'data', 'model.json')) ? JSON.parse(readFileSync(join(ROOT, 'data', 'model.json'), 'utf8')) : null;
     slim ??= slimData(full);
     const v5 = /^0\.5\.(\d+)/.exec(String(version));
-    // the enhanced win-rate rule came with 0.5.6
+    // the enhanced win-rate rule came with 0.5.6; the win term under the hero's average, shrunk rates and ties with 0.5.7
     const call = () => callFor(input, grades, reads, { model, images: slim!.images });
-    const run = () => (v5 && Number(v5[1]) < 6 ? withRules(false, call) : call());
+    const run = () => (v5 && Number(v5[1]) < 7 ? withRules(Number(v5[1]) < 6 ? 5 : 6, call) : call());
     // 0.5.0 halved the popularity weight; the unbacked-popularity rule came with 0.5.1; 0.5.2 has popularity 0.2, build fit 0.25
     const v = String(version);
     c = /^0\.5\.0\b/.test(v) ? withPopularity(0.5, run, 0, 0.5) : /^0\.5\.1\b/.test(v) ? withPopularity(0.5, run, 0.75, 0.5) : run();
   }
-  return { call: c.call, scores: c.plates.map((p) => (p.score === null ? null : Math.round(p.score * 100) / 100)) };
+  return {
+    call: c.call,
+    scores: c.plates.map((p) => (p.score === null ? null : Math.round(p.score * 100) / 100)),
+    tie: c.tie ? c.plates[c.tie - 1].name : undefined,
+  };
 };
+/** A draft under the 0.5.6 or the 0.5.7 rules, with this checkout's data, model and pictures. */
+export const callAs: CallAs = (reads: Reads, rules: Rules): Call | null => {
+  full ??= fullData();
+  const input = fullInput(full, reads.hero);
+  if (!input) return null;
+  if (model === undefined) model = existsSync(join(ROOT, 'data', 'model.json')) ? JSON.parse(readFileSync(join(ROOT, 'data', 'model.json'), 'utf8')) : null;
+  slim ??= slimData(full);
+  return withRules(rules, () => callFor(input, gradesOf(full!.tiers, input.items), reads, { model, images: slim!.images }));
+};
+/** The match the 0.5.7 plan started from: Solomon, where enhanced Vampiric Burst was called over Witchmail. */
+export const PLAN_057 = { log: 'console-2026-12-08-2328.log', draft: 16 };
 
 /** One imbue suggestion the mod made: the item, the ability, and how the item did on each of the hero's abilities. */
 export interface ImbueRow {
@@ -123,6 +140,9 @@ export interface DraftRow {
   rerolls: number | null;
   owned: number[];
   mod: string;
+  /** The card the mod marked beside the one to take (0.5.7, a close call); '' when none. */
+  modTie: string;
+  nowTie: string;
   modScores: (number | null)[];
   app: string;
   appScores: (number | null)[];
@@ -158,12 +178,22 @@ export interface Analysis {
  */
 export function differed(
   a: Analysis,
-): { draft: number; cards: string[]; scores: (number | null)[]; call: string; took: string; now: string; nowScores: (number | null)[] }[] {
+): { draft: number; cards: string[]; scores: (number | null)[]; call: string; took: string; now: string; nowScores: (number | null)[]; back: boolean }[] {
   const out = [];
   for (const p of a.picks) {
     const d = a.drafts.filter((x) => x.n === p.draft && !/^none/.test(x.mod)).pop();
-    if (!d || d.mod === `take ${p.name}`) continue;
-    out.push({ draft: d.n, cards: d.cards, scores: d.modScores, call: d.mod, took: p.name, now: d.now, nowScores: d.nowScores });
+    // a pick of either card of a close call follows the call
+    if (!d || d.mod === `take ${p.name}` || d.modTie === p.name) continue;
+    out.push({
+      draft: d.n,
+      cards: d.cards,
+      scores: d.modScores,
+      call: d.mod + (d.modTie ? ` or ${d.modTie}` : ''),
+      took: p.name,
+      now: d.now + (d.nowTie ? ` or ${d.nowTie}` : ''),
+      nowScores: d.nowScores,
+      back: d.now === `take ${p.name}` || d.nowTie === p.name,
+    });
   }
   return out;
 }
@@ -171,7 +201,7 @@ function differedMd(a: Analysis): string[] {
   const rows = differed(a);
   const called = a.picks.filter((p) => a.drafts.some((x) => x.n === p.draft && !/^none/.test(x.mod))).length;
   if (!called) return ['No pick with a call in this log.'];
-  const back = rows.filter((r) => r.now === `take ${r.took}`).length;
+  const back = rows.filter((r) => r.back).length;
   const out = [
     `${rows.length} of ${called} picks differed from the call. This build (${VERSION}) calls ${back} of those ${rows.length} the way they were played.`,
     '',
@@ -278,10 +308,13 @@ export function analyse(lines: Line[], engine: AppCall = appEngine, lookup: Imbu
         rerolls: reads.rerolls,
         owned: reads.owned,
         mod: String(v.call),
+        modTie: typeof v.tie === 'string' ? v.tie : '',
+        nowTie: cur?.tie ?? '',
         modScores: v.scores ?? [],
         app: app ? app.call : 'no call (no data for this hero)',
         appScores: app ? app.scores : [],
-        same: !!app && modHasCall && app.call === v.call && sameScores(v.scores ?? [], app.scores),
+        same:
+          !!app && modHasCall && app.call === v.call && (app.tie ?? '') === (typeof v.tie === 'string' ? v.tie : '') && sameScores(v.scores ?? [], app.scores),
         ms: Number(v.ms) || 0,
         revealMs: typeof v.revealMs === 'number' ? v.revealMs : null,
         now: cur ? cur.call : '',
@@ -451,7 +484,7 @@ export function pipVerdict(a: Analysis): string {
 }
 const cell = (s: string): string => s.replace(/\|/g, '/').replace(/\n/g, ' ');
 /** REPORT.md: the verdict lines, then every draft. */
-export function reportMd(a: Analysis, source: string, when: string): string {
+export function reportMd(a: Analysis, source: string, when: string, as: CallAs = callAs, logsDir = process.env.SBH_LOGS ?? join(ROOT, 'logs')): string {
   const out = [`# SB helper ${VERSION} report`, '', `Read from \`${source}\` at ${when}.`, ''];
   if (!a.lines) return out.concat([NO_LINES, '']).join('\n');
   const sc = screens(a);
@@ -468,6 +501,10 @@ export function reportMd(a: Analysis, source: string, when: string): string {
     );
   }
   out.push('', '## Picks that differed from the advice', '', ...differedMd(a), '');
+  const saved = savedChoices(logsDir, parseLog);
+  out.push('## 0.5.7: calls as played, 0.5.6 and 0.5.7 side by side', '', ...asPlayedMd(asPlayed(saved, as)), '');
+  out.push(`## 0.5.7: draft ${PLAN_057.draft} of ${PLAN_057.log}`, '', ...draftMd(saved, PLAN_057.log, PLAN_057.draft, as), '');
+  out.push('## 0.5.7: held-out matches', '', ...heldoutLines(), '');
   out.push('## 0.5.0', '', `Log written by: ${a.version || 'unknown'}`, '', ...extra05Lines(a.extra).map((l) => `- ${l}`), '');
   if (a.extra.bonus.length) {
     out.push('| draft | card | bonus | item read |', '| --- | --- | --- | --- |');

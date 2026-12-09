@@ -108,9 +108,14 @@ test('a call has a take or a re-roll, plates in card order, and rows that sum to
     [1, 2, 3],
   );
   assert.ok(c.plates.every((p) => p.itemId !== null && p.score !== null && /^[SABC-]$/.test(p.grade)));
-  assert.ok(c.reroll ? c.take === 0 && c.plates.every((p) => p.look === 'other') : c.take >= 1 && c.plates.filter((p) => p.look === 'take').length === 1);
+  assert.ok(
+    c.reroll ? c.take === 0 && c.plates.every((p) => p.look === 'other') : c.take >= 1 && c.plates.filter((p) => p.look === 'take').length === (c.tie ? 2 : 1),
+  );
   for (const p of c.plates) {
-    const cents = p.rows.map((row) => Number(/([+−]?)(\d+\.\d\d)/.exec(row)![2]) * (row.includes('−') ? -100 : 100)).reduce((s, n) => s + Math.round(n), 0);
+    const cents = p.rows
+      .filter((row) => !/ matches on /.test(row))
+      .map((row) => Number(/([+−]?)(\d+\.\d\d)/.exec(row)![2]) * (row.includes('−') ? -100 : 100))
+      .reduce((s, n) => s + Math.round(n), 0);
     assert.equal(cents, Math.round(p.score! * 100), p.name);
   }
   assert.ok(c.plates[1].enhancedBonus > 0);

@@ -19,7 +19,10 @@ import {
   scoreText,
   enhancedText,
   unnamedLine,
-  pipsToMark,
+  draftLog,
+  missingPanels,
+  pipPlan,
+  pipsLog,
   bonusFromTip,
   bonusTarget,
   imageSrcOf,
@@ -697,6 +700,8 @@ const ui = {
   tip: find(ctx, 'SbhTip'),
   tipRows: Array.from({ length: 15 }, (_, i) => find(ctx, `SbhTipRow${i}`)),
 };
+/** Panels of the mod the layout did not give it (a game update that renamed the draft panel, a broken install). With any missing nothing is drawn: the advice is still worked out and logged. */
+const lostPanels = missingPanels(ui);
 
 interface Shown {
   key: string;
@@ -804,6 +809,10 @@ function layout(cards: Panel[]): void {
 }
 function draw(cards: Panel[]): void {
   if (!shown) return;
+  if (lostPanels.length) {
+    hideAll();
+    return;
+  }
   const call = shown.call;
   // the imbue cell drops the ability name when two plates would touch
   const cells = [0, 1, 2].map((i) => {
@@ -1245,7 +1254,9 @@ function markPips(hero: number, round: number, n: number, retry = 0, why = ''): 
   const states = readPips(why && slotKeep.length === 4 ? slotKeep : pipSlots());
   pipSig = sigOf(states);
   pipJob = { hero, round, n };
-  const want = pipsToMark(data.stats[String(hero)]?.pills ?? null, round, states, pointRate(hero));
+  const plan = pipPlan(data.stats[String(hero)]?.pills ?? null, round, states, pointRate(hero));
+  // no marks without the mod's panels: the plan is still logged
+  const want = lostPanels.length ? [] : plan.marks.map((m) => ({ ability: m.ability, tier: m.tier }));
   const outlined: { pip: string; how: string }[] = [];
   const bought: string[] = [];
   const missing: { pip: string; why: string }[] = [];
@@ -1342,7 +1353,8 @@ function markPips(hero: number, round: number, n: number, retry = 0, why = ''): 
     state: pipSig || undefined,
     plan: true,
     round,
-    want: want.map((w) => `${w.ability + 1}:${w.tier}`),
+    // the plan: points handed out by this round, points spent, the budget the marks share, the marks and each one's cost
+    ...pipsLog(plan),
     buyable: states ? states.map((x, i) => (x.buyable && !x.bought ? `${Math.floor(i / 3) + 1}:${(i % 3) + 1}` : '')).filter(Boolean) : null,
     order: pointRate(hero) ? 'model' : 'hero',
     outlined,
@@ -1855,6 +1867,8 @@ function step(): void {
     note: call && line ? line : undefined,
     scores: call ? call.plates.map((p) => (p.score === null ? null : Math.round(p.score * 100) / 100)) : [],
     grades: call ? call.plates.map((p) => p.grade) : [],
+    // per card every hover row with its value, the close call's other card, the re-roll's gain and what holding it is worth
+    ...draftLog(call),
     // per card with a bonus item: its net points and the tooltip rows that explain them
     bonus:
       call && call.plates.some((p) => p.bonus !== null)
@@ -1920,8 +1934,9 @@ say('start', {
   loadMs: Date.now() - t0,
   heroes: data.heroes.length,
   items: data.classes.length,
-  panels: !!ui.root && ui.plate.every(Boolean),
+  panels: !lostPanels.length,
 });
+if (lostPanels.length) say('panels', { missing: lostPanels, drawn: false });
 // What the game's script API offers here: decides which hover route can work and what a later build may read.
 const G: any = tryGet(() => globalThis) ?? {};
 const JS_NAMES =
