@@ -221,7 +221,7 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
     title: 'Ship result',
     answer: y.ship.beats
       ? '0.5.9 passed all three checks, so it is built as version 0.5.9.'
-      : `0.5.9 failed ${fails.length} of the three checks, so the version stays 0.5.8.`,
+      : `0.5.9 failed ${fails.length === 3 ? 'all three' : `${['', 'one', 'two'][fails.length]} of the three`} checks, so the version stays 0.5.8.`,
     lines: [
       '0.5.9 ships only if it passes all three checks.',
       ...fails.map((x) => `${x}. <!-- ship -->`),

@@ -197,7 +197,7 @@ test('the heroes below by over 2 SE, and the ship result with the failed checks 
     /0\.5\.9 is below 0\.5\.8 by over 2 SE on H0 10\.0 \(2\.0\), H1 10\.0 \(2\.0\), H2 10\.0 \(2\.0\), H3 10\.0 \(2\.0\), H4 10\.0 \(2\.0\) and H5 10\.0 \(2\.0\)\./,
   );
   assert.equal(failedChecks(m6)[2], '6 of the 6 heroes with 200 or more Test sets are below 0.5.8 by over 2 SE, so this check failed');
-  assert.match(s, /\*\*Answer:\*\* 0\.5\.9 failed 3 of the three checks, so the version stays 0\.5\.8\./);
+  assert.match(s, /\*\*Answer:\*\* 0\.5\.9 failed all three checks, so the version stays 0\.5\.8\./);
   assert.deepEqual(failedChecks(y), [
     'On Y1, 0.5.9 is 11.7 points below 0.5.8 where it had to be over 1.8 points above, so this check failed by 13.5 points',
     'On Y2, 0.5.9 is 3.1 points below 0.5.8 where it could not be below, so this check failed by 3.1 points',
