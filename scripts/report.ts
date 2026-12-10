@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { callFor, gradesOf, imbueStats, itemByName, suggestImbue, withPopularity, withRules, type Call, type Reads, type Rules } from '../src/draft/core.ts';
 import type { ModelFile } from '../src/draft/model.ts';
 import { MAX_HIGH_ELO_SCREENS, PLAN_DRAFTS, highEloScreens, screensMd, type Call059, type Screen } from './report-drafts.ts';
-import { call059, load059, type Build059 } from './train/score059.ts';
+import { callFitted, infoOf, type FitTable, type ItemInfo } from './train/fit059.ts';
+import { FIT_059 } from './train/qualifying.ts';
 import { readYardstick } from './train/yardstick.ts';
 import { asPlayed, asPlayedMd, choicesOf, draftMd, savedChoices, withNamedLog, type CallAs } from './report-057.ts';
 import { before05, extra05, extra05Lines, gapMd, infernusTable, modelLines, type Extra05 } from './report-05.ts';
@@ -102,14 +103,16 @@ export const callAs: CallAs = (reads: Reads, rules: Rules): Call | null => {
   slim ??= slimData(full);
   return withRules(rules, () => callFor(input, gradesOf(full!.tiers, input.items), reads, { model, images: slim!.images }));
 };
-let b059: Build059 | null | undefined;
-/** 0.5.9's call (scripts/train/score059.ts) from the qualifying tables and model under build/train/; null before npm run qualifying. */
+let fit059: FitTable | null | undefined;
+let info059: ItemInfo | undefined;
+/** 0.5.9's call: the fitted table of build/train/fit-059.json on 0.5.8's rows; null before npm run qualifying. */
 export const callAs059: Call059 = (reads) => {
-  if (b059 === undefined) b059 = load059();
-  if (!b059) return null;
+  if (fit059 === undefined) fit059 = existsSync(FIT_059) ? (JSON.parse(readFileSync(FIT_059, 'utf8')) as FitTable) : null;
+  if (!fit059) return null;
+  const c = callAs(reads, 8);
   full ??= fullData();
-  slim ??= slimData(full);
-  return call059(b059, reads, slim.images);
+  info059 ??= infoOf(full.items);
+  return c ? callFitted(fit059.full, reads, c, info059) : null;
 };
 /** The match the 0.5.7 plan started from: Solomon, where enhanced Vampiric Burst was called over Witchmail. */
 export const PLAN_057 = { log: 'console-2026-12-08-2328.log', draft: 16 };

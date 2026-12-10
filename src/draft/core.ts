@@ -558,11 +558,38 @@ export interface Plate {
   fit: number;
   /** Tooltip lines, summing to the score. */
   rows: string[];
+  /**
+   * The rows as numbers, in points (ROW_KEYS; 0.5.9's fitted scorer reads them): the engine's parts with each row a 0.5.8
+   * setting changes at its changed value, then `unbacked`, `pair`, `bonus`, `fit` and `beats` (the enhanced rule's lift).
+   * Unrounded, so they sum to the score only within the tooltip's rounding. Absent on an unscored card.
+   */
+  nums?: Record<RowKey, number>;
   /** Rows under the sum that are not part of it: the card's score for each item an unread bonus can be. */
   notes: string[];
   /** take: plate in the card's colour and a glow; other: dimmed; plain: grey, no veil (nothing to take and no re-roll). */
   look: 'take' | 'other' | 'plain';
 }
+
+/** The keys of `Plate.nums`, in a fixed order. */
+export const ROW_KEYS = [
+  'winLift',
+  'pop',
+  'kit',
+  'counter',
+  'synergy',
+  'tier',
+  'active',
+  'upgrade',
+  'enhanced',
+  'dup',
+  'unbacked',
+  'pair',
+  'bonus',
+  'fit',
+  'beats',
+] as const;
+export type RowKey = (typeof ROW_KEYS)[number];
+const MOVE_KEY: Record<string, RowKey> = { 'Win rate': 'winLift', 'Pick rate': 'pop', 'Hero fit': 'kit' };
 
 export interface Call {
   plates: Plate[];
@@ -776,6 +803,8 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
     p.score = ro.score;
     p.enhancedBonus = ro.enhancedBonus;
     const parts = breakdownRows(ro.parts, ro.score, ro.known, ro.enhancedBonus, ro.enhancedNote);
+    const nums: Record<RowKey, number> = { ...ro.parts, unbacked: 0, pair: 0, bonus: 0, fit: 0, beats: 0 };
+    p.nums = nums;
     // 0.5.7: an item that wins under the hero's average loses the whole gap, not the gap times its pick share
     const win = rules === 7 ? winTable(input).rows.get(ro.item.id) : undefined;
     let winCents = 0;
@@ -786,6 +815,7 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
       const own: { label: string; cents: number }[] = [];
       for (const m of movesOf(input, ro.item.id, r.owned)) {
         const cents = Math.round(m.value * 100);
+        nums[m.row ? MOVE_KEY[m.row] : m.label === 'Win lift with your items' ? 'pair' : 'unbacked'] += m.value;
         if (!cents) continue;
         winCents += cents;
         if (!m.row) {
@@ -809,6 +839,7 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
     } else if (win) {
       let k = parts.findIndex((row) => row.label === 'Win rate');
       winCents = Math.round(win.delta * 100);
+      nums.winLift += win.delta;
       if (winCents) {
         moved = true;
         const cents = (k < 0 ? 0 : parts[k].cents) + winCents;
@@ -828,6 +859,7 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
     // (from 0.5.8 one of the moves above)
     const lackCents = rules >= 8 ? 0 : Math.round(unbackedPopularity(input, ro.item.id) * 100);
     if (lackCents) {
+      nums.unbacked -= lackCents / 100;
       moved = true;
       p.score = (Math.round(p.score * 100) - lackCents) / 100;
       p.rows.push(`Popularity not backed by wins or kit ${formatSigned(-lackCents)}`);
@@ -837,6 +869,7 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
       // the plate's score is the rows' sum, so the tooltip still adds up to it
       const adj = bonusAdjust(input, r, at, ro.item, bonus, extras.images);
       p.bonus = adj.cents / 100;
+      nums.bonus = p.bonus;
       p.bonusCounted = adj.rows.some((row) => !/not counted/.test(row.label));
       if (adj.cents) moved = true;
       if (adj.cands.length) cands.set(p, adj.cands);
@@ -845,6 +878,7 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
     }
     if (chances && total > 0) {
       p.fit = (buildFit * chances[p.slot - 1]) / total;
+      nums.fit = p.fit;
       const cents = Math.round(p.fit * 100);
       p.score = (Math.round(p.score * 100) + cents) / 100;
       p.rows.push(`Build fit ${formatSigned(cents)}`);
@@ -896,6 +930,7 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
       if (!over) continue;
       moved = true;
       e.score = (Math.round((e.score as number) * 100) + lift) / 100;
+      if (e.nums) e.nums.beats = lift / 100;
       e.rows.push(`Enhanced beats ${over.name} ${formatSigned(lift)} (${(mine * 100).toFixed(1)}% to ${(overRate * 100).toFixed(1)}% wins)`);
       // the same on the re-roll scale, which leaves the build fit out: the other card's worth there plus the gap
       pool.set(e, Math.max(pool.get(e) ?? -Infinity, (pool.get(over) ?? -Infinity) + (mine - overRate) * 10));

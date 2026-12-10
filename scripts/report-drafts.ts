@@ -1,10 +1,10 @@
-// The High-elo drafts screens: 0.5.9 (from qualifying high-elo players only) against 0.5.8 and random, as npm run
-// yardstick wrote them to data/yardstick.json, in the screens format of docs/report-style.md (claude-config), to
+// The High-elo drafts screens: 0.5.9 (the scorer fitted on the Fit drafts to predict the kept card) against the per-card
+// fit, 0.5.8 and random, with the verdict solid or not solid, as npm run yardstick wrote them to data/yardstick.json, in the screens format of docs/report-style.md (claude-config), to
 // report/high-elo-drafts.md and one heading level lower as REPORT.md's section. Drafts 1 and 8 of the 12-09 log come
 // last. No account id is read or printed here.
 import type { Call, Reads } from '../src/draft/core.ts';
 import { buildName, type CallAs, type Choice } from './report-057.ts';
-import type { HeroLine, Row, Sample, Yardstick } from './train/yardstick.ts';
+import type { HeroLine, Row, Yardstick } from './train/yardstick.ts';
 
 /** The log and drafts the plan names (R18). */
 export const PLAN_DRAFTS = { log: 'console-2026-12-09-1031.log', drafts: [1, 8] };
@@ -36,6 +36,8 @@ export function versus(d: number | null): string {
 /** "x% (SE y)", a negative value as "minus x". */
 export const withSe = (x: number | null, se: number | null, unit = '%'): string =>
   x === null ? 'none' : `${x < 0 && x.toFixed(1) !== '-0.0' ? 'minus ' : ''}${Math.abs(x).toFixed(1)}${unit} (SE ${f1(se)})`;
+/** A weight in words: "0.42", "minus 0.42". */
+const withSe0 = (x: number): string => `${x < 0 ? 'minus ' : ''}${Math.abs(x).toFixed(2)}`;
 const list = (xs: string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 /** The names of the cards tied for a call's first card at 2 decimals, the first card first (R6). */
 export function tiedNames(c: Call): string[] {
@@ -57,71 +59,46 @@ const firstText = (c: Call): string => {
   return t.length > 1 ? `${list(t)} tie for first` : `${t[0] ?? 'no card'} comes first`;
 };
 
-/** R7: the heroes in up to four sentences (below by over 2 SE, below within 2 SE, above or level within 2 SE, above by over
- * 2 SE), each hero with how many points 0.5.9's Y1 is from 0.5.8's and its SE in brackets, so that 24 heroes fit one phone
- * screen; a hero without a number is left out. */
+/** The heroes in up to three sentences (above, below, level), each with the points between 0.5.9's Y1 and 0.5.8's on its
+ * covered sets and the SE in brackets; a hero without a number is left out. */
 export function heroGroups(hs: HeroLine[]): string[] {
   const known = hs.filter((h): h is HeroLine & { d: number; se: number } => h.d !== null && h.se !== null);
   const one = (h: { name: string; d: number; se: number }): string => `${h.name} ${f1(Math.abs(h.d))} (${f1(h.se)})`;
-  const under = (h: { d: number }): boolean => h.d < 0 && f1(-h.d) !== '0.0';
+  const level = (h: { d: number }): boolean => f1(Math.abs(h.d)) === '0.0';
   const groups: [string, { name: string; d: number; se: number }[]][] = [
-    ['0.5.9 is below 0.5.8 by over 2 SE on', known.filter((h) => h.below)],
-    ['It is below within 2 SE on', known.filter((h) => !h.below && under(h))],
-    ['It is above or level within 2 SE on', known.filter((h) => !under(h) && h.d <= 2 * h.se)],
-    ['It is above by over 2 SE on', known.filter((h) => h.d > 2 * h.se)],
+    ['0.5.9 is above 0.5.8 on', known.filter((h) => !level(h) && h.d > 0)],
+    ['0.5.9 is below 0.5.8 on', known.filter((h) => !level(h) && h.d < 0)],
+    ['The two are level on', known.filter(level)],
   ];
   return groups.filter(([, xs]) => xs.length).map(([lead, xs]) => `${lead} ${list(xs.map(one))}.`);
 }
 
-/** More heroes than this below 0.5.8 are counted, not named, in an Answer and in the ship check; the hero screen's lines name them all. */
-const NAMED = 4;
-
-/** 0.5.9's call on a logged draft (scripts/train/score059.ts); null without the qualifying tables or for an unknown hero. */
+/** 0.5.9's call on a logged draft (the fitted table under build/train/); null without the table or for an unread card. */
 export type Call059 = (reads: Reads) => Call | null;
 
+const pts = (x: number): string => `${x.toFixed(1)} ${x.toFixed(1) === '1.0' ? 'point' : 'points'}`;
 const rowsLine = (rs: Row[], key: 'y1' | 'ec' | 'y2', unit = '%'): string => {
-  const [rnd, a, b] = rs;
+  const [rnd, a, pc, b] = rs;
   const se = (r: Row): string => withSe(r[key], r[`${key}se`], unit);
-  return `Random has ${se(rnd)}, 0.5.8 has ${se(a)} and 0.5.9 has ${se(b)}.`;
+  return `Random has ${se(rnd)}, 0.5.8 has ${se(a)}, the per-card fit has ${se(pc)} and 0.5.9 has ${se(b)}.`;
 };
-const diffLine = (s: Pick<Sample, 'diff'>, key: 'y1' | 'ec' | 'y2'): string => {
-  const d = s.diff[key];
-  const se = s.diff[`${key}se`];
-  return `0.5.9 is ${versus(d)} 0.5.8 (SE ${f1(se)}). <!-- diff.${key}, diff.${key}se -->`;
-};
+const lower = (s: string): string => s.replace(/^R/, 'r');
 
-/** R8: the checks 0.5.9 passed, as sentences without the full stop. */
-export function passedChecks(y: Yardstick): string[] {
-  const s = y.ship;
+/** R9, R11: what the verdict missed by, as sentences without the full stop; empty when 0.5.9 is solid. */
+export function missed(y: Yardstick): string[] {
+  const { all, covered } = y.solid;
   const out: string[] = [];
-  if (s.y1.ok) out.push(`On Y1, 0.5.9 is ${versus(s.y1.d)} 0.5.8, over 2 SE of ${f1(s.y1.se)}, so this check passed`);
-  if (s.y2.ok) out.push(`On Y2, 0.5.9 is ${versus(s.y2.d)} 0.5.8, so this check passed`);
-  if (s.heroes.ok) out.push('No hero is below 0.5.8 by over 2 SE, so this check passed');
-  return out;
-}
-
-/** R8: the failed checks in words, each with what it missed by, as sentences without the full stop; empty when 0.5.9 ships. */
-export function failedChecks(y: Yardstick): string[] {
-  const s = y.ship;
-  const out: string[] = [];
-  const pts = (x: number): string => `${x.toFixed(1)} ${x.toFixed(1) === '1.0' ? 'point' : 'points'}`;
-  if (!s.y1.ok)
+  if (!all.ok)
     out.push(
-      s.y1.d === null || s.y1.se === null
-        ? 'On Y1, 0.5.9 could not be measured, so this check failed'
-        : `On Y1, 0.5.9 is ${versus(s.y1.d)} 0.5.8 where it had to be over ${pts(2 * s.y1.se)} above, so this check failed by ${pts(2 * s.y1.se - s.y1.d)}`,
+      all.d === null || all.short === null
+        ? 'On all Test sets 0.5.9 could not be measured against 0.5.8'
+        : `On all Test sets 0.5.9 is ${versus(all.d)} 0.5.8 where it needed 5.0 points above, so it missed by ${pts(all.short)}`,
     );
-  if (!s.y2.ok)
+  if (!covered.ok)
     out.push(
-      s.y2.d === null
-        ? 'On Y2, 0.5.9 could not be measured, so this check failed'
-        : `On Y2, 0.5.9 is ${versus(s.y2.d)} 0.5.8 where it could not be below, so this check failed by ${pts(-s.y2.d)}`,
-    );
-  if (!s.heroes.ok)
-    out.push(
-      s.heroes.named.length > NAMED
-        ? `${s.heroes.named.length} of the ${y.perHero.length} heroes with ${y.minHeroSets} or more Test sets are below 0.5.8 by over 2 SE, so this check failed`
-        : `${list(s.heroes.named)} ${s.heroes.named.length === 1 ? 'is' : 'are'} below 0.5.8 by over 2 SE, so this check failed`,
+      covered.d === null || covered.se === null || covered.short === null
+        ? 'On the covered sets 0.5.9 could not be measured against 0.5.8'
+        : `On the covered sets 0.5.9 is ${versus(covered.d)} 0.5.8 where it needed over ${pts(2 * covered.se)} above, which is 2 SE, so it missed by ${pts(covered.short)}`,
     );
   return out;
 }
@@ -136,122 +113,133 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
         lines: ['Run `npm run drafts:read`, `npm run qualifying` and then `npm run yardstick` to score them.'],
       },
     ];
-  const [, v058, v059] = y.rows as [Row, Row, Row];
+  const [, v058, vpc, v059] = y.rows as [Row, Row, Row, Row];
   const d = y.diff;
   const s = y.sets;
-  const fails = failedChecks(y);
+  const c = y.covered;
+  const [, ca, , cb] = c.rows as [Row, Row, Row, Row];
+  const word = y.solid.solid ? 'solid' : 'not solid';
+  const miss = missed(y);
   const out: Screen[] = [];
   out.push({
-    title: '0.5.9 from high-elo players only, against 0.5.8',
-    answer: y.ship.beats
-      ? `0.5.9 ships: it put the kept card first on ${f1(v059.y1)}% of Test sets, ${versus(d.y1)} 0.5.8 at ${f1(v058.y1)}%.`
-      : `0.5.9 does not ship and the mod stays at 0.5.8, because 0.5.9 put the kept card first on ${f1(v059.y1)}% of Test sets against ${f1(v058.y1)}% for 0.5.8.`,
+    title: '0.5.9 fitted on the kept card, against 0.5.8',
+    answer: `0.5.9 is ${word}: it put the kept card first ${versus(d.y1)} 0.5.8 on all ${big(s.test)} Test sets (SE ${f1(d.y1se)}) and ${versus(c.diff.y1)} it on the ${big(c.sets)} covered sets (SE ${f1(c.diff.y1se)}).`,
     lines: [
-      `These numbers come from the replays of ${big(y.matches)} Street Brawl matches with the most high-elo players. <!-- src: data/yardstick.json (npm run yardstick at ${y.made}) -->`,
-      'A player qualifies with a badge of 70 or more or a win rate of 55% or more over 100 games, once he has 10 earlier matches on his hero.',
-      `The older ${big(y.fitMatches)} matches are Fit and the newer ${big(y.testMatches)} are Test, and no table 0.5.9 reads holds a Test match.`,
-      "0.5.9 keeps 0.5.8's rows and re-roll logic but reads only qualifying players' picks and wins on the hero.",
+      `On all ${big(s.test)} Test sets, ${lower(rowsLine(y.rows, 'y1'))} <!-- src: data/yardstick.json rows (npm run yardstick at ${y.made}) -->`,
+      `On the ${big(c.sets)} covered sets, ${lower(rowsLine(c.rows, 'y1'))} <!-- covered.rows -->`,
+      'These numbers are Y1, the share of sets where the card the player kept is first or tied for first at 2 decimals.',
+      'A covered set is a Test set where each card had 50 or more Fit offers on the hero.',
+      "Solid means 0.5.9's Y1 is 5.0 or more points above 0.5.8's on all Test sets and above it by over 2 SE on the covered sets.",
+      ...miss.map((x) => `${x}. <!-- solid -->`),
+    ],
+  });
+  const ft = y.fit;
+  const sh = y.shuffled;
+  out.push({
+    title: 'What 0.5.9 is now',
+    answer: `0.5.9 is now a scorer fitted on ${big(ft.sets)} Fit sets to predict the card a qualifying player kept, and no Test match is read by the fit.`,
+    lines: [
+      `It gives each card of a set a utility, which is the card's strength on the hero plus its strength across heroes plus ${ft.inputs} weighted context inputs. <!-- fit: ${big(ft.heroCards)} hero-cards, ${big(ft.cards)} cards -->`,
+      "The context inputs are 0.5.8's rows as numbers, the card's tier by round and by re-rolls left, and the owned items in its category.",
+      'The per-card fit is the same scorer without the context inputs, and an enhanced copy is a card of its own in both.',
+      `The newest of the ${big(ft.matches)} Fit matches fitted is match ${ft.newest}, and the first Test match is match ${ft.before}. <!-- fit.newest, fit.before -->`,
+      `The penalty on the weights is ${ft.l2}, the best of ${list(ft.tried.map((t) => `${t.l2} (${f1(t.y1)}%)`))} by Y1 on the newest ${big(ft.holdSets)} Fit sets. <!-- fit.tried -->`,
+      sh
+        ? `A fit on the same Fit sets with the kept cards shuffled scored ${withSe(sh.y1, sh.y1se)} on Test, which is ${sh.ok ? 'within' : 'not within'} 2 SE of 33.3%. <!-- shuffled: a tie for first counted as 1 / k; ${f1(sh.y1Ties)} with ties whole, ${sh.tied} tied sets -->`
+        : 'The shuffled check was not run.',
+    ],
+  });
+  const ts = y.tableSwap;
+  out.push({
+    title: 'Why the earlier 0.5.9 lost',
+    answer: `The earlier 0.5.9 scored ${f1(ts.y1)}% against ${f1(v058.y1)}% for 0.5.8 because it only swapped 0.5.8's tables for thinner ones and fitted nothing to the kept card.`,
+    lines: [
+      `The whole gap sat in the item win table: 0.5.8 with only that table swapped scored ${f1(ts.itemStats.sample)}% on a sample of ${big(ts.sampleSets)} Test sets against ${f1(ts.v058.sample)}% for 0.5.8, and ${f1(ts.itemStats.covered)}% against ${f1(ts.v058.covered)}% on the covered sets. <!-- src: plans/research/why-table-swap-lost.md, Probes and Cause; tableSwap in data/yardstick.json -->`,
+      `Its pick rate had too little weight to change the order, although the highest Fit pick rate alone scored ${f1(ts.pickAlone.covered)}% on the covered sets, above both builds.`,
+      'More data went into tables that 0.5.8 already had in larger form, so the extra data never reached the order of the cards.',
     ],
   });
   out.push({
-    title: 'Y1: the kept card first',
-    answer: `0.5.9 put the kept card first on ${f1(v059.y1)}% of Test sets and 0.5.8 on ${f1(v058.y1)}%.`,
-    lines: [
-      `Y1 is the share of the ${big(s.test)} Test sets with a known kept card where the kept card is first or tied for first at 2 decimals.`,
-      'Random puts each card first 1 time in 3.',
-      rowsLine(y.rows, 'y1'),
-      diffLine(y, 'y1'),
-      `Two or three cards tied for first on ${big(v059.tied)} Test sets under 0.5.9 and on ${big(v058.tied)} under 0.5.8. <!-- rows[].tied -->`,
-      `Each SE comes from 200 resamples of whole Test matches, and ${y.unread ? `${y.unread} Test sets that a build could not read are left out of every row` : 'both builds could read every Test set'}.`,
-    ],
-  });
-  out.push({
-    title: 'Either card',
+    title: 'Either card and Y2',
     answer: `Counting a close second card too, 0.5.9 matched the kept card on ${f1(v059.ec)}% of Test sets and 0.5.8 on ${f1(v058.ec)}%.`,
     lines: [
-      "A set also counts when the kept card is the build's second card, which it names within 0.10 of the first when it calls no re-roll.",
-      `0.5.8 names a second card on ${big(v058.twoCard)} Test sets and 0.5.9 on ${big(v059.twoCard)}.`,
-      rowsLine(y.rows, 'ec'),
-      diffLine(y, 'ec'),
+      '0.5.8 names a second card within 0.10 points of its first, and a fit names one within 0.10 of fitted probability.',
+      `0.5.8 names a second card on ${big(v058.twoCard)} Test sets, the per-card fit on ${big(vpc.twoCard)} and 0.5.9 on ${big(v059.twoCard)}. <!-- rows[].twoCard -->`,
+      `For either card, ${lower(rowsLine(y.rows, 'ec'))}`,
+      `0.5.9 is ${versus(d.ec)} 0.5.8 on either card (SE ${f1(d.ecse)}). <!-- diff.ec -->`,
+      `Y2 is the win rate of Test sets where the kept card is first, minus that of the others, and ${lower(rowsLine(y.rows, 'y2', ' points'))}`,
+      `Two or three cards tied for first on ${big(v059.tied)} Test sets under 0.5.9 and on ${big(v058.tied)} under 0.5.8. <!-- rows[].tied -->`,
     ],
   });
+  const c100 = y.covered100;
+  const [, ha, hp, hb] = c100.rows as [Row, Row, Row, Row];
   out.push({
-    title: 'Y2: agreeing and winning',
-    answer: `Players won ${versus(v059.y2)} the rest when they kept 0.5.9's first card, and ${versus(v058.y2)} when they kept 0.5.8's.`,
-    lines: [
-      'Y2 is the win rate of Test sets where Y1 hits, minus the win rate of the other Test sets, in points.',
-      'Random draws its first card with a fixed seed.',
-      rowsLine(y.rows, 'y2', ' points'),
-      diffLine(y, 'y2'),
-    ],
-  });
-  const c = y.covered;
-  const [cr, ca, cb] = c.rows as [Row, Row, Row];
-  out.push({
-    title: 'The well-covered sample',
+    title: 'The covered sets',
     answer: c.sets
-      ? `On the ${big(c.sets)} Test sets where each card had 50 or more Fit offers, 0.5.9 put the kept card first on ${f1(cb.y1)}% and 0.5.8 on ${f1(ca.y1)}%.`
-      : 'No Test set had 50 or more Fit offers on every card, so the well-covered sample is empty.',
+      ? `On the ${big(c.sets)} covered sets 0.5.9 put the kept card first on ${f1(cb.y1)}% and 0.5.8 on ${f1(ca.y1)}%, a gap of ${withSe(c.diff.y1, c.diff.y1se, ' points')}.`
+      : 'No Test set had 50 or more Fit offers on every card, so there is no covered set.',
     lines: c.sets
       ? [
-          `Offers count on the hero, enhanced copies apart. <!-- covered.sets ${c.sets} -->`,
-          `For Y1, ${rowsLine(c.rows, 'y1').replace(/^R/, 'r')}`,
-          `For either card, ${rowsLine(c.rows, 'ec').replace(/^R/, 'r')}`,
-          `For Y2, ${rowsLine(c.rows, 'y2', ' points').replace(/^R/, 'r')}`,
-          `0.5.9 minus 0.5.8 is ${withSe(c.diff.y1, c.diff.y1se, ' points')} on Y1, ${withSe(c.diff.ec, c.diff.ecse, ' points')} on either card and ${withSe(c.diff.y2, c.diff.y2se, ' points')} on Y2. <!-- covered.diff; random ${f1(cr.y1)} -->`,
+          `Offers count on the hero with enhanced copies apart, and ${big(y.coverage.cards50)} of ${big(y.coverage.cards)} hero-cards have 50 or more. <!-- coverage -->`,
+          `For either card, ${lower(rowsLine(c.rows, 'ec'))}`,
+          `For Y2, ${lower(rowsLine(c.rows, 'y2', ' points'))}`,
+          `0.5.9 minus 0.5.8 is ${withSe(c.diff.ec, c.diff.ecse, ' points')} on either card and ${withSe(c.diff.y2, c.diff.y2se, ' points')} on Y2. <!-- covered.diff -->`,
+          c100.sets
+            ? `On the ${big(c100.sets)} sets with 100 or more offers per card, 0.5.8 has ${withSe(ha.y1, ha.y1se)}, the per-card fit ${withSe(hp.y1, hp.y1se)} and 0.5.9 ${withSe(hb.y1, hb.y1se)}. <!-- covered100 -->`
+            : 'No Test set had 100 or more offers on every card.',
         ]
-      : [`Only ${y.testCards.rated} of the ${big(y.testCards.all)} cards offered on Test sets had 50 or more Fit offers on the hero.`],
+      : [`Only ${big(y.coverage.cards50)} of ${big(y.coverage.cards)} hero-cards had 50 or more Fit offers.`],
   });
-  const below = y.perHero.filter((h) => h.below);
+  const up = y.perHero.filter((h) => h.d !== null && h.d > 0 && f1(h.d) !== '0.0').length;
   out.push({
-    title: 'Heroes where 0.5.9 is below 0.5.8',
-    answer: below.length
-      ? below.length > NAMED
-        ? `0.5.9's Y1 is below 0.5.8's by over 2 SE on ${below.length} of the ${y.perHero.length} heroes with ${y.minHeroSets} or more Test sets.`
-        : `0.5.9's Y1 is below 0.5.8's by over 2 SE on ${list(below.map((h) => h.name))}, ${below.length} of the ${y.perHero.length} heroes with ${y.minHeroSets} or more Test sets.`
-      : `None of the ${y.perHero.length} heroes with ${y.minHeroSets} or more Test sets has 0.5.9 below 0.5.8 by over 2 SE.`,
+    title: 'Heroes on the covered sets',
+    answer: y.perHero.length
+      ? `0.5.9's Y1 is above 0.5.8's on ${up} of the ${y.perHero.length} heroes with ${y.minHeroSets} or more covered sets.`
+      : `No hero had ${y.minHeroSets} or more covered sets.`,
     lines: y.perHero.length
       ? [
-          `Each number is the points between 0.5.9's Y1 and 0.5.8's, with its SE in brackets. <!-- perHero: d = 0.5.9 minus 0.5.8; ${y.perHero.length} heroes with ${y.minHeroSets}+ Test sets -->`,
+          `Each number is the points between 0.5.9's Y1 and 0.5.8's on the hero's covered sets, with its SE in brackets. <!-- perHero: d = 0.5.9 minus 0.5.8 -->`,
           ...heroGroups(y.perHero),
+          `These heroes have ${list(y.perHero.map((h) => `${h.sets}`))} covered sets in that order of hero id. <!-- perHero[].sets: ${y.perHero.map((h) => h.name).join(', ')} -->`,
         ]
-      : [`No hero had ${y.minHeroSets} or more Test sets.`],
+      : ['The covered sets are spread too thin over the heroes for a line each.'],
   });
   out.push({
     title: 'Ship result',
-    answer: y.ship.beats
-      ? '0.5.9 passed all three checks, so it is built as version 0.5.9.'
-      : `0.5.9 failed ${fails.length === 3 ? 'all three' : `${['', 'one', 'two'][fails.length]} of the three`} checks, so the version stays 0.5.8.`,
+    answer: y.solid.solid ? '0.5.9 is solid, so it is built as version 0.5.9.' : `0.5.9 is not solid, so the version stays 0.5.8.`,
     lines: [
-      '0.5.9 ships only if it passes all three checks.',
-      ...fails.map((x) => `${x}. <!-- ship -->`),
-      ...passedChecks(y).map((x) => `${x}. <!-- ship -->`),
-      `0.5.9's scorer is a copy of 0.5.8's call, and fed 0.5.8's data it gave 0.5.8's exact call on ${big(y.port.sets - y.port.mismatches)} of ${big(y.port.sets)} Test sets. <!-- port.mismatches ${y.port.mismatches} -->`,
+      '"Ship 0.5.9 if it beats 0.5.8" is the rule, and solid is the bar: 5.0 points on all Test sets and over 2 SE on the covered sets.',
+      ...(y.solid.all.ok
+        ? [`On all Test sets 0.5.9 is ${versus(y.solid.all.d)} 0.5.8 (SE ${f1(y.solid.all.se)}), which meets the 5.0 points. <!-- solid.all -->`]
+        : []),
+      ...(y.solid.covered.ok
+        ? [`On the covered sets 0.5.9 is ${versus(y.solid.covered.d)} 0.5.8 (SE ${f1(y.solid.covered.se)}), which is over 2 SE. <!-- solid.covered -->`]
+        : []),
+      ...miss.map((x) => `${x}. <!-- solid -->`),
+      y.port.sets
+        ? `0.5.8's calls are unchanged: a second copy of its scorer gave its exact call on ${big(y.port.sets - y.port.mismatches)} of ${big(y.port.sets)} Test sets. <!-- port.mismatches ${y.port.mismatches} -->`
+        : "0.5.8's calls were not checked against the second copy of its scorer in this run.",
     ],
   });
-  const cv = y.coverage;
+  const w = ft.weights;
   out.push({
-    title: 'What 0.5.9 has a rate for',
-    answer: `0.5.9 has a pick rate for ${big(cv.cardsRated)} of ${big(cv.cards)} hero-cards and a win rate for ${big(cv.itemsRated)} of ${big(cv.items)} hero-items.`,
-    lines: [
-      'A pick rate needs 50 offers and a win rate 50 picks on the hero, and a row without one gives 0.',
-      `Pick rates count ${big(cv.fitSets)} Fit replay sets of ${big(cv.fitPlayers)} qualifying players.`,
-      // the drafts window starts 2026-11-29 00:00 ET (FROM in scripts/train/drafts-fetch.ts)
-      cv.modelHeroes.length
-        ? `The other tables and the build-fit model, retrained for the ${cv.modelHeroes.length} heroes with 50 or more qualifying winners, count ${big(cv.metaPlayers)} qualifying players in every match from 29 November to the first Test match. <!-- coverage.metaPlayers; modelHeroes: ${list(cv.modelHeroes.map(names.hero))} -->`
-        : `The other tables count ${big(cv.metaPlayers)} qualifying players in every match from 29 November to the first Test match, and no hero had 50 qualifying winners for a build-fit model. <!-- coverage.metaPlayers -->`,
-      `The enemy, pair and enhanced tables have ${big(cv.vsRated)}, ${big(cv.pairsRated)} and ${big(cv.enhancedRated)} rows with 50 picks.`,
-      `${share(y.testCards.rated, y.testCards.all)} of the ${big(y.testCards.all)} cards offered on Test sets had a pick rate.`,
-    ],
+    title: 'The largest context weights',
+    answer: w.length
+      ? `The context input with the largest weight is ${w[0].name}, at ${withSe0(w[0].w)} utility per standard deviation.`
+      : 'The fit has no context weights.',
+    lines: w.length
+      ? [
+          'A weight is the utility a card gains when the input is one standard deviation higher, and a minus means the card is kept less.',
+          ...w.slice(1).map((x, i) => `${['Second', 'Third', 'Fourth', 'Fifth'][i] ?? 'Next'} is ${x.name}, at ${withSe0(x.w)}. <!-- fit.weights -->`),
+          'One unit of utility multiplies the odds of the card being kept by about 2.7.',
+        ]
+      : [],
   });
   // re-rolls on Test against the players, and the user's own logged picks against each build
-  const rr = (k: '0.5.8' | '0.5.9'): string => {
-    const r = y.reroll[k];
-    const yes = r.callYesRerolled + r.callYesKept;
-    return `${k} called a re-roll on ${big(yes)} of ${big(r.sets)} Test sets with one left, and players rerolled ${share(r.callYesRerolled, yes)} of those and ${share(r.callNoRerolled, r.callNoRerolled + r.callNoKept)} of the rest.`;
-  };
+  const r = y.reroll;
+  const yes = r.callYesRerolled + r.callYesKept;
   const takes = { n: 0, random: 0, 7: 0, 8: 0, 9: 0 };
-  const rerolls = { n: 0, 7: 0, 8: 0, 9: 0 };
+  const rerolls = { n: 0, 7: 0, 8: 0 };
   for (const ch of saved) {
     const a = as(ch.reads, 7);
     const b = as(ch.reads, 8);
@@ -261,7 +249,6 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
       rerolls.n++;
       if (a.reroll) rerolls[7]++;
       if (b.reroll) rerolls[8]++;
-      if (n?.reroll) rerolls[9]++;
       continue;
     }
     if (!ch.did.startsWith('take ')) continue;
@@ -274,16 +261,16 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
   }
   out.push({
     title: 'Re-rolls and your picks',
-    answer: `Of your ${takes.n} logged takes, ${buildName(8)} put your card first on ${takes[8]}, ${buildName(7)} on ${takes[7]} and 0.5.9 on ${takes[9]}.`,
+    answer: `Of your ${takes.n} logged takes, 0.5.9 put your card first on ${takes[9]}, ${buildName(8)} on ${takes[8]} and ${buildName(7)} on ${takes[7]}.`,
     lines: [
-      rr('0.5.8'),
-      rr('0.5.9'),
       `Random would put your card first on ${takes.random.toFixed(1)} of your takes. <!-- src: logs/console-*.log and plans/${PLAN_DRAFTS.log} -->`,
       'You saw the call of the build you ran, so the counts for 0.5.7 and 0.5.8 partly show how often you followed it.',
-      `You rerolled ${rerolls.n} ${rerolls.n === 1 ? 'time' : 'times'}, and ${buildName(7)} had called a re-roll on ${rerolls[7]} of them, ${buildName(8)} on ${rerolls[8]} and 0.5.9 on ${rerolls[9]}.`,
+      "0.5.9 keeps 0.5.8's re-roll calls.",
+      `0.5.8 called a re-roll on ${big(yes)} of ${big(r.sets)} Test sets with one left, and players rerolled ${share(r.callYesRerolled, yes)} of those and ${share(r.callNoRerolled, r.callNoRerolled + r.callNoKept)} of the rest. <!-- reroll -->`,
+      `You rerolled ${rerolls.n} ${rerolls.n === 1 ? 'time' : 'times'}, and ${buildName(7)} had called a re-roll on ${rerolls[7]} of them and ${buildName(8)} on ${rerolls[8]}.`,
     ],
   });
-  // R13, last: drafts 1 and 8 of the 12-09 log, each card's score under both builds and each build's first card
+  // last: drafts 1 and 8 of the 12-09 log, each card's score under 0.5.8 and its utility under 0.5.9
   const lines: string[] = [];
   const firsts: string[] = [];
   for (const n of PLAN_DRAFTS.drafts) {
@@ -301,7 +288,9 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
       `In draft ${n} you were ${names.hero(ch.reads.hero)} and ${ch.did === 're-roll' ? 'rerolled' : ch.did.startsWith('take ') ? `took ${ch.did.slice(5)}` : 'made no pick the log shows'}.`,
     );
     lines.push(a ? `0.5.8 gives ${list(cards.map((x, i) => `${x} ${cents(a.plates[i]?.score ?? null)}`))}${tail(a)}.` : `0.5.8 ${callText(a)}.`);
-    lines.push(b ? `0.5.9 gives them ${scoresText(b)}${tail(b)}.` : '0.5.9 could not score this draft.');
+    lines.push(
+      b ? `0.5.9 gives them the utilities ${scoresText(b)}${tiedNames(b).length > 1 ? `, so ${firstText(b)}` : ''}.` : '0.5.9 could not score this draft.',
+    );
     const fa = a ? (tiedNames(a)[0] ?? 'no card') : 'no card';
     const fb = b ? (tiedNames(b)[0] ?? 'no card') : 'no card';
     firsts.push(fa === fb ? `in draft ${n} both put ${fa} first` : `in draft ${n}, 0.5.8 puts ${fa} first and 0.5.9 ${fb}`);

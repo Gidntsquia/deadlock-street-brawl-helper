@@ -17,15 +17,20 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import type { BrawlAnalytics } from '@app/src/brawl/types';
 import { ROOT, etStamp } from '../lib.ts';
 import type { DraftMatch } from './drafts.ts';
+import type { FitSet } from './fit059.ts';
 import { QUAL_META, readMeta, type MetaPick } from './qual-meta.ts';
 import { cardKey, rowsOf, splitMatches, tokensOf, type GameFacts, type SetRow } from './yardstick.ts';
 
 export const QUALIFYING = join(ROOT, 'build', 'train', 'qualifying.json');
 export const QUAL_SEQS = join(ROOT, 'build', 'train', 'qual-seqs.json');
 export const MODEL_059 = join(ROOT, 'build', 'train', 'model-059.json');
+/** 0.5.9's fitted table, and the Fit sets it was fitted on (no account id). */
+export const FIT_059 = join(ROOT, 'build', 'train', 'fit-059.json');
+export const FIT_SETS = join(ROOT, 'build', 'train', 'fit-sets.json.gz');
 /** R4: offers a hero-card needs for a pick rate. */
 export const MIN_OFFERS = 50;
 /** R4: picks a hero-item (or enhanced or plain copy, enemy, pair) needs for a win rate. */
@@ -274,6 +279,30 @@ async function main(): Promise<void> {
         .join(', ') || 'none'
     }`,
   );
+  // 0.5.9: the fitted scorer, from the Fit replays' sets with a known kept card (scripts/train/fit059.ts)
+  const { callAs } = await import('../report.ts');
+  const { fitSetOf, fitTable, infoOf } = await import('./fit059.ts');
+  const { fullData } = await import('../slim.ts');
+  const info = infoOf(fullData().items);
+  const t0 = Date.now();
+  const sets: FitSet[] = [];
+  for (const d of ds) {
+    if (!fit.has(d.m) || d.m >= before) continue;
+    // 0.5.8's rows do not depend on the re-rolls left, and without one its re-roll odds are not worked out
+    for (const r of rowsOf(d, g)) {
+      const s = fitSetOf(r, g, (reads) => callAs({ ...reads, rerolls: 0 }, 8), info);
+      if (s) sets.push(s);
+    }
+  }
+  console.log(`${sets.length} Fit sets with a kept card read in ${Math.round((Date.now() - t0) / 1000)} s`);
+  writeFileSync(FIT_SETS, gzipSync(JSON.stringify(sets)));
+  const table = fitTable(sets, before, `${etStamp(new Date())} ET`, (l) => console.log(l));
+  writeFileSync(FIT_059, JSON.stringify(table) + '\n');
+  console.log(
+    `${FIT_059}: ${table.sets} sets of ${table.matches} Fit matches, the newest ${table.newest}, below the first Test match ${table.before}; L2 ${table.full.l2} with context (${Object.keys(table.full.heroCard).length} hero-cards, ${Object.keys(table.full.card).length} cards, ${table.full.w.length} context weights, ${table.full.iterations} iterations), L2 ${table.perCard.l2} per card`,
+  );
+  // the table-swap scorer is withdrawn: its build-fit model is retrained only on request
+  if (process.env.SBH_TABLE_SWAP !== '1') return;
   execFileSync(
     'uv',
     [

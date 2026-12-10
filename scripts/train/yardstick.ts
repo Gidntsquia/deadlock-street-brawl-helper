@@ -13,6 +13,7 @@ import { gunzipSync } from 'node:zlib';
 import type { Call, Reads } from '../../src/draft/core.ts';
 import { ROOT, etStamp } from '../lib.ts';
 import type { DraftMatch, DraftPlayer, OutReason, RerollMark } from './drafts.ts';
+import type { FitTable } from './fit059.ts';
 
 export const DRAFTS = join(ROOT, 'build', 'train', 'drafts.jsonl.gz');
 export const YARDSTICK = join(ROOT, 'data', 'yardstick.json');
@@ -273,13 +274,13 @@ export interface Row extends WithSe {
   /** Test sets on which two or three cards tie for the build's first card at 2 decimals. */
   tied: number;
 }
-/** The rows on a set of Test sets and 0.5.9 minus 0.5.8. */
+/** The rows on a set of Test sets (random, 0.5.8, the per-card fit, 0.5.9) and 0.5.9 minus 0.5.8. */
 export interface Sample {
   sets: number;
   rows: Row[];
   diff: WithSe;
 }
-/** R7: a hero with 200+ Test sets, 0.5.9's Y1 minus 0.5.8's with its SE; named when below by over 2 SE. */
+/** A hero with MIN_HERO_COVERED or more covered Test sets: 0.5.9's Y1 minus 0.5.8's on them, with its SE. */
 export interface HeroLine {
   hero: number;
   name: string;
@@ -288,17 +289,14 @@ export interface HeroLine {
   y059: number | null;
   d: number | null;
   se: number | null;
-  below: boolean;
 }
-/** R8: the three checks 0.5.9 has to pass to ship, with their margins. */
-export interface Ship {
-  beats: boolean;
-  /** Test Y1 above 0.5.8 by over 2 SE: the difference, its SE, and how far it is past (positive) or short of (negative) 2 SE. */
-  y1: { d: number | null; se: number | null; past: number | null; ok: boolean };
-  /** Y2 not below 0.5.8's: the difference. */
-  y2: { d: number | null; se: number | null; ok: boolean };
-  /** No hero named by R7. */
-  heroes: { named: string[]; ok: boolean };
+/** R9: solid = 0.5.9's Y1 is SOLID_POINTS or more above 0.5.8's on all Test sets and above it by over 2 SE on the covered sets. */
+export interface Solid {
+  solid: boolean;
+  /** All Test sets: the difference, its SE, and how far it is short of SOLID_POINTS (0 when it is not). */
+  all: { d: number | null; se: number | null; ok: boolean; short: number | null };
+  /** The covered sets: the difference, its SE, and how far it is short of 2 SE (0 when it is not). */
+  covered: { d: number | null; se: number | null; ok: boolean; short: number | null };
 }
 export interface RerollCount {
   sets: number;
@@ -307,15 +305,40 @@ export interface RerollCount {
   callNoRerolled: number;
   callNoKept: number;
 }
-/** What the build hands the yardstick: the two calls, the qualifying Fit offers of a card (R11), names, coverage. */
+/** A fitted table's call on a draft, given 0.5.8's call on it (scripts/train/fit059.ts). */
+export type Fitted = (reads: Reads, c058: Call) => Call | null;
+/** What the fit hands the report (build/train/fit-059.json); no account id. */
+export interface FitFacts {
+  /** Fit sets and matches fitted, the newest of them, and the first Test match they stop below. */
+  sets: number;
+  matches: number;
+  newest: number;
+  before: number;
+  /** The penalty chosen for 0.5.9 and for the per-card fit, and Y1 on the newest Fit sets per penalty tried. */
+  l2: number;
+  perCardL2: number;
+  tried: { l2: number; y1: number; perCard: number }[];
+  holdSets: number;
+  heroCards: number;
+  cards: number;
+  inputs: number;
+  /** The context weights largest in size: utility per standard deviation of the input. */
+  weights: { name: string; w: number }[];
+}
+/** What the build hands the yardstick: the calls, the qualifying Fit offers of a card, names, the fit's facts. */
 export interface Builds {
   s058: Scorer;
-  s059: Scorer;
+  /** 0.5.9: the fitted scorer. */
+  s059: Fitted;
+  /** The per-card fit: the same without context inputs. */
+  perCard: Fitted;
+  /** 0.5.9's fit on shuffled kept cards. */
+  shuffled?: Fitted;
   /** port.ts with 0.5.8's own rows: checked against s058 on every Test set it scores. */
   port058?: Scorer;
   offers: (hero: number, c: { id: number; enhanced: boolean }) => number;
   heroName: (id: number) => string;
-  coverage: Yardstick['coverage'];
+  fit: FitFacts;
 }
 
 /** What the report prints of the drafts; no account id. */
@@ -324,6 +347,8 @@ export interface Yardstick {
   matches: number;
   fitMatches: number;
   testMatches: number;
+  /** The first Test match. */
+  firstTest: number | null;
   /** Player slots of the matches by mark, distinct players, and the qualifying slots left out. */
   players: {
     slots: number;
@@ -337,48 +362,75 @@ export interface Yardstick {
   };
   /** Sets of the qualifying players read: all, kept known, rerolled; Fit sets with a kept card, Test sets scored. */
   sets: { all: number; keptKnown: number; rerolled: number; fit: number; test: number };
-  /** Test sets with a known kept card that 0.5.8 or 0.5.9 could not score (an unread card or no data for the hero), left out of every row. */
+  /** Test sets with a known kept card that 0.5.8 or a fit could not score (an unread card or no data for the hero), left out of every row. */
   unread: number;
-  /** R9: random, 0.5.8, 0.5.9 on every scored Test set. */
+  /** R8: random, 0.5.8, the per-card fit, 0.5.9 on every scored Test set. */
   rows: Row[];
   /** 0.5.9 minus 0.5.8. */
   diff: WithSe;
-  /** R11: the Test sets whose cards each have 50+ qualifying Fit offers on the hero. */
+  /** R7: the Test sets whose cards each have 50+ qualifying Fit offers on the hero, and those with 100+. */
   covered: Sample;
-  /** R7. */
+  covered100: Sample;
+  solid: Solid;
+  /**
+   * Done 2: the fit on shuffled kept cards, scored on every Test set. `y1` gives a set whose k tied first cards hold the
+   * kept card 1 / k (a fit that knows nothing rates cards alike, and a tie counted whole would score above 1 in 3 by the
+   * ties alone); `y1Ties` counts such a set whole, as the rows do. `ok`: y1 within 2 SE of 100 / 3.
+   */
+  shuffled: { y1: number | null; y1se: number | null; y1Ties: number | null; tied: number; ok: boolean } | null;
   minHeroSets: number;
   perHero: HeroLine[];
-  ship: Ship;
-  reroll: { '0.5.8': RerollCount; '0.5.9': RerollCount };
-  /** Hero-cards offered to qualifying Fit players and those with a pick rate (50+ offers); hero-items picked and those with a win rate (50+ picks). */
-  coverage: {
-    cards: number;
-    cardsRated: number;
-    items: number;
-    itemsRated: number;
-    pairsRated: number;
-    vsRated: number;
-    enhancedRated: number;
-    modelHeroes: number[];
-    /** Where the counts come from: qualifying player-matches and sets of the Fit replays (offers), qualifying player-matches of the metadata below the first Test match (picks). */
-    fitPlayers: number;
-    fitSets: number;
-    metaPlayers: number;
-  };
-  /** Test cards (one per card of a scored set) that 0.5.9 has a pick rate for. */
-  testCards: { all: number; rated: number };
+  /** 0.5.8's re-roll calls, which 0.5.9 keeps, against what the player did. */
+  reroll: RerollCount;
+  fit: FitFacts;
+  /** Hero-cards offered to qualifying Fit players, and those with 50+ and 100+ offers. */
+  coverage: { cards: number; cards50: number; cards100: number };
   /** port.ts with 0.5.8's rows against callFor: Test sets compared and those where the call or a score differs. */
   port: { sets: number; mismatches: number };
+  tableSwap: typeof TABLE_SWAP;
 }
 
+/**
+ * The withdrawn table-swap 0.5.9 (0.5.8's rows on tables counted from qualifying players only), for the report's Cause
+ * screen: its Y1 on the 12,038 Test sets (the yardstick run of 2026-12-10 10:09 ET, commit 95fe88a) and the probes of
+ * plans/research/why-table-swap-lost.md, Y1 on every 8th Test set (`sample`) and on the 531 covered sets.
+ */
+export const TABLE_SWAP = {
+  y1: 50.8,
+  sampleSets: 1505,
+  v058: { sample: 58.4, covered: 58.9 },
+  swap: { sample: 51.0, covered: 54.8 },
+  /** 0.5.8 with only the table-swap's item_stats. */
+  itemStats: { sample: 48.6, covered: 50.8 },
+  /** The highest Fit picks over offers first, alone. */
+  pickAlone: { sample: 22.6, covered: 59.9 },
+};
+
 const kindOf = (p: DraftPlayer): 'badge' | 'wr' | 'both' | null => (p.marks.badge && p.marks.wr ? 'both' : p.marks.badge ? 'badge' : p.marks.wr ? 'wr' : null);
-/** R7: heroes with this many scored Test sets get a line. */
-export const MIN_HERO_SETS = 200;
-/** R11: each card of a well-covered Test set has this many qualifying Fit offers on the hero. */
+/** Heroes with this many covered Test sets get a line. */
+export const MIN_HERO_COVERED = 30;
+/** R7: each card of a covered Test set has this many qualifying Fit offers on the hero. */
 export const MIN_COVER_OFFERS = 50;
+export const MORE_COVER_OFFERS = 100;
+/** R9. */
+export const SOLID_POINTS = 5;
 
 const sameCall = (a: Call, b: Call): boolean =>
   a.take === b.take && a.reroll === b.reroll && a.tie === b.tie && a.plates.every((p, i) => p.score === b.plates[i]?.score);
+
+/** R9: the verdict from the two differences. */
+export function solidOf(all: WithSe, covered: WithSe): Solid {
+  const a = all.y1;
+  const c = covered.y1;
+  const cse = covered.y1se;
+  const okA = a !== null && Math.round(a * 10) >= SOLID_POINTS * 10;
+  const okC = c !== null && cse !== null && c > 2 * cse;
+  return {
+    solid: okA && okC,
+    all: { d: a, se: all.y1se, ok: okA, short: a === null ? null : okA ? 0 : SOLID_POINTS - a },
+    covered: { d: c, se: cse, ok: okC, short: c === null || cse === null ? null : okC ? 0 : 2 * cse - c },
+  };
+}
 
 export function yardstick(ds: DraftMatch[], g: GameFacts, builds: Builds): Yardstick {
   const { fit, test } = splitMatches(ds.map((d) => d.m));
@@ -388,6 +440,7 @@ export function yardstick(ds: DraftMatch[], g: GameFacts, builds: Builds): Yards
   const qualAccounts = new Set<number>();
   const sets = { all: 0, keptKnown: 0, rerolled: 0, fit: 0, test: 0 };
   const all: SetRow[] = [];
+  const offered = new Map<string, number>();
   for (const d of ds) {
     for (const p of d.players) {
       players.slots++;
@@ -408,7 +461,9 @@ export function yardstick(ds: DraftMatch[], g: GameFacts, builds: Builds): Yards
         if (s.rer === 'yes') sets.rerolled++;
       }
     }
-    all.push(...rowsOf(d, g));
+    const rows = rowsOf(d, g);
+    all.push(...rows);
+    if (fit.has(d.m)) for (const r of rows) for (const c of r.cards) offered.set(`${r.hero}|${cardKey(c)}`, builds.offers(r.hero, c));
   }
   players.accounts.all = seen.size;
   players.accounts.qualifying = qualAccounts.size;
@@ -417,33 +472,30 @@ export function yardstick(ds: DraftMatch[], g: GameFacts, builds: Builds): Yards
     if (k) players.accounts[k]++;
   }
   const known = all.filter((r) => r.kept !== null);
-  const memo = (score: Scorer): ((r: SetRow) => Call | null) => {
-    const calls = new Map<SetRow, Call | null>();
-    return (r) => {
-      if (!calls.has(r)) {
-        const reads = readsOf(r, g);
-        const c = reads ? score(reads) : null;
-        calls.set(r, c && c.call !== 'none' && firstOf(c) !== null ? c : null);
-      }
-      return calls.get(r) ?? null;
-    };
+  const usable = (c: Call | null): Call | null => (c && c.call !== 'none' && firstOf(c) !== null ? c : null);
+  const calls = new Map<SetRow, Call | null>();
+  const c058 = (r: SetRow): Call | null => {
+    if (!calls.has(r)) {
+      const reads = readsOf(r, g);
+      calls.set(r, usable(reads ? builds.s058(reads) : null));
+    }
+    return calls.get(r) ?? null;
   };
-  const c058 = memo(builds.s058);
-  const c059 = memo(builds.s059);
   const port = { sets: 0, mismatches: 0 };
-  // the Test sets both builds score: every row is measured on these
-  const tests: { r: SetRow; a: Call; b: Call }[] = [];
+  // the Test sets every build scores: every row is measured on these
+  const tests: { r: SetRow; a: Call; pc: Call; b: Call; sh: Call | null }[] = [];
   let unread = 0;
   for (const r of known.filter((x) => test.has(x.m))) {
     const a = c058(r);
-    const b = c059(r);
-    if (!a || !b) {
+    const reads = readsOf(r, g);
+    const b = a && reads ? usable(builds.s059(reads, a)) : null;
+    const pc = a && reads ? usable(builds.perCard(reads, a)) : null;
+    if (!a || !b || !pc || !reads) {
       unread++;
       continue;
     }
-    tests.push({ r, a, b });
+    tests.push({ r, a, pc, b, sh: builds.shuffled ? usable(builds.shuffled(reads, a)) : null });
     if (builds.port058) {
-      const reads = readsOf(r, g) as Reads;
       const p = builds.port058(reads);
       port.sets++;
       if (!p || !sameCall(a, p)) port.mismatches++;
@@ -455,107 +507,110 @@ export function yardstick(ds: DraftMatch[], g: GameFacts, builds: Builds): Yards
   const draws = tests.map(({ r }) => r.cards[Math.floor(pick() * r.cards.length)].id);
   const sample = (idx: number[]): Sample => {
     const rnd: Scored[] = [];
-    const v058: Scored[] = [];
-    const v059: Scored[] = [];
-    let two058 = 0;
-    let two059 = 0;
-    let tied058 = 0;
-    let tied059 = 0;
+    const lists: Scored[][] = [[], [], []];
+    const two = [0, 0, 0];
+    const tied = [0, 0, 0];
     for (const i of idx) {
-      const { r, a, b } = tests[i];
+      const { r, a, pc, b } = tests[i];
       const second = secondOf(a);
-      if (second !== null) two058++;
-      if (secondOf(b) !== null) two059++;
-      if (tiedFirst(a).length > 1) tied058++;
-      if (tiedFirst(b).length > 1) tied059++;
       // 1 in 3, and (1 + s) / 3 over the sets where 0.5.8 names a second card; Y2 from a seeded random first card
       rnd.push({ m: r.m, y1: 1 / 3, ec: (1 + (second !== null ? 1 : 0)) / 3, y2: draws[i] === r.kept ? 1 : 0, won: r.won });
-      v058.push(scoredOf(a, r));
-      v059.push(scoredOf(b, r));
+      [a, pc, b].forEach((c, k) => {
+        if (secondOf(c) !== null) two[k]++;
+        if (tiedFirst(c).length > 1) tied[k]++;
+        lists[k].push(scoredOf(c, r));
+      });
     }
-    const bs = bootstrap([rnd, v058, v059], [2, 1]);
+    const bs = bootstrap([rnd, ...lists], [3, 1]);
     return {
       sets: idx.length,
       rows: [
-        { name: 'random', ...bs.rows[0], twoCard: two058, tied: 0 },
-        { name: '0.5.8', ...bs.rows[1], twoCard: two058, tied: tied058 },
-        { name: '0.5.9', ...bs.rows[2], twoCard: two059, tied: tied059 },
+        { name: 'random', ...bs.rows[0], twoCard: two[0], tied: 0 },
+        { name: '0.5.8', ...bs.rows[1], twoCard: two[0], tied: tied[0] },
+        { name: 'per-card fit', ...bs.rows[2], twoCard: two[1], tied: tied[1] },
+        { name: '0.5.9', ...bs.rows[3], twoCard: two[2], tied: tied[2] },
       ],
       diff: bs.diff,
     };
   };
   const every = tests.map((_, i) => i);
   const full = sample(every);
-  const covered = sample(every.filter((i) => tests[i].r.cards.every((c) => builds.offers(tests[i].r.hero, c) >= MIN_COVER_OFFERS)));
-  const heroes = [...new Set(tests.map((t) => t.r.hero))].sort((x, y) => x - y);
+  const coveredAt = (n: number): number[] => every.filter((i) => tests[i].r.cards.every((c) => builds.offers(tests[i].r.hero, c) >= n));
+  const cov = coveredAt(MIN_COVER_OFFERS);
+  const covered = sample(cov);
+  const covered100 = sample(coveredAt(MORE_COVER_OFFERS));
+  const heroes = [...new Set(cov.map((i) => tests[i].r.hero))].sort((x, y) => x - y);
   const perHero: HeroLine[] = [];
   for (const hero of heroes) {
-    const idx = every.filter((i) => tests[i].r.hero === hero);
-    if (idx.length < MIN_HERO_SETS) continue;
+    const idx = cov.filter((i) => tests[i].r.hero === hero);
+    if (idx.length < MIN_HERO_COVERED) continue;
     const s = sample(idx);
-    const d = s.diff.y1;
-    const se = s.diff.y1se;
-    perHero.push({
-      hero,
-      name: builds.heroName(hero),
-      sets: idx.length,
-      y058: s.rows[1].y1,
-      y059: s.rows[2].y1,
-      d,
-      se,
-      below: d !== null && se !== null && d < -2 * se,
-    });
+    perHero.push({ hero, name: builds.heroName(hero), sets: idx.length, y058: s.rows[1].y1, y059: s.rows[3].y1, d: s.diff.y1, se: s.diff.y1se });
   }
-  const named = perHero.filter((h) => h.below).map((h) => h.name);
-  const dy1 = full.diff.y1;
-  const se1 = full.diff.y1se;
-  const ship: Ship = {
-    beats: false,
-    y1: { d: dy1, se: se1, past: dy1 !== null && se1 !== null ? dy1 - 2 * se1 : null, ok: dy1 !== null && se1 !== null && dy1 > 2 * se1 },
-    y2: { d: full.diff.y2, se: full.diff.y2se, ok: full.diff.y2 !== null && full.diff.y2 >= 0 },
-    heroes: { named, ok: named.length === 0 },
-  };
-  ship.beats = ship.y1.ok && ship.y2.ok && ship.heroes.ok;
-  // re-roll calls against what the player did, on Test sets with a re-roll left where the player rerolled or kept a known card
-  const rerollOf = (callOf: (r: SetRow) => Call | null): RerollCount => {
-    const n: RerollCount = { sets: 0, callYesRerolled: 0, callYesKept: 0, callNoRerolled: 0, callNoKept: 0 };
-    for (const r of all) {
-      if (!test.has(r.m) || !r.rerolls || (r.rer === 'no' && r.kept === null)) continue;
-      const c = callOf(r);
-      if (!c) continue;
-      n.sets++;
-      if (c.reroll) {
-        if (r.rer === 'yes') n.callYesRerolled++;
-        else n.callYesKept++;
-      } else if (r.rer === 'yes') n.callNoRerolled++;
-      else n.callNoKept++;
+  // Done 2: the shuffled fit on every Test set it scores, a tie for first counted as 1 / k
+  let shuffled: Yardstick['shuffled'] = null;
+  if (builds.shuffled) {
+    const frac: Scored[] = [];
+    let whole = 0;
+    let ties = 0;
+    for (const { r, sh } of tests) {
+      if (!sh) continue;
+      const t = tiedFirst(sh);
+      const hit = t.includes(r.kept as number);
+      if (t.length > 1) ties++;
+      if (hit) whole++;
+      frac.push({ m: r.m, y1: hit ? 1 / t.length : 0, ec: 0, y2: 0, won: r.won });
     }
-    return n;
-  };
-  const testCards = { all: 0, rated: 0 };
-  for (const { r } of tests)
-    for (const c of r.cards) {
-      testCards.all++;
-      if (builds.offers(r.hero, c) >= MIN_COVER_OFFERS) testCards.rated++;
-    }
+    const bs = bootstrap([frac, frac], [0, 1]).rows[0];
+    shuffled = {
+      y1: bs.y1,
+      y1se: bs.y1se,
+      y1Ties: frac.length ? (100 * whole) / frac.length : null,
+      tied: ties,
+      ok: bs.y1 !== null && bs.y1se !== null && Math.abs(bs.y1 - 100 / 3) <= 2 * bs.y1se,
+    };
+  }
+  // 0.5.8's re-roll calls (0.5.9 keeps them) against what the player did, on Test sets with a re-roll left where the
+  // player rerolled or kept a known card
+  const reroll: RerollCount = { sets: 0, callYesRerolled: 0, callYesKept: 0, callNoRerolled: 0, callNoKept: 0 };
+  for (const r of all) {
+    if (!test.has(r.m) || !r.rerolls || (r.rer === 'no' && r.kept === null)) continue;
+    const c = c058(r);
+    if (!c) continue;
+    reroll.sets++;
+    if (c.reroll) {
+      if (r.rer === 'yes') reroll.callYesRerolled++;
+      else reroll.callYesKept++;
+    } else if (r.rer === 'yes') reroll.callNoRerolled++;
+    else reroll.callNoKept++;
+  }
+  const offers = [...offered.values()];
   return {
     made: `${etStamp(new Date())} ET`,
     matches: ds.length,
     fitMatches: fit.size,
     testMatches: test.size,
+    firstTest: test.size ? Math.min(...test) : null,
     players,
     sets,
     unread,
     rows: full.rows,
     diff: full.diff,
     covered,
-    minHeroSets: MIN_HERO_SETS,
+    covered100,
+    solid: solidOf(full.diff, covered.diff),
+    shuffled,
+    minHeroSets: MIN_HERO_COVERED,
     perHero,
-    ship,
-    reroll: { '0.5.8': rerollOf(c058), '0.5.9': rerollOf(c059) },
-    coverage: builds.coverage,
-    testCards,
+    reroll,
+    fit: builds.fit,
+    coverage: {
+      cards: offers.length,
+      cards50: offers.filter((n) => n >= MIN_COVER_OFFERS).length,
+      cards100: offers.filter((n) => n >= MORE_COVER_OFFERS).length,
+    },
     port,
+    tableSwap: TABLE_SWAP,
   };
 }
 
@@ -588,12 +643,30 @@ export function gameFactsOf(full: any): GameFacts {
   };
 }
 
+/** The fit's facts for the report. */
+export function fitFacts(t: FitTable, weights: { name: string; w: number }[]): FitFacts {
+  return {
+    sets: t.sets,
+    matches: t.matches,
+    newest: t.newest,
+    before: t.before,
+    l2: t.full.l2,
+    perCardL2: t.perCard.l2,
+    tried: t.tried,
+    holdSets: t.holdSets,
+    heroCards: Object.keys(t.full.heroCard).length,
+    cards: Object.keys(t.full.card).length,
+    inputs: t.full.w.length,
+    weights,
+  };
+}
+
 /** npm run yardstick. Not awaited at the top level: report.ts imports this module, so the module has to finish loading first. */
 async function main(): Promise<void> {
   const { fullData, fullInput, slimData } = await import('../slim.ts');
   const { callAs } = await import('../report.ts');
-  const { readTables, offersOf, coverage, QUALIFYING } = await import('./qualifying.ts');
-  const { load059, call059, gameOnly } = await import('./score059.ts');
+  const { readTables, offersOf, QUALIFYING, FIT_059 } = await import('./qualifying.ts');
+  const { callFitted, infoOf, topWeights } = await import('./fit059.ts');
   const { callPort } = await import('./port.ts');
   const { movesOf, withRules } = await import('../../src/draft/core.ts');
   const full = fullData();
@@ -604,36 +677,37 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   const tables = readTables();
-  const b = load059(gameOnly());
-  if (!tables || !b) {
-    console.log(`no qualifying tables at ${QUALIFYING}: run npm run qualifying first`);
+  const table = existsSync(FIT_059) ? (JSON.parse(readFileSync(FIT_059, 'utf8')) as FitTable) : null;
+  if (!tables || !table) {
+    console.log(`no qualifying tables at ${QUALIFYING} or no fit at ${FIT_059}: run npm run qualifying first`);
     process.exit(1);
   }
-  // R10: the tables must come from this split, the pick tables stopping below its first Test match
+  // R1: the fit must come from this split, every set of it from a match below the first Test match
   const { fit, test } = splitMatches(ds.map((d) => d.m));
-  if (tables.fit.length !== fit.size || tables.fit.some((m) => !fit.has(m)) || tables.metaBefore !== Math.min(...test)) {
-    console.log(`the tables at ${QUALIFYING} come from another split of the drafts: run npm run qualifying again`);
+  const firstTest = Math.min(...test);
+  if (tables.fit.length !== fit.size || tables.fit.some((m) => !fit.has(m)) || table.before !== firstTest || table.newest >= firstTest) {
+    console.log(`the tables at ${QUALIFYING} or the fit at ${FIT_059} come from another split of the drafts: run npm run qualifying again`);
     process.exit(1);
   }
   const model = existsSync(join(ROOT, 'data', 'model.json')) ? JSON.parse(readFileSync(join(ROOT, 'data', 'model.json'), 'utf8')) : null;
   const images = slimData(full).images;
+  const info = infoOf(full.items);
   const t = Date.now();
   const y = yardstick(ds, g, {
     s058: (reads) => callAs(reads, 8),
-    s059: (reads) => call059(b, reads),
-    port058: (reads) => {
-      const input = fullInput(full, reads.hero);
-      return input ? withRules(8, () => callPort(input, reads, (id) => movesOf(input, id, reads.owned).map((m) => m.value), { model, images })) : null;
-    },
+    s059: (reads, c) => callFitted(table.full, reads, c, info),
+    perCard: (reads, c) => callFitted(table.perCard, reads, c, info),
+    shuffled: (reads, c) => callFitted(table.shuffled, reads, c, info),
+    port058:
+      process.env.SBH_PORT === '0'
+        ? undefined
+        : (reads) => {
+            const input = fullInput(full, reads.hero);
+            return input ? withRules(8, () => callPort(input, reads, (id) => movesOf(input, id, reads.owned).map((m) => m.value), { model, images })) : null;
+          },
     offers: (hero, c) => offersOf(tables, hero, c),
     heroName: (id) => full.heroes.find((h: any) => h.id === id)?.name ?? `hero ${id}`,
-    coverage: {
-      ...coverage(tables),
-      modelHeroes: Object.keys(b.model?.heroes ?? {}).map(Number),
-      fitPlayers: tables.players,
-      fitSets: tables.sets,
-      metaPlayers: tables.metaPlayers,
-    },
+    fit: fitFacts(table, topWeights(table.full)),
   });
   writeFileSync(YARDSTICK, JSON.stringify(y, null, 1) + '\n');
   console.log(
@@ -643,10 +717,21 @@ async function main(): Promise<void> {
   const line = (r: WithSe & { name: string }): string =>
     `${r.name}: Y1 ${f(r.y1)} (SE ${f(r.y1se)}), either card ${f(r.ec)} (SE ${f(r.ecse)}), Y2 ${f(r.y2)} (SE ${f(r.y2se)})`;
   for (const r of [...y.rows, { name: '0.5.9 minus 0.5.8', ...y.diff }]) console.log(line(r));
-  console.log(`well covered, ${y.covered.sets} sets:`);
-  for (const r of [...y.covered.rows, { name: '0.5.9 minus 0.5.8', ...y.covered.diff }]) console.log(`  ${line(r)}`);
+  for (const [name, s] of [
+    ['50+', y.covered],
+    ['100+', y.covered100],
+  ] as const) {
+    console.log(`covered at ${name} Fit offers, ${s.sets} sets:`);
+    for (const r of [...s.rows, { name: '0.5.9 minus 0.5.8', ...s.diff }]) console.log(`  ${line(r)}`);
+  }
   console.log(`port of 0.5.8 against callFor: ${y.port.mismatches} of ${y.port.sets} differ`);
-  console.log(`heroes below by over 2 SE: ${y.ship.heroes.named.join(', ') || 'none'}; ships: ${y.ship.beats ? 'yes' : 'no'}`);
+  if (y.shuffled)
+    console.log(
+      `shuffled fit: Y1 ${f(y.shuffled.y1)} (SE ${f(y.shuffled.y1se)}) with a tie counted 1 / k, ${f(y.shuffled.y1Ties)} with ties whole (${y.shuffled.tied} tied sets); within 2 SE of 33.3: ${y.shuffled.ok ? 'yes' : 'no'}`,
+    );
+  console.log(
+    `solid: ${y.solid.solid ? 'yes' : 'no'} (all ${f(y.solid.all.d)}, SE ${f(y.solid.all.se)}; covered ${f(y.solid.covered.d)}, SE ${f(y.solid.covered.se)})`,
+  );
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
