@@ -1,7 +1,7 @@
-// npm run drafts:read (plan R9): build/train/drafts.jsonl.gz rebuilt from the caches npm run drafts:fetch left in
-// build/train/drafts/, with no network. The matches are taken in the fetch's order (order.json), a match without metadata
-// items or without a demo is passed over as the fetch did, until 500 are read. A cache file the rebuild needs and does
-// not find is named, and nothing is written. Account ids stay in build/.
+// npm run drafts:read: build/train/drafts.jsonl.gz and drafts-fresh.jsonl.gz rebuilt from the caches npm run drafts:fetch
+// left in build/train/drafts/ and drafts-fresh/, with no network. The matches are taken in the fetch's order (order.json)
+// as far as the fetch worked through it (read.json), a match without metadata items or without a demo passed over as the
+// fetch did. A cache file the rebuild needs and does not find is named, and nothing is written. Account ids stay in build/.
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +11,8 @@ import { earlierGames, readMatch, type DemoRow, type DraftMatch, type MetaPlayer
 
 export const DIR = process.env.SBH_DRAFTS_DIR ?? join(ROOT, 'build', 'train', 'drafts');
 export const OUT = join(ROOT, 'build', 'train', 'drafts.jsonl.gz');
-export const WANT = Number(process.env.SBH_DRAFTS ?? 500);
+/** A cap on the matches read; unset: as far as the fetch got (a cache without read.json: 500). */
+export const WANT = Number(process.env.SBH_DRAFTS ?? 0);
 
 interface WindowMatch {
   m: number;
@@ -43,15 +44,18 @@ export interface ReadResult {
 }
 
 /** The drafts file's lines from the caches in `dir`. */
-export function readCaches(dir: string, draftable: (id: number) => boolean, want = WANT): ReadResult {
+export function readCaches(dir: string, draftable: (id: number) => boolean, wanted = WANT): ReadResult {
   const need = ['window.json.gz', 'herostats.json.gz', 'ranks.json', 'order.json', 'items.json.gz'].map((f) => join(dir, f));
   const missing = need.filter((f) => !existsSync(f));
   if (missing.length) return { lines: [], missing, passed: 0 };
   const win = new Map(readGz<WindowMatch[]>(need[0]).map((w) => [w.m, w]));
   const hs = readGz<Record<string, AccountStats>>(need[1]);
   const ranks = JSON.parse(readFileSync(need[2], 'utf8')) as Record<string, number>;
-  const order = JSON.parse(readFileSync(need[3], 'utf8')) as [number, number][];
+  const ranked = JSON.parse(readFileSync(need[3], 'utf8')) as [number, number][];
+  const readFile = join(dir, 'read.json');
+  const order = existsSync(readFile) ? ranked.slice(0, (JSON.parse(readFileSync(readFile, 'utf8')) as { read: number }).read) : ranked;
   const items = readGz<Record<string, MetaPlayer[]>>(need[4]);
+  const want = wanted || (existsSync(readFile) ? Infinity : 500);
   const lines: DraftMatch[] = [];
   let passed = 0;
   for (const [m] of order) {
@@ -103,25 +107,34 @@ export function writeDrafts(lines: DraftMatch[], file = OUT): void {
 async function main(): Promise<void> {
   const { fullData } = await import('../slim.ts');
   const { gameFactsOf } = await import('./yardstick.ts');
-  const t = Date.now();
-  const r = readCaches(DIR, gameFactsOf(fullData()).draftable);
-  if (r.missing.length) {
-    for (const f of r.missing) console.log(`missing cache file: ${relative(ROOT, f)}`);
-    console.log(`nothing written: ${r.missing.length} cache files missing; npm run drafts:fetch fetches them`);
-    process.exit(1);
-  }
-  writeDrafts(r.lines);
-  const out = new Map<OutReason | 'read', number>();
-  let sets = 0;
-  for (const d of r.lines)
-    for (const p of d.players) {
-      if (!p.qual) continue;
-      out.set(p.out ?? 'read', (out.get(p.out ?? 'read') ?? 0) + 1);
-      if (!p.out) sets += p.sets.length;
+  const draftable = gameFactsOf(fullData()).draftable;
+  const windows = [
+    [DIR, OUT],
+    [`${DIR}-fresh`, join(ROOT, 'build', 'train', 'drafts-fresh.jsonl.gz')],
+  ];
+  for (const [dir, file] of windows) {
+    // no fresh window fetched yet: nothing to rebuild there
+    if (dir !== DIR && !existsSync(join(dir, 'read.json'))) continue;
+    const t = Date.now();
+    const r = readCaches(dir, draftable);
+    if (r.missing.length) {
+      for (const f of r.missing) console.log(`missing cache file: ${relative(ROOT, f)}`);
+      console.log(`nothing written to ${relative(ROOT, file)}: ${r.missing.length} cache files missing; npm run drafts:fetch fetches them`);
+      process.exit(1);
     }
-  console.log(
-    `${relative(ROOT, OUT)} written in ${Math.round((Date.now() - t) / 1000)} s: ${r.lines.length} matches (${r.passed} passed over without items or a demo); qualifying players ${[...out].map(([k, n]) => `${k} ${n}`).join(', ')}; ${sets} sets of the ones read`,
-  );
+    writeDrafts(r.lines, file);
+    const out = new Map<OutReason | 'read', number>();
+    let sets = 0;
+    for (const d of r.lines)
+      for (const p of d.players) {
+        if (!p.qual) continue;
+        out.set(p.out ?? 'read', (out.get(p.out ?? 'read') ?? 0) + 1);
+        if (!p.out) sets += p.sets.length;
+      }
+    console.log(
+      `${relative(ROOT, file)} written in ${Math.round((Date.now() - t) / 1000)} s: ${r.lines.length} matches (${r.passed} passed over without items or a demo); qualifying players ${[...out].map(([k, n]) => `${k} ${n}`).join(', ')}; ${sets} sets of the ones read`,
+    );
+  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

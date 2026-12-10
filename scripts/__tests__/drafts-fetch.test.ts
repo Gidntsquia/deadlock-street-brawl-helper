@@ -77,3 +77,12 @@ test('a pending job of another match does not stop the next query', async () => 
     ],
   );
 });
+
+test('past the deadline no demo query is sent', async () => {
+  const before = postsFile().length;
+  const run = stub({});
+  const r = await demo(555, dir, Date.now() - 1);
+  assert.equal(r.status, 'deadline');
+  assert.deepEqual(run.posts, []);
+  assert.equal(postsFile().length, before);
+});
