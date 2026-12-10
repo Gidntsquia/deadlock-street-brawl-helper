@@ -204,8 +204,16 @@ test('what the fit is, the cause of the earlier loss, either card, the covered s
   // the Cause, with the probe numbers of plans/research/why-table-swap-lost.md
   assert.match(
     s,
-    /\*\*Answer:\*\* The earlier 0\.5\.9 scored 50\.8% against 59\.2% for 0\.5\.8 because it only swapped 0\.5\.8's tables for thinner ones and fitted nothing to the kept card\./,
+    /\*\*Answer:\*\* The earlier 0\.5\.9 scored 50\.8% against 59\.2% for 0\.5\.8 because its extra data only went into thinner copies of 0\.5\.8's tables, and nothing in it was fitted to the kept card\./,
   );
+  // R10: the Cause is two sentences under its Answer
+  const cause = s
+    .split('## Why the earlier 0.5.9 lost')[1]
+    .split('## ')[0]
+    .split('\n')
+    .filter((l) => l.trim() && !l.startsWith('**Answer:**'));
+  assert.equal(cause.length, 2);
+  assert.match(cause[0], /^The whole gap sat in its item win table, which counted far fewer player-matches and left out every hero-item under 50 picks: /);
   assert.match(
     s,
     /0\.5\.8 with only that table swapped scored 48\.6% on a sample of 1,505 Test sets against 58\.4% for 0\.5\.8, and 50\.8% against 58\.9% on the covered sets\./,

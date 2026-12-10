@@ -254,9 +254,18 @@ test('the 50 rules: a pick rate from 50 offers, a win rate and every other table
   assert.deepEqual(coverage(tables([20, 50], [30, 50])), { cards: 2, cardsRated: 2, items: 1, itemsRated: 1, pairsRated: 1, vsRated: 1, enhancedRated: 2 });
 });
 
-test('0.5.9 reads no table of players at large: the scorer, the port and the table builder name no analytics file or data/model.json', () => {
+test("the qualifying tables read no table of players at large: the table-swap scorer, the port and the table builder name no analytics file or data/model.json; only the fit step reads 0.5.8's rows", () => {
+  const FIT_STEP = '// 0.5.9: the fitted scorer, from the Fit replays';
   for (const f of ['score059.ts', 'port.ts', 'qualifying.ts', 'qual-meta.ts']) {
-    const src = readFileSync(join(import.meta.dirname, '..', 'train', f), 'utf8').replace(/^\s*\/\/.*$/gm, '');
+    let text = readFileSync(join(import.meta.dirname, '..', 'train', f), 'utf8');
+    if (f === 'qualifying.ts') {
+      // the fit of the fitted scorer takes 0.5.8's rows as inputs, so that step alone loads 0.5.8's data
+      const [tables, fitStep] = text.split(FIT_STEP);
+      assert.ok(fitStep, 'the fit step is marked');
+      assert.match(fitStep, /fullData/);
+      text = tables;
+    }
+    const src = text.replace(/^\s*\/\/.*$/gm, '');
     assert.doesNotMatch(src, /analytics\/|tier-list|model\.json'|fullData|fullInput|slimData/, f);
   }
   // the game data it loads holds no per-item statistics

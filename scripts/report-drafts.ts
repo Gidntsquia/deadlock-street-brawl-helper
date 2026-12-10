@@ -152,11 +152,11 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
   const ts = y.tableSwap;
   out.push({
     title: 'Why the earlier 0.5.9 lost',
-    answer: `The earlier 0.5.9 scored ${f1(ts.y1)}% against ${f1(v058.y1)}% for 0.5.8 because it only swapped 0.5.8's tables for thinner ones and fitted nothing to the kept card.`,
+    answer: `The earlier 0.5.9 scored ${f1(ts.y1)}% against ${f1(v058.y1)}% for 0.5.8 because its extra data only went into thinner copies of 0.5.8's tables, and nothing in it was fitted to the kept card.`,
     lines: [
-      `The whole gap sat in the item win table: 0.5.8 with only that table swapped scored ${f1(ts.itemStats.sample)}% on a sample of ${big(ts.sampleSets)} Test sets against ${f1(ts.v058.sample)}% for 0.5.8, and ${f1(ts.itemStats.covered)}% against ${f1(ts.v058.covered)}% on the covered sets. <!-- src: plans/research/why-table-swap-lost.md, Probes and Cause; tableSwap in data/yardstick.json -->`,
+      // R10: the Cause in two sentences with its probe numbers
+      `The whole gap sat in its item win table, which counted far fewer player-matches and left out every hero-item under 50 picks: 0.5.8 with only that table swapped scored ${f1(ts.itemStats.sample)}% on a sample of ${big(ts.sampleSets)} Test sets against ${f1(ts.v058.sample)}% for 0.5.8, and ${f1(ts.itemStats.covered)}% against ${f1(ts.v058.covered)}% on the covered sets. <!-- src: plans/research/why-table-swap-lost.md, Probes and Cause; tableSwap in data/yardstick.json -->`,
       `Its pick rate had too little weight to change the order, although the highest Fit pick rate alone scored ${f1(ts.pickAlone.covered)}% on the covered sets, above both builds.`,
-      'More data went into tables that 0.5.8 already had in larger form, so the extra data never reached the order of the cards.',
     ],
   });
   out.push({
