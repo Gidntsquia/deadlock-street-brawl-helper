@@ -53,7 +53,7 @@ const readGz = <T>(f: string): T => JSON.parse(gunzipSync(readFileSync(f)).toStr
  * for up to three hours of quota (hero-stats and metadata share a budget of 65,000 MB read per IP per hour; a hero-stats call of
  * 200 accounts reads about 22 MB), and retries network errors 10 times.
  */
-async function get(url: string, okMissing = false, maxWait = 3 * 3600): Promise<any> {
+export async function get(url: string, okMissing = false, maxWait = 3 * 3600): Promise<any> {
   let last = '';
   let errors = 0;
   let waited = 0;

@@ -4,7 +4,7 @@
 // last. No account id is read or printed here.
 import type { Call, Reads } from '../src/draft/core.ts';
 import { buildName, type CallAs, type Choice } from './report-057.ts';
-import type { Row, Sample, Yardstick } from './train/yardstick.ts';
+import type { HeroLine, Row, Sample, Yardstick } from './train/yardstick.ts';
 
 /** The log and drafts the plan names (R18). */
 export const PLAN_DRAFTS = { log: 'console-2026-12-09-1031.log', drafts: [1, 8] };
@@ -57,6 +57,17 @@ const firstText = (c: Call): string => {
   return t.length > 1 ? `${list(t)} tie for first` : `${t[0] ?? 'no card'} comes first`;
 };
 
+/** R7: the heroes in three sentences, below by over 2 SE, within 2 SE and above by over 2 SE, each with its difference and SE. */
+export function heroGroups(hs: HeroLine[]): string[] {
+  const one = (h: HeroLine): string => `${h.name} ${withSe(h.d, h.se, '')}`;
+  const groups: [string, HeroLine[]][] = [
+    ['0.5.9 is below 0.5.8 by over 2 SE on', hs.filter((h) => h.below)],
+    ['It is within 2 SE on', hs.filter((h) => !h.below && h.d !== null && h.se !== null && h.d <= 2 * h.se)],
+    ['It is above by over 2 SE on', hs.filter((h) => h.d !== null && h.se !== null && h.d > 2 * h.se)],
+  ];
+  return groups.filter(([, xs]) => xs.length).map(([lead, xs]) => `${lead} ${list(xs.map(one))}.`);
+}
+
 /** 0.5.9's call on a logged draft (scripts/train/score059.ts); null without the qualifying tables or for an unknown hero. */
 export type Call059 = (reads: Reads) => Call | null;
 
@@ -107,9 +118,9 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
       ? `0.5.9 ships: it put the kept card first on ${f1(v059.y1)}% of Test sets, ${versus(d.y1)} 0.5.8 at ${f1(v058.y1)}%.`
       : `0.5.9 does not ship and the mod stays at 0.5.8, because 0.5.9 put the kept card first on ${f1(v059.y1)}% of Test sets against ${f1(v058.y1)}% for 0.5.8.`,
     lines: [
-      `These numbers come from the replays of ${y.matches} Street Brawl matches with the most high-elo players. <!-- src: data/yardstick.json (npm run yardstick at ${y.made}) -->`,
+      `These numbers come from the replays of ${big(y.matches)} Street Brawl matches with the most high-elo players. <!-- src: data/yardstick.json (npm run yardstick at ${y.made}) -->`,
       'A player qualifies with a badge of 70 or more or a win rate of 55% or more over 100 games, once he has 10 earlier matches on his hero.',
-      `The older ${y.fitMatches} matches are Fit, the only matches 0.5.9's tables are counted from, and the newer ${y.testMatches} are Test, where every row is measured.`,
+      `The older ${big(y.fitMatches)} matches are Fit and the newer ${big(y.testMatches)} are Test, where every row is measured, and nothing from the first Test match on enters 0.5.9's tables.`,
       "0.5.8 is the mod as released, and 0.5.9 keeps its rows and re-roll logic but reads only qualifying players' picks and wins on the hero.",
       'Random puts each card first 1 time in 3.',
       'A set counts as a hit when the kept card is among the cards tied for first at 2 decimals.',
@@ -170,10 +181,10 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
       ? `0.5.9's Y1 is below 0.5.8's by over 2 SE on ${list(below.map((h) => h.name))}.`
       : `None of the ${y.perHero.length} heroes with ${y.minHeroSets} or more Test sets has 0.5.9 below 0.5.8 by over 2 SE.`,
     lines: y.perHero.length
-      ? y.perHero.map(
-          (h) =>
-            `${h.name} had ${big(h.sets)} Test sets, where 0.5.9 has ${f1(h.y059)}% and 0.5.8 ${f1(h.y058)}%, so 0.5.9 is ${versus(h.d)} (SE ${f1(h.se)}).`,
-        )
+      ? [
+          `${y.perHero.length} ${y.perHero.length === 1 ? 'hero had' : 'heroes had'} ${y.minHeroSets} or more Test sets, and each is given with 0.5.9's Y1 minus 0.5.8's in points and its SE. <!-- perHero -->`,
+          ...heroGroups(y.perHero),
+        ]
       : [`No hero had ${y.minHeroSets} or more Test sets.`],
   });
   out.push({
@@ -190,17 +201,19 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
     ],
   });
   const cv = y.coverage;
-  const pr = (n: number): string => `${n} ${n === 1 ? 'row' : 'rows'}`;
+  const pr = (n: number): string => `${big(n)} ${n === 1 ? 'row' : 'rows'}`;
   out.push({
     title: 'What 0.5.9 has a rate for',
-    answer: `0.5.9 has a pick rate for ${cv.cardsRated} of the ${big(cv.cards)} hero-cards offered to qualifying players on Fit and a win rate for ${cv.itemsRated} of the ${big(cv.items)} hero-items they picked.`,
+    answer: `0.5.9 has a pick rate for ${cv.cardsRated} of the ${big(cv.cards)} hero-cards offered to qualifying players on Fit and a win rate for ${big(cv.itemsRated)} of the ${big(cv.items)} hero-items qualifying players picked.`,
     lines: [
       'A pick rate needs 50 offers of the card to qualifying players of the hero, and a win rate needs 50 picks, and every row without one gives 0.',
+      // the drafts window starts 2026-11-29 00:00 ET (FROM in scripts/train/drafts-fetch.ts)
+      `Pick rates count the ${big(cv.fitSets)} sets of ${big(cv.fitPlayers)} qualifying players in the Fit replays, and the other tables and the model count the picks of ${big(cv.metaPlayers)} qualifying players in every Street Brawl match from 29 November up to the first Test match. <!-- coverage.metaPlayers -->`,
       `The enemy, pair and enhanced tables have ${pr(cv.vsRated)}, ${pr(cv.pairsRated)} and ${pr(cv.enhancedRated)} with 50 picks.`,
       `Of the ${big(y.testCards.all)} cards offered on Test sets, ${share(y.testCards.rated, y.testCards.all)} had a pick rate on the hero.`,
       cv.modelHeroes.length
-        ? `The build-fit model was retrained for the ${cv.modelHeroes.length} heroes with 50 or more qualifying Fit winners: ${list(cv.modelHeroes.map(names.hero))}.`
-        : 'No hero had 50 qualifying Fit winners, so 0.5.9 has no build-fit model.',
+        ? `The build-fit model was retrained for the ${cv.modelHeroes.length} heroes with 50 or more qualifying winners: ${list(cv.modelHeroes.map(names.hero))}.`
+        : 'No hero had 50 qualifying winners, so 0.5.9 has no build-fit model.',
       `0.5.9 is scored by a copy of 0.5.8's call, which gave 0.5.8's exact call on ${y.port.sets - y.port.mismatches} of ${y.port.sets} Test sets when fed 0.5.8's data. <!-- port.mismatches ${y.port.mismatches} -->`,
     ],
   });

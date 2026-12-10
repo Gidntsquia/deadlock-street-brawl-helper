@@ -1,16 +1,18 @@
-// Plan R1 to R5 and R10 (0.5.9): the tables 0.5.9 reads, counted from qualifying high-elo players' Fit replay sets
-// only (the older 70% of build/train/drafts.jsonl.gz by match id, as the yardstick splits them; no Test match enters).
-// A qualifying player is the one `readMatch` marks `qual` (badge 70+, or a 55%+ win rate over 100+ games, with 10+
-// earlier games on the hero) and does not leave out. Counts per hero:
-//   cards  picked and offered per card, enhanced copies apart (R2): a set offers each of its cards once when its kept
-//          card is known or it was rerolled; the kept card is the pick.
-//   items  wins and picks per item, either copy (R3): a pick is one player-match whose kept cards hold the item.
-//   only, plain  the same split by the kept copy (no pooled rows: R3 counts a rate on the hero).
-//   vs     per enemy hero on the other team, wins and picks per item.  pairs  two items both kept in the match.
+// Plan R1 to R4 and R10 (0.5.9): the tables 0.5.9 reads, counted from qualifying high-elo players only. A qualifying
+// player is badge 70+, or a 55%+ win rate over 100+ games, with 10+ earlier games on the hero (`readMatch` in the replays,
+// npm run qualifying:meta in the metadata). Nothing from the first Test match on enters (the yardstick's split: the
+// newest 30% of build/train/drafts.jsonl.gz by match id). Counts per hero:
+//   cards  picked and offered per card, enhanced copies apart (R2), from the Fit replays: a set offers each of its
+//          cards once when its kept card is known or it was rerolled; the kept card is the pick.
+//   items  wins and picks per item, either copy (R3), from every qualifying player-match of the drafts window's
+//          metadata below the first Test match (build/train/qual-meta.jsonl.gz): a pick is a player-match that owned
+//          the item (an owned draftable item is a drafted card: every kept card the replays read is owned).
+//   only, plain  the same split by the copy he owned (upgrade bits 3 or 1; no pooled rows: R3 counts a rate on the hero).
+//   vs     per enemy hero on the other team, wins and picks per item.  pairs  two items both owned in the match.
 // The 50 rules (R4) are applied where the tables are read (`analyticsOf`, `pickRate`), so a hand count can be checked
-// against every count. The build-fit model is retrained on qualifying Fit winners' ordered picks (scripts/train/
-// train-qual.py), for each hero with 50 or more such winners. Everything is written under build/train/ and holds no
-// account id.  npm run qualifying
+// against every count. The build-fit model is retrained on the qualifying winners' ordered picks of the same metadata
+// (scripts/train/train-qual.py), for each hero with 50 or more such winners. Everything is written under build/train/
+// and holds no account id.  npm run qualifying
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import type { BrawlAnalytics } from '@app/src/brawl/types';
 import { ROOT, etStamp } from '../lib.ts';
 import type { DraftMatch } from './drafts.ts';
+import { QUAL_META, readMeta, type MetaPick } from './qual-meta.ts';
 import { cardKey, rowsOf, splitMatches, tokensOf, type GameFacts, type SetRow } from './yardstick.ts';
 
 export const QUALIFYING = join(ROOT, 'build', 'train', 'qualifying.json');
@@ -42,7 +45,7 @@ export interface HeroCounts {
   vs: Record<string, Record<string, WinPicks>>;
   /** `<a>:<b>`, a < b -> wins and picks. */
   pairs: Record<string, WinPicks>;
-  /** Qualifying Fit player-matches read, and winners among them with a pick sequence (the model's rows). */
+  /** Qualifying player-matches the pick tables read, and winners among them with a pick sequence (the model's rows). */
   players: number;
   winners: number;
 }
@@ -50,8 +53,12 @@ export interface Tables {
   made: string;
   /** Fit match ids: the tables are counted from these only. */
   fit: number[];
+  /** Qualifying player-matches and their sets in the Fit replays (offers). */
   players: number;
   sets: number;
+  /** Qualifying player-matches of the metadata the pick tables were counted from, and the id they stop below. */
+  metaPlayers: number;
+  metaBefore: number | null;
   heroes: Record<string, HeroCounts>;
 }
 
@@ -67,28 +74,63 @@ export function keptCard(r: SetRow): { id: number; enhanced: boolean } | null {
   return r.kept === null ? null : (r.cards.find((c) => c.id === r.kept) ?? null);
 }
 
-/** Counts from the Fit matches' qualifying players (R1 to R3); `seqs` gets each qualifying Fit winner's ordered picks per hero. */
-export function buildTables(ds: DraftMatch[], g: GameFacts, fit: Set<number>, seqs: Record<string, number[][]> = {}): Tables {
-  const t: Tables = { made: `${etStamp(new Date())} ET`, fit: [...fit].sort((a, b) => a - b), players: 0, sets: 0, heroes: {} };
+/** One player-match's picks into the tables that count picks (R3): item, kept copy, enemy, pair. */
+function addPicks(h: HeroCounts, won: boolean, picked: Map<number, boolean>, enemies: number[]): void {
+  const ids = [...picked.keys()].sort((a, b) => a - b);
+  for (const id of ids) {
+    const key = String(id);
+    add(h.items, key, won);
+    add(picked.get(id) ? h.only : h.plain, key, won);
+    for (const e of enemies) add((h.vs[String(e)] ??= {}), key, won);
+  }
+  for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) add(h.pairs, `${ids[a]}:${ids[b]}`, won);
+}
+
+/** Upgrade bits of an owned item: 1 plain, 3 enhanced (the replays' kept copies agree on 18,123 of 19,096). */
+export const enhancedBits = (bits: number): boolean => (bits & 2) !== 0;
+
+/** The qualifying metadata the pick tables are counted from, and the match id they stop below (the first Test match). */
+export interface MetaSource {
+  rows: MetaPick[];
+  before: number;
+}
+
+/**
+ * Counts from the Fit matches' qualifying players (R1 to R3). Offers come from the replays' Fit sets. With `meta`, the
+ * tables that count picks (and the model's winners) come from every qualifying player-match of the metadata below
+ * `meta.before`, the picks being his owned draftable items; without it, from the replays' kept cards. `seqs` gets each
+ * qualifying winner's ordered picks per hero.
+ */
+export function buildTables(ds: DraftMatch[], g: GameFacts, fit: Set<number>, seqs: Record<string, number[][]> = {}, meta?: MetaSource): Tables {
+  const t: Tables = {
+    made: `${etStamp(new Date())} ET`,
+    fit: [...fit].sort((a, b) => a - b),
+    players: 0,
+    sets: 0,
+    metaPlayers: 0,
+    metaBefore: meta?.before ?? null,
+    heroes: {},
+  };
+  const winner = (h: HeroCounts, hero: number, items: [number, number, number, number][]): void => {
+    const seq = tokensOf(
+      g.bar(hero),
+      [...items].sort((a, b) => a[0] - b[0]),
+      g.draftable,
+    );
+    if (seq.length) {
+      (seqs[String(hero)] ??= []).push(seq);
+      h.winners++;
+    }
+  };
   for (const d of ds) {
     if (!fit.has(d.m)) continue;
     const rows = rowsOf(d, g);
     for (const [pi, p] of d.players.entries()) {
       if (!p.qual || p.out) continue;
       const h = (t.heroes[String(p.hero)] ??= emptyHero());
-      h.players++;
       t.players++;
-      if (p.won) {
-        const seq = tokensOf(
-          g.bar(p.hero),
-          [...p.items].sort((a, b) => a[0] - b[0]),
-          g.draftable,
-        );
-        if (seq.length) {
-          (seqs[String(p.hero)] ??= []).push(seq);
-          h.winners++;
-        }
-      }
+      if (!meta) h.players++;
+      if (!meta && p.won) winner(h, p.hero, p.items);
       const picked = new Map<number, boolean>();
       for (const r of rows) {
         if (r.p !== pi) continue;
@@ -102,16 +144,24 @@ export function buildTables(ds: DraftMatch[], g: GameFacts, fit: Set<number>, se
           if (c === k) v[0]++;
         }
       }
-      const enemies = d.players.filter((x) => x.team !== p.team).map((x) => x.hero);
-      const ids = [...picked.keys()].sort((a, b) => a - b);
-      for (const id of ids) {
-        const key = String(id);
-        add(h.items, key, p.won);
-        add(picked.get(id) ? h.only : h.plain, key, p.won);
-        for (const e of enemies) add((h.vs[String(e)] ??= {}), key, p.won);
-      }
-      for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) add(h.pairs, `${ids[a]}:${ids[b]}`, p.won);
+      if (!meta)
+        addPicks(
+          h,
+          p.won,
+          picked,
+          d.players.filter((x) => x.team !== p.team).map((x) => x.hero),
+        );
     }
+  }
+  for (const r of meta?.rows ?? []) {
+    if (r.m >= meta!.before) continue;
+    const h = (t.heroes[String(r.h)] ??= emptyHero());
+    h.players++;
+    t.metaPlayers++;
+    if (r.w) winner(h, r.h, r.p);
+    const picked = new Map<number, boolean>();
+    for (const [, id, , bits] of r.p) if (g.draftable(id)) picked.set(id, (picked.get(id) ?? false) || enhancedBits(bits));
+    addPicks(h, r.w === 1, picked, r.e);
   }
   return t;
 }
@@ -201,14 +251,19 @@ async function main(): Promise<void> {
     console.log(`no drafts at ${DRAFTS}: run npm run drafts:read first`);
     process.exit(1);
   }
+  if (!existsSync(QUAL_META)) {
+    console.log(`no qualifying metadata at ${QUAL_META}: run npm run qualifying:meta first`);
+    process.exit(1);
+  }
   const g = gameFactsOf(gameOnly());
-  const { fit } = splitMatches(ds.map((d) => d.m));
+  const { fit, test } = splitMatches(ds.map((d) => d.m));
+  const before = Math.min(...test);
   const seqs: Record<string, number[][]> = {};
-  const t = buildTables(ds, g, fit, seqs);
+  const t = buildTables(ds, g, fit, seqs, { rows: readMeta(), before });
   writeFileSync(QUALIFYING, JSON.stringify(t) + '\n');
   const c = coverage(t);
   console.log(
-    `${QUALIFYING}: ${t.fit.length} Fit matches, ${t.players} qualifying player-matches, ${t.sets} sets; hero-cards with a pick rate ${c.cardsRated} of ${c.cards}, hero-items with a win rate ${c.itemsRated} of ${c.items}, pairs ${c.pairsRated}, enemy rows ${c.vsRated}, enhanced or plain rows ${c.enhancedRated}`,
+    `${QUALIFYING}: ${t.fit.length} Fit replays with ${t.players} qualifying player-matches and ${t.sets} sets (offers); ${t.metaPlayers} qualifying player-matches of the metadata below match ${before}, the first Test match (picks); hero-cards with a pick rate ${c.cardsRated} of ${c.cards}, hero-items with a win rate ${c.itemsRated} of ${c.items}, pairs ${c.pairsRated}, enemy rows ${c.vsRated}, enhanced or plain rows ${c.enhancedRated}`,
   );
   const train = Object.fromEntries(Object.entries(seqs).filter(([, xs]) => xs.length >= MIN_MODEL_ROWS));
   writeFileSync(QUAL_SEQS, JSON.stringify({ min: MIN_MODEL_ROWS, heroes: train }) + '\n');

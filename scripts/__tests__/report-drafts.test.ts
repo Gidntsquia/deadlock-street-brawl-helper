@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Call, Reads } from '../../src/draft/core.ts';
-import { MAX_HIGH_ELO_SCREENS, PLAN_DRAFTS, failedChecks, highEloScreens, screensMd, tiedNames, versus, withSe } from '../report-drafts.ts';
+import { MAX_HIGH_ELO_SCREENS, PLAN_DRAFTS, failedChecks, heroGroups, highEloScreens, screensMd, tiedNames, versus, withSe } from '../report-drafts.ts';
 import type { Choice } from '../report-057.ts';
 import type { Row, Yardstick } from '../train/yardstick.ts';
 
@@ -41,7 +41,19 @@ const y: Yardstick = {
     '0.5.8': { sets: 5296, callYesRerolled: 631, callYesKept: 1231, callNoRerolled: 516, callNoKept: 2918 },
     '0.5.9': { sets: 5296, callYesRerolled: 100, callYesKept: 300, callNoRerolled: 1047, callNoKept: 3849 },
   },
-  coverage: { cards: 8268, cardsRated: 24, items: 4069, itemsRated: 0, pairsRated: 0, vsRated: 0, enhancedRated: 0, modelHeroes: [13, 67] },
+  coverage: {
+    cards: 8268,
+    cardsRated: 24,
+    items: 4069,
+    itemsRated: 1200,
+    pairsRated: 15000,
+    vsRated: 30000,
+    enhancedRated: 1500,
+    modelHeroes: [13, 67],
+    fitPlayers: 1996,
+    fitSets: 16812,
+    metaPlayers: 380000,
+  },
   testCards: { all: 17000, rated: 160 },
   port: { sets: 5668, mismatches: 0 },
 };
@@ -142,8 +154,18 @@ test('the rows: Y1, either card and Y2 with SEs for random, 0.5.8 and 0.5.9, on 
 test('the heroes below by over 2 SE, and the ship result with the failed checks and margins', () => {
   const s = md().join('\n');
   assert.match(s, /\*\*Answer:\*\* 0\.5\.9's Y1 is below 0\.5\.8's by over 2 SE on Haze\./);
-  assert.match(s, /Haze had 400 Test sets, where 0\.5\.9 has 45\.0% and 0\.5\.8 60\.0%, so 0\.5\.9 is 15\.0 points below \(SE 3\.0\)\./);
-  assert.match(s, /Wraith had 250 Test sets, where 0\.5\.9 has 54\.0% and 0\.5\.8 55\.0%, so 0\.5\.9 is 1\.0 point below \(SE 3\.0\)\./);
+  assert.match(s, /2 heroes had 200 or more Test sets, and each is given with 0\.5\.9's Y1 minus 0\.5\.8's in points and its SE\./);
+  assert.match(s, /0\.5\.9 is below 0\.5\.8 by over 2 SE on Haze minus 15\.0 \(SE 3\.0\)\./);
+  assert.match(s, /It is within 2 SE on Wraith minus 1\.0 \(SE 3\.0\)\./);
+  assert.doesNotMatch(s, /It is above by over 2 SE/);
+  assert.deepEqual(
+    heroGroups([
+      { hero: 1, name: 'A', sets: 300, y058: 50, y059: 60, d: 10, se: 2, below: false },
+      { hero: 2, name: 'B', sets: 300, y058: 50, y059: 51, d: 1, se: 2, below: false },
+      { hero: 3, name: 'C', sets: 300, y058: 50, y059: 54, d: 4, se: 2, below: false },
+    ]),
+    ['It is within 2 SE on B 1.0 (SE 2.0) and C 4.0 (SE 2.0).', 'It is above by over 2 SE on A 10.0 (SE 2.0).'],
+  );
   assert.match(s, /\*\*Answer:\*\* 0\.5\.9 failed 3 of the three checks, so the version stays 0\.5\.8\./);
   assert.deepEqual(failedChecks(y), [
     'Y1 is 11.7 points below 0.5.8 where it had to be over 1.8 points above, 13.5 points short',
@@ -163,9 +185,14 @@ test('what 0.5.9 has a rate for, the re-rolls, your picks, and drafts 1 and 8 un
   const s = lines.join('\n');
   assert.match(
     s,
-    /0\.5\.9 has a pick rate for 24 of the 8,268 hero-cards offered to qualifying players on Fit and a win rate for 0 of the 4,069 hero-items they picked\./,
+    /0\.5\.9 has a pick rate for 24 of the 8,268 hero-cards offered to qualifying players on Fit and a win rate for 1,200 of the 4,069 hero-items qualifying players picked\./,
   );
-  assert.match(s, /retrained for the 2 heroes with 50 or more qualifying Fit winners: Haze and Paige\./);
+  assert.match(s, /retrained for the 2 heroes with 50 or more qualifying winners: Haze and Paige\./);
+  assert.match(
+    s,
+    /Pick rates count the 16,812 sets of 1,996 qualifying players in the Fit replays, and the other tables and the model count the picks of 380,000 qualifying players in every Street Brawl match from 29 November up to the first Test match\./,
+  );
+  assert.match(s, /The enemy, pair and enhanced tables have 30,000 rows, 15,000 rows and 1,500 rows with 50 picks\./);
   assert.match(s, /gave 0\.5\.8's exact call on 5668 of 5668 Test sets/);
   assert.match(s, /0\.5\.9 called a re-roll on 400 of 5,296 Test sets with a re-roll left, and the players rerolled 25\.0% of those/);
   // the user's takes: 0.5.7 and 0.5.8 put the first slot first (his card on neither); 0.5.9's tie holds Mystic Expansion and Spirit Burn

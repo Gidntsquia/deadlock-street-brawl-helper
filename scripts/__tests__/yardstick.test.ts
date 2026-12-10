@@ -225,7 +225,19 @@ const builds = (s058: Builds['s058'], s059: Builds['s059'], extra: Partial<Build
   s059,
   offers: () => 0,
   heroName: (id) => `hero ${id}`,
-  coverage: { cards: 0, cardsRated: 0, items: 0, itemsRated: 0, pairsRated: 0, vsRated: 0, enhancedRated: 0, modelHeroes: [] },
+  coverage: {
+    cards: 0,
+    cardsRated: 0,
+    items: 0,
+    itemsRated: 0,
+    pairsRated: 0,
+    vsRated: 0,
+    enhancedRated: 0,
+    modelHeroes: [],
+    fitPlayers: 0,
+    fitSets: 0,
+    metaPlayers: 0,
+  },
   ...extra,
 });
 const idsOf = (r: Reads): number[] => r.cards.map((c) => Number(c.name.slice(5)));

@@ -1,7 +1,7 @@
 # 0.5.9's build-fit model (plan R4): the same one-layer GRU next-pick model as scripts/train/train.py (same tokens,
 # network, batches, epochs and int8 packing, imported from it), trained per hero on the ordered picks of qualifying
-# high-elo winners in the Fit replays, which scripts/train/qualifying.ts writes to build/train/qual-seqs.json for
-# each hero with 50 or more of them. Reads no all-player file and fetches nothing.
+# high-elo winners of the drafts window's metadata below the first Test match, which scripts/train/qualifying.ts writes
+# to build/train/qual-seqs.json for each hero with 50 or more of them. Reads no all-player file and fetches nothing.
 #   python scripts/train/train-qual.py build/train/qual-seqs.json build/train/model-059.json   (npm run qualifying)
 import json, os, random, sys
 

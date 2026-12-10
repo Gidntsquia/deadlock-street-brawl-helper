@@ -360,6 +360,10 @@ export interface Yardstick {
     vsRated: number;
     enhancedRated: number;
     modelHeroes: number[];
+    /** Where the counts come from: qualifying player-matches and sets of the Fit replays (offers), qualifying player-matches of the metadata below the first Test match (picks). */
+    fitPlayers: number;
+    fitSets: number;
+    metaPlayers: number;
   };
   /** Test cards (one per card of a scored set) that 0.5.9 has a pick rate for. */
   testCards: { all: number; rated: number };
@@ -605,6 +609,12 @@ async function main(): Promise<void> {
     console.log(`no qualifying tables at ${QUALIFYING}: run npm run qualifying first`);
     process.exit(1);
   }
+  // R10: the tables must come from this split, the pick tables stopping below its first Test match
+  const { fit, test } = splitMatches(ds.map((d) => d.m));
+  if (tables.fit.length !== fit.size || tables.fit.some((m) => !fit.has(m)) || tables.metaBefore !== Math.min(...test)) {
+    console.log(`the tables at ${QUALIFYING} come from another split of the drafts: run npm run qualifying again`);
+    process.exit(1);
+  }
   const model = existsSync(join(ROOT, 'data', 'model.json')) ? JSON.parse(readFileSync(join(ROOT, 'data', 'model.json'), 'utf8')) : null;
   const images = slimData(full).images;
   const t = Date.now();
@@ -617,7 +627,13 @@ async function main(): Promise<void> {
     },
     offers: (hero, c) => offersOf(tables, hero, c),
     heroName: (id) => full.heroes.find((h: any) => h.id === id)?.name ?? `hero ${id}`,
-    coverage: { ...coverage(tables), modelHeroes: Object.keys(b.model?.heroes ?? {}).map(Number) },
+    coverage: {
+      ...coverage(tables),
+      modelHeroes: Object.keys(b.model?.heroes ?? {}).map(Number),
+      fitPlayers: tables.players,
+      fitSets: tables.sets,
+      metaPlayers: tables.metaPlayers,
+    },
   });
   writeFileSync(YARDSTICK, JSON.stringify(y, null, 1) + '\n');
   console.log(
