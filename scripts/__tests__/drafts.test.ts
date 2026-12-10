@@ -2,13 +2,17 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fullData } from '../slim.ts';
 import {
   TICKS_ASSUMED,
   boundedOrder,
+  clustersOf,
+  creditSets,
   earlierGames,
   hexU32,
-  markSets,
+  markRerolls,
   marksOf,
+  pairPawns,
   rankMatches,
   readMatch,
   setsOf,
@@ -17,16 +21,131 @@ import {
   type DemoRow,
   type DraftSet,
   type MetaPlayer,
+  type PawnSets,
+  type Purchase,
 } from '../train/drafts.ts';
+import { gameFactsOf } from '../train/yardstick.ts';
 
 const FIX = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'match-149525546.json'), 'utf8')) as {
   match: number;
   win: number;
   rows: DemoRow[];
-  players: { hero: number; team: number; slot: number; items: [number, number, number, number][] }[];
+  players: { hero: number; team: number; slot: number; items: Purchase[] }[];
 };
 const players: MetaPlayer[] = FIX.players.map((p) => ({ acc: 0, ...p }));
 const facts = () => ({ badge: null, games: 0, wins: 0, earlier: 0 });
+const { draftable } = gameFactsOf(fullData());
+const read = (rows = FIX.rows) => readMatch({ m: FIX.match, t: 0, dur: 0, win: FIX.win }, players, rows, facts, draftable);
+
+/**
+ * The saved match read by hand from the plan's rules (a separate Python reading of the fixture, not this code): per hero,
+ * the pawn and each set in tick order as [set id, choice, kept card, round]; the round where the kept card is known.
+ */
+const HAND: Record<number, { pawn: number; sets: [number, number, number | null, number | null][] }> = {
+  65: {
+    pawn: 68,
+    sets: [
+      [25, 3, 2095565695, 1],
+      [39, 2, 1144549437, 2],
+      [46, 3, null, null],
+      [49, 3, 865958998, 2],
+      [66, 2, 1282141666, 3],
+      [70, 3, 800008313, 3],
+      [96, 2, 3791587546, 4],
+      [101, 3, null, null],
+      [106, 3, 630839635, 4],
+    ],
+  },
+  11: {
+    pawn: 69,
+    sets: [
+      [47, 1, 112198670, 2],
+      [52, 2, 630839635, 2],
+      [54, 3, 2717651715, 2],
+      [67, 2, 343572757, 3],
+      [71, 3, null, null],
+      [100, 2, 1804594021, 4],
+      [105, 3, 3331811235, 4],
+    ],
+  },
+  1: {
+    pawn: 70,
+    sets: [
+      [26, 2, 2603935618, 1],
+      [28, 3, 2739107182, 1],
+      [55, 2, 811521119, 2],
+      [56, 3, 3144988365, 2],
+      [78, 2, 4075861416, 3],
+      [80, 3, 3696726732, 3],
+      [107, 2, null, null],
+      [108, 2, 1282141666, 5],
+      [109, 3, 1055679805, 5],
+    ],
+  },
+  4: {
+    pawn: 72,
+    sets: [
+      [40, 1, 3970837787, 2],
+      [45, 2, 1932939246, 2],
+      [51, 3, null, null],
+      [53, 3, 3294954488, 2],
+      [72, 2, 395944548, 3],
+      [75, 3, 865846625, 3],
+      [93, 2, 2947183272, 4],
+      [99, 3, 3577481646, 4],
+    ],
+  },
+  78: {
+    pawn: 74,
+    sets: [
+      [27, 3, 619484391, 1],
+      [42, 2, 1193964439, 2],
+      [44, 3, 2519598785, 2],
+      [73, 2, 1102081447, 3],
+      [76, 3, null, null],
+      [95, 2, 2121044373, 4],
+      [104, 3, 343572757, 4],
+    ],
+  },
+  87: {
+    pawn: 77,
+    sets: [
+      [37, 2, 2717651715, 2],
+      [50, 3, 1193964439, 2],
+      [69, 2, null, null],
+      [74, 2, 3696726732, 3],
+      [77, 3, 3361811174, 3],
+      [94, 2, null, null],
+      [98, 2, 334300056, 4],
+      [103, 3, 3977876567, 4],
+    ],
+  },
+  85: {
+    pawn: 78,
+    sets: [
+      [38, 2, 1193964439, 2],
+      [48, 3, 2121044373, 2],
+      [79, 1, 1235347618, 3],
+      [81, 2, 1152158042, 3],
+      [82, 3, 343572757, 3],
+      [91, 2, 2617435668, 4],
+      [102, 3, null, null],
+    ],
+  },
+  72: {
+    pawn: 79,
+    sets: [
+      [41, 2, 2095565695, 2],
+      [43, 3, 2417568017, 2],
+      [65, 2, 865846625, 3],
+      [68, 3, 3812615317, 3],
+      [92, 2, 1009965641, 4],
+      [97, 3, 951866250, 4],
+    ],
+  },
+};
+/** The sets of the hand reading with no option bought in their window and a set of other options next at the same rr. */
+const HAND_REROLLED = ['65:46', '65:101', '1:107', '4:51', '87:69', '87:94'];
 
 test('demo hex strings read as uint32 little-endian', () => {
   assert.equal(hexU32('4f91272900000000'), 690458959);
@@ -43,37 +162,58 @@ test('the marks: badge 70, or 55% over 100 games; 10 earlier games on the hero b
   assert.equal(earlierGames([5, 9, 10, 11, 20], 11), 3);
 });
 
-test('a saved demo result and metadata: the kept card of every set of one player, each bought as its set closed', () => {
-  const d = readMatch({ m: FIX.match, t: 0, dur: 0, win: FIX.win }, players, FIX.rows, facts);
+test('the saved match: player, kept card, round and choice of every set, as read by hand (R10 to R14)', () => {
+  const d = read();
   assert.equal(d.tickRate, TICKS_ASSUMED);
-  assert.equal(d.tickAssumed, true);
-  // every pawn matched to a different player
-  assert.equal(new Set(d.players.map((p) => p.pawn)).size, 8);
-  const p = d.players.find((x) => x.hero === 72)!;
-  assert.equal(p.pawn, 79);
+  // R11: the median over paired sets with exactly one option bought of purchase time minus last tick / 64
+  assert.equal(d.offset, 29.4765625);
+  assert.equal(d.players.length, 8);
+  for (const p of d.players) {
+    const want = HAND[p.hero];
+    assert.equal(p.pawn, want.pawn, `hero ${p.hero}`);
+    assert.equal(p.out, null);
+    const sets = [...p.sets].sort((a, b) => a.t0 - b.t0);
+    assert.deepEqual(
+      sets.map((s) => [s.id, s.choice, s.kept, s.kept === null ? null : s.round]),
+      want.sets,
+      `hero ${p.hero}`,
+    );
+    for (const s of sets) assert.equal(s.rer, HAND_REROLLED.includes(`${p.hero}:${s.id}`) ? 'yes' : 'no', `hero ${p.hero} set ${s.id}`);
+  }
+  // a set with no kept card takes the round of the next set of its replay round: hero 4's rerolled set 51 is in round 2
+  const h4 = d.players.find((x) => x.hero === 4)!;
+  assert.equal(h4.sets.find((s) => s.id === 51)!.round, 2);
+  // a set with an empty slot keeps its two cards; seconds on screen at 64 ticks a second
+  const h72 = d.players.find((x) => x.hero === 72)!;
+  assert.deepEqual(h72.sets.find((s) => s.id === 97)!.o, [1152158042, 951866250, 0]);
+  assert.equal(h72.sets.find((s) => s.id === 41)!.s, (17097 - 16894) / 64);
+});
+
+test('a twice-offered card is kept only in the set whose window holds its purchase', () => {
+  const d = read();
+  // hero 4: card 395944548 offered in set 51 (round 2) and set 72 (round 3), bought at 449 s, inside set 72's window
+  const h4 = d.players.find((x) => x.hero === 4)!;
+  const twice = h4.sets.filter((s) => s.o.includes(395944548));
   assert.deepEqual(
-    p.sets.map((s) => [s.r, s.rr, s.kept]),
+    twice.map((s) => [s.id, s.kept]),
     [
-      [2, 2, 2095565695],
-      [2, 1, 2417568017],
-      [3, 2, 865846625],
-      [3, 1, 3812615317],
-      [4, 2, 1009965641],
-      [4, 1, 951866250],
+      [51, null],
+      [72, 395944548],
     ],
   );
-  assert.ok(p.sets.every((s) => s.rer === 'no'));
-  // the kept card was bought as its set closed: game time = last tick / 64 + the same offset in every round
-  const offsets = p.sets.map((s) => p.items.find((i) => i[1] === s.kept)![0] - s.t1 / 64);
-  assert.ok(Math.max(...offsets) - Math.min(...offsets) < 6, offsets.join());
-  // a set with an empty slot keeps its two cards
-  assert.deepEqual(p.sets[5].o, [1152158042, 951866250, 0]);
-  // seconds on screen at 64 ticks a second
-  assert.equal(p.sets[0].s, (17097 - 16894) / 64);
+  // hero 85: card 3261353684 offered in sets 38 and 48 of round 2, bought at 680 s in round 4: kept in neither
+  const h85 = d.players.find((x) => x.hero === 85)!;
+  assert.deepEqual(
+    h85.sets.filter((s) => s.o.includes(3261353684)).map((s) => [s.id, s.kept]),
+    [
+      [38, 1193964439],
+      [48, 2121044373],
+    ],
+  );
 });
 
 test('rounds are shared by all pawns: the same round number for sets dealt at the same time', () => {
-  const d = readMatch({ m: FIX.match, t: 0, dur: 0, win: FIX.win }, players, FIX.rows, facts);
+  const d = read();
   for (const p of d.players) for (const s of p.sets) assert.equal(s.r, s.t0 < 5000 ? 1 : s.t0 < 20000 ? 2 : s.t0 < 30000 ? 3 : 4);
 });
 
@@ -109,92 +249,121 @@ test('a pawn whose draft drops out for a few seconds stays in its round; rr goin
   assert.deepEqual(r, { 1: 1, 7: 1, 10: 1, 4: 2, 13: 2, 16: 3 });
 });
 
-const set = (r: number, rr: number, id: number, o: number[]): DraftSet => ({
+const set = (r: number, rr: number, id: number, o: number[], t0 = id * 640): DraftSet => ({
   r,
   rr,
   id,
   o,
   rare: [false, false, false],
   ub: [2, 2, 2],
-  t0: id * 100,
-  t1: id * 100 + 99,
-  s: 0,
+  t0,
+  t1: t0 + 320,
+  s: 5,
   z: false,
+  choice: 4 - rr,
+  round: null,
+  credit: 0,
   kept: null,
+  kt: null,
   rer: 'no',
 });
 
-test('a made-up re-roll: a new id at the same rr with no option held is rerolled; a pick (rr down) is not', () => {
-  const sets = [set(1, 3, 1, [11, 12, 13]), set(1, 3, 2, [14, 15, 16]), set(1, 2, 3, [17, 18, 19]), set(2, 3, 4, [21, 22, 23])];
-  markSets(sets, new Set([15, 18, 22]));
-  assert.deepEqual(
-    sets.map((s) => [s.kept, s.rer]),
+test('a purchase in two windows counts for the later-opened set; two options bought in one window leave it unknown', () => {
+  // windows at offset 0: set 1 from 10 s to 25 s, set 2 from 12 s to 27 s; card 7 is in both and bought at 20 s
+  const sets = [set(1, 3, 1, [7, 8, 9], 640), set(1, 2, 2, [7, 10, 11], 768), set(1, 1, 3, [12, 13, 14], 3200)];
+  creditSets(
+    sets,
     [
-      [null, 'yes'],
-      [15, 'no'],
-      [18, 'no'],
-      [22, 'no'],
+      [20, 7, 0, 0],
+      [52, 12, 0, 0],
+      [53, 13, 0, 0],
+      [99, 8, 0, 0],
+    ],
+    0,
+  );
+  assert.deepEqual(
+    sets.map((s) => [s.credit, s.kept, s.kt]),
+    [
+      [0, null, null],
+      [1, 7, 20],
+      [2, null, null],
     ],
   );
-  // a set whose card the player holds is not rerolled even when the next set has the same rr
-  const held = [set(1, 2, 1, [11, 12, 13]), set(1, 2, 2, [14, 15, 16])];
-  markSets(held, new Set([12, 15]));
-  assert.deepEqual(
-    held.map((s) => s.rer),
-    ['no', 'no'],
-  );
-  // none or two options held: kept unknown
-  const two = [set(1, 1, 1, [11, 12, 13])];
-  markSets(two, new Set([11, 12]));
-  assert.equal(two[0].kept, null);
 });
 
-test('a round with more than two rerolled sets marks all its sets unknown', () => {
-  const sets = [
-    set(1, 3, 1, [1, 2, 3]),
-    set(1, 3, 2, [4, 5, 6]),
-    set(1, 3, 3, [7, 8, 9]),
-    set(1, 3, 4, [10, 11, 12]),
-    set(1, 2, 5, [13, 14, 15]),
-    set(2, 3, 6, [16, 17, 18]),
-  ];
-  markSets(sets, new Set([10, 13, 16]));
+test('a made-up re-roll: no purchase credited, then other options at the same rr; a pick (rr down) is not one', () => {
+  const sets = [set(1, 3, 1, [11, 12, 13]), set(1, 3, 2, [14, 15, 16]), set(1, 2, 3, [17, 18, 19]), set(2, 2, 4, [21, 22, 23]), set(2, 1, 5, [24, 25, 26])];
+  sets[1].credit = 1;
+  markRerolls(sets);
   assert.deepEqual(
     sets.map((s) => s.rer),
-    ['unknown', 'unknown', 'unknown', 'unknown', 'unknown', 'no'],
+    ['yes', 'no', 'no', 'no', 'no'],
   );
+  // the same options again at the same rr is no re-roll
+  const same = [set(1, 2, 1, [1, 2, 3]), set(1, 2, 2, [3, 2, 1])];
+  markRerolls(same);
+  assert.equal(same[0].rer, 'no');
 });
 
-test('the saved match: a made-up re-roll put into the demo rows is marked', () => {
-  // pawn 79 (hero 72) round 3, first set: a set dealt before it at the same rr with cards he does not hold
+test('the saved match: a made-up re-roll put into the demo rows is marked, and the next set keeps its card', () => {
+  // pawn 79 (hero 72), round 3, first set: a set dealt just before it at the same rr with cards he never bought
   const rows = FIX.rows.map((r) => ({ ...r }));
   const first = rows.find((r) => r.entity_index === 79 && hexU32(r.id) === 65)!;
   const t = first.t0;
   first.t0 = t + 100;
   rows.push({ ...first, id: 'ff00000000000000', items: ['01000000', '02000000', '03000000'], t0: t, t1: t + 99 });
-  const d = readMatch({ m: FIX.match, t: 0, dur: 0, win: FIX.win }, players, rows, facts);
-  const p = d.players.find((x) => x.hero === 72)!;
-  const r3 = p.sets.filter((s) => s.r === 3);
+  const p = read(rows).players.find((x) => x.hero === 72)!;
+  const r3 = p.sets.filter((s) => s.r === 3).sort((a, b) => a.t0 - b.t0);
   assert.deepEqual(
-    r3.map((s) => [s.id, s.rer, s.kept]),
+    r3.map((s) => [s.id, s.rer, s.kept, s.choice, s.round]),
     [
-      [255, 'yes', null],
-      [65, 'no', 865846625],
-      [68, 'no', 3812615317],
+      [255, 'yes', null, 2, 3],
+      [65, 'no', 865846625, 2, 3],
+      [68, 'no', 3812615317, 3, 3],
     ],
   );
+});
+
+test('pawns pair by the assignment matching the most option ids; a pawn under 3 or paired two ways is left out', () => {
+  const pawn = (n: number, o: number[]): PawnSets => ({ pawn: n, sets: [set(1, 2, n, o)] });
+  // pawn 1 matches player 0 on 4 ids; pawn 2 matches player 1 on 2 ids (under 3); pawn 3 holds the same ids as players 2 and 3
+  const r = pairPawns(
+    [pawn(1, [1, 2, 3, 4]), pawn(2, [5, 6, 0]), pawn(3, [7, 8, 9])],
+    [
+      [1, 2, 3, 4, 5],
+      [5, 6],
+      [7, 8, 9],
+      [7, 8, 9],
+    ],
+  );
+  assert.equal(r.pawnOf.get(0)?.pawn, 1);
+  assert.equal(r.why.get(1), 'pawn under 3');
+  assert.equal(r.why.get(2), 'pawn two ways');
+  assert.equal(r.why.get(3), 'pawn two ways');
+});
+
+test('rounds: draftable purchases split at gaps over 25 s; a player with over 5 is left out', () => {
+  assert.deepEqual(clustersOf([10, 30, 56, 100, 125, 151]), [
+    [10, 30],
+    [56, 56],
+    [100, 125],
+    [151, 151],
+  ]);
+  // hero 72 with two more lone purchases of a draftable card far from the others: 6 clusters
+  const extra = FIX.players.find((p) => p.hero === 72)!.items.find((i) => draftable(i[1]))!;
+  const more = players.map((p) => (p.hero === 72 ? { ...p, items: [...p.items, [900, extra[1], 0, 0] as Purchase, [1000, extra[1], 0, 0] as Purchase] } : p));
+  const d = readMatch({ m: FIX.match, t: 0, dur: 0, win: FIX.win }, more, FIX.rows, facts, draftable);
+  const p = d.players.find((x) => x.hero === 72)!;
+  assert.equal(p.rounds, 6);
+  assert.equal(p.out, 'over 5 rounds');
 });
 
 test('a tick-rate column is used when the result has one', () => {
   assert.deepEqual(tickRateOf([{ tick_rate: 30 } as unknown as DemoRow]), { rate: 30, assumed: false });
   assert.deepEqual(tickRateOf(FIX.rows), { rate: 64, assumed: true });
-  const d = readMatch(
-    { m: FIX.match, t: 0, dur: 0, win: FIX.win },
-    players,
-    FIX.rows.map((r) => ({ ...r, tick_rate: 32 })),
-    facts,
-  );
-  const s = d.players.find((x) => x.hero === 72)!.sets[0];
+  const s = read(FIX.rows.map((r) => ({ ...r, tick_rate: 32 })))
+    .players.flatMap((x) => x.sets)
+    .find((x) => x.id === 41 && x.t0 === 16894)!;
   assert.equal(s.s, (17097 - 16894) / 32);
 });
 

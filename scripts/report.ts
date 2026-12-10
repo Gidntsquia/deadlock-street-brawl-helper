@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { callFor, gradesOf, imbueStats, itemByName, suggestImbue, withPopularity, withRules, type Call, type Reads, type Rules } from '../src/draft/core.ts';
 import type { ModelFile } from '../src/draft/model.ts';
-import { PLAN_DRAFTS, highEloMd } from './report-drafts.ts';
+import { MAX_HIGH_ELO_SCREENS, PLAN_DRAFTS, highEloScreens, screensMd, type Screen } from './report-drafts.ts';
 import { readYardstick } from './train/yardstick.ts';
 import { asPlayed, asPlayedMd, choicesOf, draftMd, savedChoices, type CallAs } from './report-057.ts';
 import { before05, extra05, extra05Lines, gapMd, infernusTable, modelLines, type Extra05 } from './report-05.ts';
@@ -489,6 +489,28 @@ export function pipVerdict(a: Analysis): string {
 }
 const cell = (s: string): string => s.replace(/\|/g, '/').replace(/\n/g, ' ');
 /** REPORT.md: the verdict lines, then every draft. */
+/**
+ * The High-elo drafts screens (plan R15) and the date of the yardstick run they show. The log the plan names may be kept
+ * only under plans/ (gitignored); its drafts 1 and 8 are read from there then.
+ */
+export function highElo(as: CallAs = callAs, logsDir = process.env.SBH_LOGS ?? join(ROOT, 'logs')): { screens: Screen[]; date: string } {
+  const saved = savedChoices(logsDir, parseLog);
+  full ??= fullData();
+  const names = {
+    hero: (id: number) => full!.heroes.find((h) => h.id === id)?.name ?? `hero ${id}`,
+    itemId: (n: string) => itemByName(full!.items, n)?.id ?? null,
+  };
+  const planLog = join(ROOT, 'plans', PLAN_DRAFTS.log);
+  const withPlan =
+    saved.some((c) => c.log === PLAN_DRAFTS.log) || !existsSync(planLog)
+      ? saved
+      : [...saved, ...choicesOf(parseLog(readFileSync(planLog, 'utf8')), PLAN_DRAFTS.log)];
+  const y = readYardstick();
+  const screens = highEloScreens(y, withPlan, as, names);
+  if (screens.length > MAX_HIGH_ELO_SCREENS) throw new Error(`${screens.length} high-elo screens`);
+  return { screens, date: (y?.made ?? etStamp(new Date())).slice(0, 10) };
+}
+
 export function reportMd(a: Analysis, source: string, when: string, as: CallAs = callAs, logsDir = process.env.SBH_LOGS ?? join(ROOT, 'logs')): string {
   const out = [`# SB helper ${VERSION} report`, '', `Read from \`${source}\` at ${when}.`, ''];
   if (!a.lines) return out.concat([NO_LINES, '']).join('\n');
@@ -507,18 +529,8 @@ export function reportMd(a: Analysis, source: string, when: string, as: CallAs =
   }
   out.push('', '## Picks that differed from the advice', '', ...differedMd(a), '');
   const saved = savedChoices(logsDir, parseLog);
-  full ??= fullData();
-  const names = {
-    hero: (id: number) => full!.heroes.find((h) => h.id === id)?.name ?? `hero ${id}`,
-    itemId: (n: string) => itemByName(full!.items, n)?.id ?? null,
-  };
-  // the log the plan names may be kept only under plans/ (gitignored); its drafts 1 and 8 are read from there then
-  const planLog = join(ROOT, 'plans', PLAN_DRAFTS.log);
-  const withPlan =
-    saved.some((c) => c.log === PLAN_DRAFTS.log) || !existsSync(planLog)
-      ? saved
-      : [...saved, ...choicesOf(parseLog(readFileSync(planLog, 'utf8')), PLAN_DRAFTS.log)];
-  out.push('## High-elo drafts', '', ...highEloMd(readYardstick(), withPlan, as, names), '');
+  const he = highElo(as, logsDir);
+  out.push(...screensMd(he.screens, he.date, 2), '');
   out.push('## 0.5.8: calls as played, 0.5.7 and 0.5.8 side by side', '', ...asPlayedMd(asPlayed(saved, as, [7, 8])), '');
   out.push(`## 0.5.8: draft ${PLAN_058.draft} of ${PLAN_058.log}`, '', ...draftMd(saved, PLAN_058.log, PLAN_058.draft, as, [7, 8]), '');
   out.push('## 0.5.7: calls as played, 0.5.6 and 0.5.7 side by side', '', ...asPlayedMd(asPlayed(saved, as)), '');
@@ -617,6 +629,8 @@ export function writeReport(
   const a = analyse(text === null ? [] : parseLog(text), engine, lookup);
   writeFileSync(mdPath, reportMd(a, source, `${etStamp(new Date())} ET`));
   mkdirSync(outDir, { recursive: true });
+  const he = highElo();
+  writeFileSync(join(outDir, 'high-elo-drafts.md'), screensMd(he.screens, he.date).join('\n'));
   for (const f of readdirSync(outDir)) if (/^screen-\d+/.test(f)) rmSync(join(outDir, f));
   const sc = screens(a);
   if (sc.length > MAX_SCREENS) throw new Error(`${sc.length} screens`);

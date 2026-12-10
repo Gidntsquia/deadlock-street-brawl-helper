@@ -9,18 +9,8 @@ import { join } from 'node:path';
 import { gunzipSync, gzipSync, zstdDecompressSync } from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { ROOT, etStamp } from '../lib.ts';
-import {
-  boundedOrder,
-  earlierGames,
-  isHigh,
-  marksOf,
-  readMatch,
-  waitBeforePost,
-  HERO_GAMES_MIN,
-  type DemoRow,
-  type DraftMatch,
-  type MetaPlayer,
-} from './drafts.ts';
+import { boundedOrder, isHigh, marksOf, waitBeforePost, HERO_GAMES_MIN, type DemoRow, type MetaPlayer } from './drafts.ts';
+import { earlierFrom, readCaches, writeDrafts } from './drafts-read.ts';
 
 const API = 'https://api.deadlock-api.com/v1';
 /** R3: 2026-11-29 00:00 ET to 2026-12-07 00:00 ET (EST, UTC-5). */
@@ -145,8 +135,6 @@ interface AccountStats {
   /** hero id -> [games below the window's first match id, then the hero's match ids from there up to the window's last] */
   heroes: Record<string, number[]>;
 }
-/** Earlier games on a hero from the kept form: the count below the window plus the ids inside it below this match. */
-export const earlierFrom = (kept: number[] | undefined, m: number): number => (kept?.length ? kept[0] + earlierGames(kept.slice(1), m) : 0);
 
 /** Step 2: Street Brawl hero stats of every account, 200 per call, 4 calls at once. Keeps games, wins and per hero the count of ids below the window and the ids inside it. */
 async function heroStats(accounts: number[], lo: number, hi: number): Promise<Map<number, AccountStats>> {
@@ -302,11 +290,6 @@ export async function demo(m: number): Promise<DemoResult> {
   }
 }
 
-function writeOut(lines: DraftMatch[]): void {
-  writeFileSync(OUT + '.part', gzipSync(lines.map((l) => JSON.stringify(l)).join('\n') + '\n'));
-  renameSync(OUT + '.part', OUT);
-}
-
 async function main(): Promise<void> {
   mkdirSync(DEMO, { recursive: true });
   log(`start: window ${etStamp(new Date(FROM * 1000))} to ${etStamp(new Date(TO * 1000))} ET, ${WANT} matches wanted`);
@@ -350,19 +333,10 @@ async function main(): Promise<void> {
     order.list.map((o) => [o.m, o.q]),
   );
   log(`ranked: first ${order.list[0]?.q} qualifying, 500th ${order.list[Math.min(499, order.list.length - 1)]?.q}, ${SPARE}th ${order.list.at(-1)?.q}`);
-  const winById = new Map(win.map((w) => [w.m, w]));
-
-  const lines: DraftMatch[] = [];
+  let ok = 0;
   let k = 0;
   let items: Record<string, MetaPlayer[]> = {};
-  const build = (m: number, r: DemoResult): DraftMatch => {
-    const w = winById.get(m)!;
-    return readMatch({ m, t: w.t, dur: w.dur, win: w.win }, items[m], r.rows ?? [], (p) => {
-      const s = hs.get(p.acc);
-      return { badge: ranks.get(p.acc) ?? null, games: s?.games ?? 0, wins: s?.wins ?? 0, earlier: earlier(p.acc, p.hero, m) };
-    });
-  };
-  while (lines.length < WANT && k < order.list.length) {
+  while (ok < WANT && k < order.list.length) {
     const m = order.list[k++].m;
     if (!(m in items)) {
       const next = order.list.slice(k - 1, k - 1 + 400).map((o) => o.m);
@@ -378,17 +352,18 @@ async function main(): Promise<void> {
       r = await demo(m);
       writeGz(demoFile(m), r);
       rmSync(PENDING, { force: true });
-      log(
-        `match ${m}: ${r.status}${r.rows ? `, ${r.rows.length} rows` : ''}${r.error ? ` (${r.error})` : ''}; ${lines.length + (r.status === 'ok' ? 1 : 0)} of ${WANT}`,
-      );
+      log(`match ${m}: ${r.status}${r.rows ? `, ${r.rows.length} rows` : ''}${r.error ? ` (${r.error})` : ''}; ${ok + (r.status === 'ok' ? 1 : 0)} of ${WANT}`);
     }
-    if (r.status !== 'ok') continue;
-    lines.push(build(m, r));
-    if (lines.length % 25 === 0) writeOut(lines);
+    if (r.status === 'ok') ok++;
   }
-  writeOut(lines);
-  const skipped = readdirSync(DEMO).length - lines.length;
-  log(`done: ${lines.length} matches in ${OUT} (${skipped} without a demo or items, replaced by the next in rank)`);
+  // the drafts file is read from the caches just written, the same way npm run drafts:read reads them
+  const { fullData } = await import('../slim.ts');
+  const { gameFactsOf } = await import('./yardstick.ts');
+  const read = readCaches(DIR, gameFactsOf(fullData()).draftable, WANT);
+  if (read.missing.length) throw new Error(`cache files missing after the fetch: ${read.missing.join(', ')}`);
+  writeDrafts(read.lines, OUT);
+  const skipped = readdirSync(DEMO).length - read.lines.length;
+  log(`done: ${read.lines.length} matches in ${OUT} (${skipped} without a demo or items, replaced by the next in rank)`);
 }
 
 if (process.argv[1]?.endsWith('drafts-fetch.ts')) await main();
