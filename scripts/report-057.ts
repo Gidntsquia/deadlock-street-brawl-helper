@@ -87,6 +87,19 @@ const cell = (s: string): string => s.replace(/\|/g, '/').replace(/\n/g, ' ');
 const nums = (c: Call): string => c.plates.map((p) => (p.score === null ? '?' : p.score.toFixed(2))).join(', ');
 const cards = (r: Reads): string => r.cards.map((c) => c.name + (c.enhanced ? ' (enhanced)' : '')).join(', ');
 
+/** One choice the same in any log that holds it: its time, hero, cards and what was done. */
+export const choiceKey = (c: Choice): string => `${c.at}|${c.reads.hero}|${cards(c.reads)}|${c.did}`;
+
+/**
+ * The saved choices with a log kept elsewhere (the plan's, under plans/) added once: a choice both hold takes the named
+ * log's name and draft number, so the named log's drafts are found by name even when a saved log is a longer copy of it.
+ */
+export function withNamedLog(saved: Choice[], named: Choice[]): Choice[] {
+  const byKey = new Map(named.map((c) => [choiceKey(c), c]));
+  const have = new Set(saved.map(choiceKey));
+  return [...saved.map((c) => byKey.get(choiceKey(c)) ?? c), ...named.filter((c) => !have.has(choiceKey(c)))];
+}
+
 /** Every console log kept in `dir`, oldest first, as its choices; a choice two logs both hold counts once. */
 export function savedChoices(dir: string, parse: (text: string) => Line[]): Choice[] {
   const out: Choice[] = [];
@@ -95,7 +108,7 @@ export function savedChoices(dir: string, parse: (text: string) => Line[]): Choi
   for (const f of readdirSync(dir).sort()) {
     if (!/^console-.*\.log$/.test(f)) continue;
     for (const c of choicesOf(parse(readFileSync(join(dir, f), 'utf8')), f)) {
-      const key = `${c.at}|${c.reads.hero}|${cards(c.reads)}|${c.did}`;
+      const key = choiceKey(c);
       if (seen.has(key)) continue;
       seen.add(key);
       out.push(c);

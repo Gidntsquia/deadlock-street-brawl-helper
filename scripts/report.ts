@@ -12,7 +12,7 @@ import type { ModelFile } from '../src/draft/model.ts';
 import { MAX_HIGH_ELO_SCREENS, PLAN_DRAFTS, highEloScreens, screensMd, type Call059, type Screen } from './report-drafts.ts';
 import { call059, load059, type Build059 } from './train/score059.ts';
 import { readYardstick } from './train/yardstick.ts';
-import { asPlayed, asPlayedMd, choicesOf, draftMd, savedChoices, type CallAs } from './report-057.ts';
+import { asPlayed, asPlayedMd, choicesOf, draftMd, savedChoices, withNamedLog, type CallAs } from './report-057.ts';
 import { before05, extra05, extra05Lines, gapMd, infernusTable, modelLines, type Extra05 } from './report-05.ts';
 import { CITADEL, ROOT, VERSION, etStamp } from './lib.ts';
 import { fullData, fullInput, slimData, type FullData } from './slim.ts';
@@ -515,10 +515,11 @@ export function highElo(
     itemId: (n: string) => itemByName(full!.items, n)?.id ?? null,
   };
   const planLog = join(ROOT, 'plans', PLAN_DRAFTS.log);
+  // the plan's log may also be kept in logs/ inside a longer copy of the same game session: its choices count once
   const withPlan =
     saved.some((c) => c.log === PLAN_DRAFTS.log) || !existsSync(planLog)
       ? saved
-      : [...saved, ...choicesOf(parseLog(readFileSync(planLog, 'utf8')), PLAN_DRAFTS.log)];
+      : withNamedLog(saved, choicesOf(parseLog(readFileSync(planLog, 'utf8')), PLAN_DRAFTS.log));
   const y = readYardstick();
   const screens = highEloScreens(y, withPlan, as, as059, names);
   if (screens.length > MAX_HIGH_ELO_SCREENS) throw new Error(`${screens.length} high-elo screens`);

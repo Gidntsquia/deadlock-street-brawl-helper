@@ -57,16 +57,24 @@ const firstText = (c: Call): string => {
   return t.length > 1 ? `${list(t)} tie for first` : `${t[0] ?? 'no card'} comes first`;
 };
 
-/** R7: the heroes in three sentences, below by over 2 SE, within 2 SE and above by over 2 SE, each with its difference and SE. */
+/** R7: the heroes in up to four sentences (below by over 2 SE, below within 2 SE, above or level within 2 SE, above by over
+ * 2 SE), each hero with how many points 0.5.9's Y1 is from 0.5.8's and its SE in brackets, so that 24 heroes fit one phone
+ * screen; a hero without a number is left out. */
 export function heroGroups(hs: HeroLine[]): string[] {
-  const one = (h: HeroLine): string => `${h.name} ${withSe(h.d, h.se, '')}`;
-  const groups: [string, HeroLine[]][] = [
-    ['0.5.9 is below 0.5.8 by over 2 SE on', hs.filter((h) => h.below)],
-    ['It is within 2 SE on', hs.filter((h) => !h.below && h.d !== null && h.se !== null && h.d <= 2 * h.se)],
-    ['It is above by over 2 SE on', hs.filter((h) => h.d !== null && h.se !== null && h.d > 2 * h.se)],
+  const known = hs.filter((h): h is HeroLine & { d: number; se: number } => h.d !== null && h.se !== null);
+  const one = (h: { name: string; d: number; se: number }): string => `${h.name} ${f1(Math.abs(h.d))} (${f1(h.se)})`;
+  const under = (h: { d: number }): boolean => h.d < 0 && f1(-h.d) !== '0.0';
+  const groups: [string, { name: string; d: number; se: number }[]][] = [
+    ['0.5.9 is below 0.5.8 by over 2 SE on', known.filter((h) => h.below)],
+    ['It is below within 2 SE on', known.filter((h) => !h.below && under(h))],
+    ['It is above or level within 2 SE on', known.filter((h) => !under(h) && h.d <= 2 * h.se)],
+    ['It is above by over 2 SE on', known.filter((h) => h.d > 2 * h.se)],
   ];
   return groups.filter(([, xs]) => xs.length).map(([lead, xs]) => `${lead} ${list(xs.map(one))}.`);
 }
+
+/** More heroes than this below 0.5.8 are counted, not named, in an Answer and in the ship check; the hero screen's lines name them all. */
+const NAMED = 4;
 
 /** 0.5.9's call on a logged draft (scripts/train/score059.ts); null without the qualifying tables or for an unknown hero. */
 export type Call059 = (reads: Reads) => Call | null;
@@ -109,7 +117,12 @@ export function failedChecks(y: Yardstick): string[] {
         ? 'On Y2, 0.5.9 could not be measured, so this check failed'
         : `On Y2, 0.5.9 is ${versus(s.y2.d)} 0.5.8 where it could not be below, so this check failed by ${pts(-s.y2.d)}`,
     );
-  if (!s.heroes.ok) out.push(`${list(s.heroes.named)} ${s.heroes.named.length === 1 ? 'is' : 'are'} below 0.5.8 by over 2 SE, so this check failed`);
+  if (!s.heroes.ok)
+    out.push(
+      s.heroes.named.length > NAMED
+        ? `${s.heroes.named.length} of the ${y.perHero.length} heroes with ${y.minHeroSets} or more Test sets are below 0.5.8 by over 2 SE, so this check failed`
+        : `${list(s.heroes.named)} ${s.heroes.named.length === 1 ? 'is' : 'are'} below 0.5.8 by over 2 SE, so this check failed`,
+    );
   return out;
 }
 
@@ -193,11 +206,13 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
   out.push({
     title: 'Heroes where 0.5.9 is below 0.5.8',
     answer: below.length
-      ? `0.5.9's Y1 is below 0.5.8's by over 2 SE on ${list(below.map((h) => h.name))}.`
+      ? below.length > NAMED
+        ? `0.5.9's Y1 is below 0.5.8's by over 2 SE on ${below.length} of the ${y.perHero.length} heroes with ${y.minHeroSets} or more Test sets.`
+        : `0.5.9's Y1 is below 0.5.8's by over 2 SE on ${list(below.map((h) => h.name))}, ${below.length} of the ${y.perHero.length} heroes with ${y.minHeroSets} or more Test sets.`
       : `None of the ${y.perHero.length} heroes with ${y.minHeroSets} or more Test sets has 0.5.9 below 0.5.8 by over 2 SE.`,
     lines: y.perHero.length
       ? [
-          `${y.perHero.length} ${y.perHero.length === 1 ? 'hero had' : 'heroes had'} ${y.minHeroSets} or more Test sets, and each is given with 0.5.9's Y1 minus 0.5.8's in points and its SE. <!-- perHero -->`,
+          `Each number is the points between 0.5.9's Y1 and 0.5.8's, with its SE in brackets. <!-- perHero: d = 0.5.9 minus 0.5.8; ${y.perHero.length} heroes with ${y.minHeroSets}+ Test sets -->`,
           ...heroGroups(y.perHero),
         ]
       : [`No hero had ${y.minHeroSets} or more Test sets.`],

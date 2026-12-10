@@ -13,7 +13,7 @@ import {
   versus,
   withSe,
 } from '../report-drafts.ts';
-import type { Choice } from '../report-057.ts';
+import { withNamedLog, type Choice } from '../report-057.ts';
 import type { Row, Yardstick } from '../train/yardstick.ts';
 
 const se = (y1: number, ec: number, y2: number) => ({ y1, y1se: 0.6, ec, ecse: 0.7, y2, y2se: 1.4 });
@@ -164,19 +164,39 @@ test('the rows: Y1, either card and Y2 with SEs for random, 0.5.8 and 0.5.9, on 
 
 test('the heroes below by over 2 SE, and the ship result with the failed checks and margins', () => {
   const s = md().join('\n');
-  assert.match(s, /\*\*Answer:\*\* 0\.5\.9's Y1 is below 0\.5\.8's by over 2 SE on Haze\./);
-  assert.match(s, /2 heroes had 200 or more Test sets, and each is given with 0\.5\.9's Y1 minus 0\.5\.8's in points and its SE\./);
-  assert.match(s, /0\.5\.9 is below 0\.5\.8 by over 2 SE on Haze minus 15\.0 \(SE 3\.0\)\./);
-  assert.match(s, /It is within 2 SE on Wraith minus 1\.0 \(SE 3\.0\)\./);
+  assert.match(s, /\*\*Answer:\*\* 0\.5\.9's Y1 is below 0\.5\.8's by over 2 SE on Haze, 1 of the 2 heroes with 200 or more Test sets\./);
+  assert.match(s, /Each number is the points between 0\.5\.9's Y1 and 0\.5\.8's, with its SE in brackets\./);
+  assert.match(s, /0\.5\.9 is below 0\.5\.8 by over 2 SE on Haze 15\.0 \(3\.0\)\./);
+  assert.match(s, /It is below within 2 SE on Wraith 1\.0 \(3\.0\)\./);
   assert.doesNotMatch(s, /It is above by over 2 SE/);
   assert.deepEqual(
     heroGroups([
       { hero: 1, name: 'A', sets: 300, y058: 50, y059: 60, d: 10, se: 2, below: false },
       { hero: 2, name: 'B', sets: 300, y058: 50, y059: 51, d: 1, se: 2, below: false },
       { hero: 3, name: 'C', sets: 300, y058: 50, y059: 54, d: 4, se: 2, below: false },
+      { hero: 4, name: 'D', sets: 300, y058: 50, y059: 49, d: -1, se: 2, below: false },
+      { hero: 5, name: 'E', sets: 300, y058: 50, y059: 40, d: -10, se: 2, below: true },
+      { hero: 6, name: 'F', sets: 300, y058: 50, y059: 50, d: -0.01, se: 2, below: false },
+      { hero: 7, name: 'G', sets: 300, y058: null, y059: null, d: null, se: null, below: false },
     ]),
-    ['It is within 2 SE on B 1.0 (SE 2.0) and C 4.0 (SE 2.0).', 'It is above by over 2 SE on A 10.0 (SE 2.0).'],
+    [
+      '0.5.9 is below 0.5.8 by over 2 SE on E 10.0 (2.0).',
+      'It is below within 2 SE on D 1.0 (2.0).',
+      'It is above or level within 2 SE on B 1.0 (2.0), C 4.0 (2.0) and F 0.0 (2.0).',
+      'It is above by over 2 SE on A 10.0 (2.0).',
+    ],
   );
+  // more than four heroes below are counted in the Answer and the ship check; the lines still name each one
+  const many = Array.from({ length: 6 }, (_, i) => ({ hero: 10 + i, name: `H${i}`, sets: 300, y058: 60, y059: 50, d: -10, se: 2, below: true }));
+  const named = many.map((h) => h.name);
+  const m6 = { ...y, perHero: many, ship: { ...y.ship, heroes: { named, ok: false } } };
+  const s6 = md(m6).join('\n');
+  assert.match(s6, /\*\*Answer:\*\* 0\.5\.9's Y1 is below 0\.5\.8's by over 2 SE on 6 of the 6 heroes with 200 or more Test sets\./);
+  assert.match(
+    s6,
+    /0\.5\.9 is below 0\.5\.8 by over 2 SE on H0 10\.0 \(2\.0\), H1 10\.0 \(2\.0\), H2 10\.0 \(2\.0\), H3 10\.0 \(2\.0\), H4 10\.0 \(2\.0\) and H5 10\.0 \(2\.0\)\./,
+  );
+  assert.equal(failedChecks(m6)[2], '6 of the 6 heroes with 200 or more Test sets are below 0.5.8 by over 2 SE, so this check failed');
   assert.match(s, /\*\*Answer:\*\* 0\.5\.9 failed 3 of the three checks, so the version stays 0\.5\.8\./);
   assert.deepEqual(failedChecks(y), [
     'On Y1, 0.5.9 is 11.7 points below 0.5.8 where it had to be over 1.8 points above, so this check failed by 13.5 points',
@@ -238,4 +258,24 @@ test('wording and ties: differences in words, negatives as minus, the cards tied
   assert.deepEqual(tiedNames(callOf(r, [2.304, 2.3, 2.296])), ['Spirit Burn', 'Greater Expansion', 'Spirit Snatch']);
   assert.deepEqual(tiedNames(callOf(r, [2.31, 2.3, 1])), ['Spirit Burn']);
   assert.match(md(null)[0], /^# High-elo drafts — 2026-12-09 — No drafts read yet/);
+});
+
+test("the plan's log inside a longer saved copy of the same session counts once, under the plan's name", () => {
+  const at = (c: Choice, t: string, log: string): Choice => ({ ...c, at: t, log });
+  const plan = [at(saved[0], '12/09 10:33:24', PLAN_DRAFTS.log), at(saved[1], '12/09 10:38:27', PLAN_DRAFTS.log)];
+  // the game's console.log kept later under its own time: the plan's two choices and one from the afternoon
+  const later = 'console-2026-12-09-1357.log';
+  const kept = [at(saved[0], '12/09 10:33:24', later), at(saved[1], '12/09 10:38:27', later), at(saved[2], '12/09 12:39:14', later)];
+  const both = withNamedLog(kept, plan);
+  assert.equal(both.length, 3);
+  assert.deepEqual(
+    both.map((c) => [c.log, c.draft]),
+    [
+      [PLAN_DRAFTS.log, 1],
+      [PLAN_DRAFTS.log, 8],
+      [later, 2],
+    ],
+  );
+  // nothing saved yet: the plan's choices are all added
+  assert.deepEqual(withNamedLog([], plan), plan);
 });
