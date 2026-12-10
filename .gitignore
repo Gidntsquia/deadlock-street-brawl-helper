@@ -7,3 +7,4 @@ report/
 plans/
 logs/
 REPORT.md
+__pycache__/
