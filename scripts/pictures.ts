@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { plateGeometry } from '@app/src/brawl/draw';
 import { cardSquares, rerollButtonRect } from '@app/src/brawl/recognise';
-import { bonusText, callFor, enhancedText, gradesOf, scoreText, type Call, type Reads } from '../src/draft/core.ts';
+import { bonusText, callFor, enhancedText, gradesOf, scoreText, unpackFit, type Call, type Reads } from '../src/draft/core.ts';
 import { CITADEL, ROOT, VERSION } from './lib.ts';
 import { chooseLog, parseLog, type Line } from './report.ts';
 import { fullData, fullInput, slimData, type FullData } from './slim.ts';
@@ -264,7 +264,9 @@ export function appCall(reads: Reads): Call | null {
   const input = fullInput(full, reads.hero);
   // as the game runs it: with the build-fit model and the item pictures
   slim ??= slimData(full);
-  return input ? callFor(input, gradesOf(full.tiers, input.items), reads, { model: slim.model, images: slim.images }) : null;
+  return input
+    ? callFor(input, gradesOf(full.tiers, input.items), reads, { model: slim.model, images: slim.images, fitted: slim.fitted ? unpackFit(slim.fitted) : null })
+    : null;
 }
 /** Each card's category for the glow colour, from the item's slot type. */
 export function slotsOf(reads: Reads): string[] {

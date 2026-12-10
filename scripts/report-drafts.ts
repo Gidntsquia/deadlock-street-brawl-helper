@@ -51,7 +51,7 @@ export function tiedNames(c: Call): string[] {
 }
 const callText = (c: Call | null): string =>
   !c ? 'had no data for the hero' : c.reroll ? 'called a re-roll' : c.take ? `called take ${c.plates[c.take - 1].name}` : 'called nothing';
-const cents = (x: number | null): string => (x === null ? 'unread' : x.toFixed(2));
+const cents = (x: number | null): string => (x === null ? 'unread' : withSe0(x));
 /** "3.49, 0.10 and 2.41", in the order the cards were offered */
 const scoresText = (c: Call): string => list(c.plates.map((p) => cents(p.score)));
 const firstText = (c: Call): string => {
@@ -103,6 +103,20 @@ export function missed(y: Yardstick): string[] {
   return out;
 }
 
+/** The same margins in one short sentence each, for the first screen. */
+export function missedShort(y: Yardstick): string[] {
+  const { all, covered } = y.solid;
+  const out: string[] = [];
+  if (!all.ok)
+    out.push(all.short === null ? 'The gap on all Test sets could not be measured.' : `It missed the 5.0 points on all Test sets by ${pts(all.short)}.`);
+  if (!covered.ok)
+    out.push(covered.short === null ? 'The gap on the covered sets could not be measured.' : `It missed 2 SE on the covered sets by ${pts(covered.short)}.`);
+  return out;
+}
+
+/** Bytes left under the build's cap of 1 MB over the 0.4.0 vpk, before the fitted table (plans/PLAN.md, R11). */
+export const VPK_ROOM = 149322;
+
 /** The screens; the first is the title screen. */
 export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs, as059: Call059, names: Names): Screen[] {
   if (!y)
@@ -122,31 +136,35 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
   const miss = missed(y);
   const out: Screen[] = [];
   out.push({
-    title: '0.5.9 fitted on the kept card, against 0.5.8',
+    title: '0.5.9 against 0.5.8',
     answer: `0.5.9 is ${word}: it put the kept card first ${versus(d.y1)} 0.5.8 on all ${big(s.test)} Test sets (SE ${f1(d.y1se)}) and ${versus(c.diff.y1)} it on the ${big(c.sets)} covered sets (SE ${f1(c.diff.y1se)}).`,
     lines: [
       `On all ${big(s.test)} Test sets, ${lower(rowsLine(y.rows, 'y1'))} <!-- src: data/yardstick.json rows (npm run yardstick at ${y.made}) -->`,
       `On the ${big(c.sets)} covered sets, ${lower(rowsLine(c.rows, 'y1'))} <!-- covered.rows -->`,
-      'These numbers are Y1, the share of sets where the card the player kept is first or tied for first at 2 decimals.',
-      'A covered set is a Test set where each card had 50 or more Fit offers on the hero.',
-      "Solid means 0.5.9's Y1 is 5.0 or more points above 0.5.8's on all Test sets and above it by over 2 SE on the covered sets.",
-      ...miss.map((x) => `${x}. <!-- solid -->`),
+      'These are Y1, the share of sets where the kept card is first or tied for first at 2 decimals.',
+      // not solid: the margins take the place of two definitions, so the screen stays one screen
+      ...(miss.length
+        ? missedShort(y).map((x) => `${x} <!-- solid -->`)
+        : ['A covered set has 50 or more Fit offers for each card.', 'The per-card fit is 0.5.9 without its context inputs.']),
     ],
   });
   const ft = y.fit;
   const sh = y.shuffled;
   out.push({
     title: 'What 0.5.9 is now',
-    answer: `0.5.9 is now a scorer fitted on ${big(ft.sets)} Fit sets to predict the card a qualifying player kept, and no Test match is read by the fit.`,
+    answer: `0.5.9 is now fitted on ${big(ft.sets)} Fit sets to predict the card a qualifying player kept, and the fit reads no Test match.`,
     lines: [
-      `It gives each card of a set a utility, which is the card's strength on the hero plus its strength across heroes plus ${ft.inputs} weighted context inputs. <!-- fit: ${big(ft.heroCards)} hero-cards, ${big(ft.cards)} cards -->`,
-      "The context inputs are 0.5.8's rows as numbers, the card's tier by round and by re-rolls left, and the owned items in its category.",
-      'The per-card fit is the same scorer without the context inputs, and an enhanced copy is a card of its own in both.',
-      `The newest of the ${big(ft.matches)} Fit matches fitted is match ${ft.newest}, and the first Test match is match ${ft.before}. <!-- fit.newest, fit.before -->`,
-      `The penalty on the weights is ${ft.l2}, the best of ${list(ft.tried.map((t) => `${t.l2} (${f1(t.y1)}%)`))} by Y1 on the newest ${big(ft.holdSets)} Fit sets. <!-- fit.tried -->`,
-      sh
-        ? `A fit on the same Fit sets with the kept cards shuffled scored ${withSe(sh.y1, sh.y1se)} on Test, which is ${sh.ok ? 'within' : 'not within'} 2 SE of 33.3%. <!-- shuffled: a tie for first counted as 1 / k; ${f1(sh.y1Ties)} with ties whole, ${sh.tied} tied sets -->`
-        : 'The shuffled check was not run.',
+      `A card's utility is its strength on the hero plus its strength across heroes plus ${ft.inputs} weighted context inputs. <!-- fit: ${big(ft.heroCards)} hero-cards, ${big(ft.cards)} cards; an enhanced copy is a card of its own -->`,
+      "The inputs are 0.5.8's rows as numbers, the card's tier by round and by re-rolls left, and the owned items in its category.",
+      `The newest Fit match is ${ft.newest}, and the first Test match is ${ft.before}. <!-- fit.newest, fit.before; ${big(ft.matches)} Fit matches -->`,
+      ...(sh
+        ? [
+            // Done 2: on the sets of three cards a random pick scores exactly 33.3%; on all Test sets a random pick scores more,
+            // because some sets offered two cards or one
+            `${sh.fits} fits with the kept cards shuffled averaged ${withSe(sh.three.y1, sh.three.y1se)} on the ${big(sh.three.sets)} three-card Test sets, ${sh.three.ok ? 'within' : 'not within'} 2 SE of 33.3%. <!-- shuffled.three: a tie for first counted as 1 / k; single fits ${f1(sh.three.low)} to ${f1(sh.three.high)} -->`,
+            `On all Test sets they averaged ${withSe(sh.all.y1, sh.all.y1se)}, ${sh.all.ok ? 'within' : 'not within'} 2 SE of the ${f1(sh.all.chance)}% of a random pick. <!-- shuffled.all: ${big(y.byCards.two)} sets offered two cards and ${big(y.byCards.one)} one; single fits ${f1(sh.all.low)} to ${f1(sh.all.high)} -->`,
+          ]
+        : ['The shuffled check was not run.']),
     ],
   });
   const ts = y.tableSwap;
@@ -161,14 +179,12 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
   });
   out.push({
     title: 'Either card and Y2',
-    answer: `Counting a close second card too, 0.5.9 matched the kept card on ${f1(v059.ec)}% of Test sets and 0.5.8 on ${f1(v058.ec)}%.`,
+    answer: `With a close second card counted too, 0.5.9 is ${versus(d.ec)} 0.5.8 on all Test sets (SE ${f1(d.ecse)}).`,
     lines: [
-      '0.5.8 names a second card within 0.10 points of its first, and a fit names one within 0.10 of fitted probability.',
-      `0.5.8 names a second card on ${big(v058.twoCard)} Test sets, the per-card fit on ${big(vpc.twoCard)} and 0.5.9 on ${big(v059.twoCard)}. <!-- rows[].twoCard -->`,
-      `For either card, ${lower(rowsLine(y.rows, 'ec'))}`,
-      `0.5.9 is ${versus(d.ec)} 0.5.8 on either card (SE ${f1(d.ecse)}). <!-- diff.ec -->`,
+      '0.5.8 names a second card within 0.10 points, and a fit within 0.10 of fitted probability.',
+      `For either card, ${lower(rowsLine(y.rows, 'ec'))} <!-- rows[].ec; a second card named on ${big(v058.twoCard)} Test sets by 0.5.8, ${big(vpc.twoCard)} by the per-card fit and ${big(v059.twoCard)} by 0.5.9 -->`,
       `Y2 is the win rate of Test sets where the kept card is first, minus that of the others, and ${lower(rowsLine(y.rows, 'y2', ' points'))}`,
-      `Two or three cards tied for first on ${big(v059.tied)} Test sets under 0.5.9 and on ${big(v058.tied)} under 0.5.8. <!-- rows[].tied -->`,
+      `Cards tied for first on ${big(v059.tied)} Test sets under 0.5.9 and on ${big(v058.tied)} under 0.5.8. <!-- rows[].tied -->`,
     ],
   });
   const c100 = y.covered100;
@@ -176,14 +192,13 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
   out.push({
     title: 'The covered sets',
     answer: c.sets
-      ? `On the ${big(c.sets)} covered sets 0.5.9 put the kept card first on ${f1(cb.y1)}% and 0.5.8 on ${f1(ca.y1)}%, a gap of ${withSe(c.diff.y1, c.diff.y1se, ' points')}.`
+      ? `On the ${big(c.sets)} covered sets 0.5.9's Y1 is ${f1(cb.y1)}% and 0.5.8's is ${f1(ca.y1)}%, a gap of ${withSe(c.diff.y1, c.diff.y1se, ' points')}.`
       : 'No Test set had 50 or more Fit offers on every card, so there is no covered set.',
     lines: c.sets
       ? [
-          `Offers count on the hero with enhanced copies apart, and ${big(y.coverage.cards50)} of ${big(y.coverage.cards)} hero-cards have 50 or more. <!-- coverage -->`,
-          `For either card, ${lower(rowsLine(c.rows, 'ec'))}`,
-          `For Y2, ${lower(rowsLine(c.rows, 'y2', ' points'))}`,
-          `0.5.9 minus 0.5.8 is ${withSe(c.diff.ec, c.diff.ecse, ' points')} on either card and ${withSe(c.diff.y2, c.diff.y2se, ' points')} on Y2. <!-- covered.diff -->`,
+          `Enhanced copies count apart, and ${big(y.coverage.cards50)} of ${big(y.coverage.cards)} hero-cards have 50 or more Fit offers. <!-- coverage -->`,
+          `For either card, ${lower(rowsLine(c.rows, 'ec'))} <!-- covered.rows; 0.5.9 minus 0.5.8 ${withSe(c.diff.ec, c.diff.ecse, ' points')} -->`,
+          `For Y2, ${lower(rowsLine(c.rows, 'y2', ' points'))} <!-- covered.rows; 0.5.9 minus 0.5.8 ${withSe(c.diff.y2, c.diff.y2se, ' points')} -->`,
           c100.sets
             ? `On the ${big(c100.sets)} sets with 100 or more offers per card, 0.5.8 has ${withSe(ha.y1, ha.y1se)}, the per-card fit ${withSe(hp.y1, hp.y1se)} and 0.5.9 ${withSe(hb.y1, hb.y1se)}. <!-- covered100 -->`
             : 'No Test set had 100 or more offers on every card.',
@@ -209,15 +224,30 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
     answer: y.solid.solid ? '0.5.9 is solid, so it is built as version 0.5.9.' : `0.5.9 is not solid, so the version stays 0.5.8.`,
     lines: [
       '"Ship 0.5.9 if it beats 0.5.8" is the rule, and solid is the bar: 5.0 points on all Test sets and over 2 SE on the covered sets.',
-      ...(y.solid.all.ok
-        ? [`On all Test sets 0.5.9 is ${versus(y.solid.all.d)} 0.5.8 (SE ${f1(y.solid.all.se)}), which meets the 5.0 points. <!-- solid.all -->`]
-        : []),
-      ...(y.solid.covered.ok
-        ? [`On the covered sets 0.5.9 is ${versus(y.solid.covered.d)} 0.5.8 (SE ${f1(y.solid.covered.se)}), which is over 2 SE. <!-- solid.covered -->`]
-        : []),
+      ...(y.solid.solid
+        ? [
+            `0.5.9 is ${versus(y.solid.all.d)} 0.5.8 on all Test sets and ${versus(y.solid.covered.d)} on the covered sets, where 2 SE is ${pts(2 * (y.solid.covered.se ?? 0))}. <!-- solid -->`,
+          ]
+        : [
+            ...(y.solid.all.ok ? [`On all Test sets 0.5.9 is ${versus(y.solid.all.d)} 0.5.8, which meets the 5.0 points. <!-- solid.all -->`] : []),
+            ...(y.solid.covered.ok
+              ? [
+                  `On the covered sets it is ${versus(y.solid.covered.d)}, which is over the ${pts(2 * (y.solid.covered.se ?? 0))} of 2 SE. <!-- solid.covered -->`,
+                ]
+              : []),
+          ]),
       ...miss.map((x) => `${x}. <!-- solid -->`),
+      ...(y.solid.solid
+        ? [
+            "Version 0.5.9 marks the card with the highest fitted utility, shows 0.5.8's rows under it and keeps 0.5.8's re-roll calls.",
+            y.ship
+              ? `The mod's own call gave the 0.5.9 row's call on ${big(y.ship.sets - y.ship.mismatches)} of ${big(y.ship.sets)} Test sets. <!-- ship.mismatches ${y.ship.mismatches} -->`
+              : "The mod's own call was not checked against the 0.5.9 row in this run.",
+            `The fitted table is ${big(ft.bytes)} bytes, inside the ${big(VPK_ROOM)} left under the 1 MB cap. <!-- fit.bytes -->`,
+          ]
+        : []),
       y.port.sets
-        ? `0.5.8's calls are unchanged: a second copy of its scorer gave its exact call on ${big(y.port.sets - y.port.mismatches)} of ${big(y.port.sets)} Test sets. <!-- port.mismatches ${y.port.mismatches} -->`
+        ? `0.5.8's own calls are unchanged on ${big(y.port.sets - y.port.mismatches)} of ${big(y.port.sets)} Test sets. <!-- port.mismatches ${y.port.mismatches}: a second copy of its scorer against callFor -->`
         : "0.5.8's calls were not checked against the second copy of its scorer in this run.",
     ],
   });
@@ -229,9 +259,9 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
       : 'The fit has no context weights.',
     lines: w.length
       ? [
-          'A weight is the utility a card gains when the input is one standard deviation higher, and a minus means the card is kept less.',
+          'A weight is the utility a card gains when the input is one standard deviation higher.',
           ...w.slice(1).map((x, i) => `${['Second', 'Third', 'Fourth', 'Fifth'][i] ?? 'Next'} is ${x.name}, at ${withSe0(x.w)}. <!-- fit.weights -->`),
-          'One unit of utility multiplies the odds of the card being kept by about 2.7.',
+          `The penalty on the weights is ${ft.l2}, the best of ${list(ft.tried.map((t) => `${t.l2} (${f1(t.y1)}%)`))} by Y1 on the newest ${big(ft.holdSets)} Fit sets. <!-- fit.tried -->`,
         ]
       : [],
   });

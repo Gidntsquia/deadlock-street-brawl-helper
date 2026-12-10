@@ -5,9 +5,12 @@
 // and how many owned items share its category. One L2 penalty on every weight, chosen among L2_GRID by Y1 on the
 // newest 20% of Fit matches; the final fit then uses every Fit match. Nothing here reads a file: `fitTable` gets its
 // sets from the caller, which hands it Fit matches only (npm run qualifying, below the first Test match).
-import { ROW_KEYS, type Call, type Reads } from '../../src/draft/core.ts';
+import { FIT_INPUTS, ROW_KEYS, cardsOf, packFit, roundFit, scoreSet, type FitCard, type Fitted, type ItemInfo, type PackedFit } from '../../src/draft/core.ts';
 import { minimize } from '../lbfgs.ts';
 import { readsOf, rng, type GameFacts, type Scorer, type SetRow } from './yardstick.ts';
+
+// the scorer itself is the mod's (src/draft/core.ts): the yardstick scores what ships
+export { CLOSE_PROB, callFitted, cardsOf, scoreSet, utility, type FitCard, type ItemInfo } from '../../src/draft/core.ts';
 
 /** The L2 penalties tried. */
 export const L2_GRID = [0.1, 0.5, 2];
@@ -15,8 +18,12 @@ export const L2_GRID = [0.1, 0.5, 2];
 export const HOLD_SHARE = 0.2;
 /** The most iterations a fit may take; the fits on the 30,998 Fit sets converge in under 500. */
 export const MAX_ITER = 5000;
-/** A second card is named when its fitted probability is within this of the first's. */
-export const CLOSE_PROB = 0.1;
+/**
+ * The seeds of the fits on shuffled kept cards. One such fit is a noise scorer whose Y1 on Test moves with the shuffle
+ * (32.2 to 35.8 over 8 seeds on the 30,998 Fit sets, far more than the Test sets' own SE of 0.4), so the check reads
+ * the mean of several and counts their spread in its SE.
+ */
+export const SHUFFLE_SEEDS = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
 
 const TIERS = [1, 2, 3, 4];
 const ROUNDS = [1, 2, 3, 4, 5];
@@ -45,15 +52,8 @@ export const CONTEXT: string[] = [
   ...TIERS.flatMap((t) => REROLLS.map((k) => `a tier ${t} card with ${k === 2 ? '2 or more re-rolls' : k === 1 ? '1 re-roll' : 'no re-roll'} left`)),
   'owned items in the card category',
 ];
+if (CONTEXT.length !== FIT_INPUTS) throw new Error(`${CONTEXT.length} context names for ${FIT_INPUTS} inputs`);
 
-/** What the context reads of an item: its tier and its category (weapon, vitality, spirit). */
-export type ItemInfo = (id: number) => { tier: number; slot: string } | null;
-
-/** One card of a set: its key (`<id>:1` enhanced, `<id>:0` plain) and its context inputs. */
-export interface FitCard {
-  key: string;
-  x: number[];
-}
 /** One offered set: the match, the hero, its cards and the index of the kept card. */
 export interface FitSet {
   m: number;
@@ -62,73 +62,33 @@ export interface FitSet {
   kept: number;
 }
 
-/**
- * The cards of a draft as the fit reads them, from what the mod read and 0.5.8's call on it; null when a card is
- * unread or 0.5.8 could not score it.
- */
-export function cardsOf(r: Reads, c058: Call, info: ItemInfo): FitCard[] | null {
-  const out: FitCard[] = [];
-  for (const p of c058.plates) {
-    const it = p.itemId === null ? null : info(p.itemId);
-    if (p.itemId === null || !it || !p.nums) return null;
-    const x = new Array<number>(CONTEXT.length).fill(0);
-    ROW_KEYS.forEach((k, i) => (x[i] = p.nums![k] ?? 0));
-    let at = ROW_KEYS.length;
-    const ti = TIERS.indexOf(it.tier);
-    const ri = ROUNDS.indexOf(r.round);
-    if (ti >= 0 && ri >= 0) x[at + ti * ROUNDS.length + ri] = 1;
-    at += TIERS.length * ROUNDS.length;
-    if (ti >= 0) x[at + ti * REROLLS.length + Math.min(2, Math.max(0, r.rerolls ?? 0))] = 1;
-    at += TIERS.length * REROLLS.length;
-    x[at] = r.owned.filter((id) => info(id)?.slot === it.slot).length;
-    out.push({ key: `${p.itemId}:${p.enhanced ? 1 : 0}`, x });
-  }
-  return out.length >= 2 ? out : null;
-}
-
 /** The item facts of the game's item list. */
 export function infoOf(items: { id: number; item_tier: number; item_slot_type: string }[]): ItemInfo {
   const m = new Map(items.map((i) => [i.id, { tier: i.item_tier, slot: i.item_slot_type }]));
   return (id) => m.get(id) ?? null;
 }
 
-/** A replay set with a known kept card as the fit reads it; null when the kept card is unknown or a card is unread. */
+/**
+ * A replay set with a known kept card as the fit reads it; null when the kept card is unknown, a card is unread, or the
+ * set offered one card (nothing to choose, so nothing to fit).
+ */
 export function fitSetOf(r: SetRow, g: GameFacts, s058: Scorer, info: ItemInfo): FitSet | null {
   if (r.kept === null) return null;
   const reads = readsOf(r, g);
   const c = reads ? s058(reads) : null;
   const cards = reads && c ? cardsOf(reads, c, info) : null;
   const kept = r.cards.findIndex((x) => x.id === r.kept);
-  return cards && kept >= 0 ? { m: r.m, hero: r.hero, cards, kept } : null;
+  return cards && cards.length >= 2 && kept >= 0 ? { m: r.m, hero: r.hero, cards, kept } : null;
 }
 
-/** A fitted table. Utility = heroCard[`<hero>|<key>`] + card[key] + sum of w[j] * (x[j] - mean[j]) / sd[j]. */
-export interface Model {
+/** A fitted table (`Fitted` in src/draft/core.ts, which scores with it) and how it was fitted. */
+export interface Model extends Fitted {
   l2: number;
   /** Names of the context inputs; empty for the per-card fit. */
   context: string[];
-  mean: number[];
-  sd: number[];
-  w: number[];
-  card: Record<string, number>;
-  heroCard: Record<string, number>;
   sets: number;
   iterations: number;
   converged: boolean;
-}
-
-export function utility(m: Model, hero: number, c: FitCard): number {
-  let u = (m.heroCard[`${hero}|${c.key}`] ?? 0) + (m.card[c.key] ?? 0);
-  for (let j = 0; j < m.w.length; j++) if (m.sd[j] > 0) u += (m.w[j] * (c.x[j] - m.mean[j])) / m.sd[j];
-  return u;
-}
-/** The cards' utilities and fitted probabilities (a softmax over the set). */
-export function scoreSet(m: Model, hero: number, cards: FitCard[]): { u: number[]; p: number[] } {
-  const u = cards.map((c) => utility(m, hero, c));
-  const top = Math.max(...u);
-  const e = u.map((v) => Math.exp(v - top));
-  const z = e.reduce((a, b) => a + b, 0);
-  return { u, p: e.map((v) => v / z) };
 }
 
 /** Maximum-likelihood fit with the penalty l2 / 2 x the sum of squared weights. `context: false` is the per-card fit. */
@@ -193,19 +153,19 @@ export function fit(sets: FitSet[], l2: number, context = true, maxIter = MAX_IT
     return f;
   };
   const r = minimize(fg, new Float64Array(ow + nx), { maxIter, gradTol: 1e-4, relTol: 1e-9 });
-  const round = (v: number): number => Math.round(v * 1e4) / 1e4;
-  return {
+  // at the steps the mod carries (FIT_STEP, FIT_INPUT_STEP), so the table scored here is the table shipped
+  return roundFit({
     l2,
     context: CONTEXT.slice(0, nx),
-    mean: mean.map((v) => Math.round(v * 1e6) / 1e6),
-    sd: sd.map((v) => Math.round(v * 1e6) / 1e6),
-    w: Array.from(r.x.slice(ow), round),
-    card: Object.fromEntries([...cd].map(([k, i]) => [k, round(r.x[oc + i])])),
-    heroCard: Object.fromEntries([...hc].map(([k, i]) => [k, round(r.x[i])])),
+    mean,
+    sd,
+    w: Array.from(r.x.slice(ow)),
+    card: Object.fromEntries([...cd].map(([k, i]) => [k, r.x[oc + i]])),
+    heroCard: Object.fromEntries([...hc].map(([k, i]) => [k, r.x[i]])),
     sets: sets.length,
     iterations: r.iterations,
     converged: r.converged,
-  };
+  });
 }
 
 /** The indexes of the cards tied for first: equal to the highest utility at 2 decimals. */
@@ -243,15 +203,15 @@ export interface FitTable {
   full: Model;
   /** The per-card fit: the same without context inputs. */
   perCard: Model;
-  /** 0.5.9's fit on the same sets with the kept cards shuffled. */
-  shuffled: Model;
+  /** 0.5.9's fit on the same sets with the kept cards shuffled, once per seed of SHUFFLE_SEEDS. */
+  shuffles: Model[];
 }
 
 /**
  * R1 to R6: the penalty by Y1 on the newest 20% of the Fit matches, then the three fits on every set. Refuses a set
  * from `before` (the first Test match) on.
  */
-export function fitTable(sets: FitSet[], before: number, made: string, log: (s: string) => void = () => {}): FitTable {
+export function fitTable(sets: FitSet[], before: number, made: string, log: (s: string) => void = () => {}, seeds = SHUFFLE_SEEDS): FitTable {
   const late = sets.find((s) => s.m >= before);
   if (late) throw new Error(`match ${late.m} is not below the first Test match ${before}: the fit reads Fit matches only`);
   const ms = [...new Set(sets.map((s) => s.m))].sort((a, b) => a - b);
@@ -267,12 +227,8 @@ export function fitTable(sets: FitSet[], before: number, made: string, log: (s: 
   const best = (key: 'y1' | 'perCard'): number => tried.reduce((a, t) => (t[key] >= a[key] ? t : a)).l2;
   const full = fit(sets, best('y1'), true);
   const perCard = fit(sets, best('perCard'), false);
-  const shuffledFit = fit(shuffled(sets), full.l2, true);
-  for (const [name, m] of [
-    ['0.5.9', full],
-    ['per-card', perCard],
-    ['shuffled', shuffledFit],
-  ] as const) {
+  const shuffles = seeds.map((seed) => fit(shuffled(sets, seed), full.l2, true));
+  for (const [name, m] of [['0.5.9', full], ['per-card', perCard], ...shuffles.map((m, i) => [`shuffled (seed ${seeds[i]})`, m])] as [string, Model][]) {
     log(`${name} fit: ${m.iterations} iterations, ${m.converged ? 'converged' : 'not converged'}`);
     if (!m.converged) throw new Error(`the ${name} fit stopped at ${m.iterations} iterations before it converged`);
   }
@@ -286,33 +242,7 @@ export function fitTable(sets: FitSet[], before: number, made: string, log: (s: 
     holdSets: hold.length,
     full,
     perCard,
-    shuffled: shuffledFit,
-  };
-}
-
-/**
- * A fitted table's call on a draft: 0.5.8's plates and re-roll call with each card's score its fitted utility, the
- * card to take the highest utility, and a second card named when its fitted probability is within CLOSE_PROB of the
- * first's and no re-roll is called. Null when a card is unread.
- */
-export function callFitted(m: Model, r: Reads, c058: Call, info: ItemInfo): Call | null {
-  const cards = cardsOf(r, c058, info);
-  if (!cards) return null;
-  const { u, p } = scoreSet(m, r.hero, cards);
-  const order = u.map((_, i) => i).sort((a, b) => u[b] - u[a] || a - b);
-  const [first, second] = order;
-  const take = c058.reroll ? 0 : first + 1;
-  const tie = take && second !== undefined && p[first] - p[second] <= CLOSE_PROB ? second + 1 : 0;
-  return {
-    ...c058,
-    plates: c058.plates.map((pl, i) => ({
-      ...pl,
-      score: Math.round(u[i] * 100) / 100,
-      look: c058.reroll ? 'other' : i === first || i + 1 === tie ? 'take' : 'other',
-    })),
-    take,
-    tie,
-    call: c058.reroll ? 're-roll' : `take ${c058.plates[first].name}`,
+    shuffles,
   };
 }
 
@@ -322,4 +252,21 @@ export function topWeights(m: Model, n = 5): { name: string; w: number }[] {
     .map((name, j) => ({ name, w: m.sd[j] > 0 ? m.w[j] : 0 }))
     .sort((a, b) => Math.abs(b.w) - Math.abs(a.w))
     .slice(0, n);
+}
+
+/**
+ * What the mod carries of the fit (data/fit-059.json, written by npm run qualifying): the 0.5.9 table packed, and where
+ * it came from. No account id and no match beyond the newest fitted and the first Test one.
+ */
+export interface FitFile {
+  made: string;
+  sets: number;
+  matches: number;
+  newest: number;
+  before: number;
+  l2: number;
+  table: PackedFit;
+}
+export function fitFile(t: FitTable): FitFile {
+  return { made: t.made, sets: t.sets, matches: t.matches, newest: t.newest, before: t.before, l2: t.full.l2, table: packFit(t.full) };
 }

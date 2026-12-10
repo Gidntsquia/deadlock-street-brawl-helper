@@ -82,14 +82,15 @@ buildFit = BUILD_FIT_WEIGHT;
 export const ENHANCED_WINS_MIN = 200;
 /**
  * The scoring rules in force, by the 0.5.x build that brought them: 5 is everything before the enhanced win-rate rule,
- * 6 adds that rule (0.5.6), 7 adds the 0.5.7 rules below, 8 weighs the rows by `Scoring` (0.5.8). `withRules` runs `fn` as an earlier build did, to replay its
- * log or to set two builds side by side (true: this build, false: before 0.5.6).
+ * 6 adds that rule (0.5.6), 7 adds the 0.5.7 rules below, 8 weighs the rows by `Scoring` (0.5.8), 9 orders the cards by
+ * the fitted table when `callFor` is handed one (0.5.9, `callFitted`; with no table it is 8). `withRules` runs `fn` as an
+ * earlier build did, to replay its log or to set two builds side by side (true: this build, false: before 0.5.6).
  */
-export type Rules = 5 | 6 | 7 | 8;
-let rules: Rules = 8;
+export type Rules = 5 | 6 | 7 | 8 | 9;
+let rules: Rules = 9;
 export function withRules<T>(on: boolean | Rules, fn: () => T): T {
   const was = rules;
-  rules = on === true ? 8 : on === false ? 5 : on;
+  rules = on === true ? 9 : on === false ? 5 : on;
   try {
     return fn();
   } finally {
@@ -742,13 +743,215 @@ function bonusAdjust(input: BrawlInput, r: Reads, at: number, item: AnyItem, bon
 
 /** The app's call for one draft, as BrawlView makes it: the cards go in as the set of this choice. */
 /** What the mod carries besides the engine's data: the build-fit model and the item pictures (image key -> item ids). */
+// ---- 0.5.9: the fitted scorer -----------------------------------------------------------------------------------
+
+/**
+ * 0.5.9. A table fitted on high-elo players' replay drafts to predict the card they kept (scripts/train/fit059.ts, a
+ * conditional logit over a set's cards). A card's utility is `heroCard[<hero>|<key>] + card[<key>]` plus, for each
+ * context input j, `w[j] * (x[j] - mean[j]) / sd[j]`; the key is `<item id>:1` for an enhanced copy and `<item id>:0`
+ * for a plain one. The context inputs are 0.5.8's rows as numbers (ROW_KEYS), the card's tier by the round, its tier by
+ * the re-rolls left, and how many owned items share its category.
+ */
+export interface Fitted {
+  mean: number[];
+  sd: number[];
+  w: number[];
+  card: Record<string, number>;
+  heroCard: Record<string, number>;
+}
+/** A second card is named when its fitted probability is within this of the first's. */
+export const CLOSE_PROB = 0.1;
+const FIT_TIERS = [1, 2, 3, 4];
+const FIT_ROUNDS = [1, 2, 3, 4, 5];
+/** Re-rolls left: none, 1, 2 or more. */
+const FIT_REROLLS = 3;
+/** The count of context inputs: the rows, tier by round, tier by re-rolls left, owned items in the category. */
+export const FIT_INPUTS = ROW_KEYS.length + FIT_TIERS.length * FIT_ROUNDS.length + FIT_TIERS.length * FIT_REROLLS + 1;
+
+/** What the context reads of an item: its tier and its category (weapon, vitality, spirit). */
+export type ItemInfo = (id: number) => { tier: number; slot: string } | null;
+/** One card of a set: its key and its context inputs. */
+export interface FitCard {
+  key: string;
+  x: number[];
+}
+
+/**
+ * The cards of a draft as the fitted table reads them, from what the mod read and 0.5.8's call on it; null when a card
+ * is unread or 0.5.8 could not score it.
+ */
+export function cardsOf(r: Reads, c058: Call, info: ItemInfo): FitCard[] | null {
+  const out: FitCard[] = [];
+  for (const p of c058.plates) {
+    const it = p.itemId === null ? null : info(p.itemId);
+    if (p.itemId === null || !it || !p.nums) return null;
+    const x = new Array<number>(FIT_INPUTS).fill(0);
+    ROW_KEYS.forEach((k, i) => (x[i] = p.nums![k] ?? 0));
+    let at = ROW_KEYS.length;
+    const ti = FIT_TIERS.indexOf(it.tier);
+    const ri = FIT_ROUNDS.indexOf(r.round);
+    if (ti >= 0 && ri >= 0) x[at + ti * FIT_ROUNDS.length + ri] = 1;
+    at += FIT_TIERS.length * FIT_ROUNDS.length;
+    if (ti >= 0) x[at + ti * FIT_REROLLS + Math.min(2, Math.max(0, r.rerolls ?? 0))] = 1;
+    at += FIT_TIERS.length * FIT_REROLLS;
+    x[at] = r.owned.filter((id) => info(id)?.slot === it.slot).length;
+    out.push({ key: `${p.itemId}:${p.enhanced ? 1 : 0}`, x });
+  }
+  return out.length ? out : null;
+}
+
+export function utility(m: Fitted, hero: number, c: FitCard): number {
+  let u = (m.heroCard[`${hero}|${c.key}`] ?? 0) + (m.card[c.key] ?? 0);
+  for (let j = 0; j < m.w.length; j++) if (m.sd[j] > 0) u += (m.w[j] * (c.x[j] - m.mean[j])) / m.sd[j];
+  return u;
+}
+/** The cards' utilities and fitted probabilities (a softmax over the set). */
+export function scoreSet(m: Fitted, hero: number, cards: FitCard[]): { u: number[]; p: number[] } {
+  const u = cards.map((c) => utility(m, hero, c));
+  const top = Math.max(...u);
+  const e = u.map((v) => Math.exp(v - top));
+  const z = e.reduce((a, b) => a + b, 0);
+  return { u, p: e.map((v) => v / z) };
+}
+
+const CLOSE_NOTE = 'Close call with ';
+/**
+ * 0.5.9's call on a draft, given 0.5.8's call on it: the card with the highest fitted utility, a second card when its
+ * fitted probability is within CLOSE_PROB of the first's, the plates' scores the utilities at 2 decimals. 0.5.8's rows
+ * stay under two new ones (the share of high-elo players the table expects to keep the card, and 0.5.8's score), and
+ * 0.5.8's re-roll call stands. Null when a card is unread or unscored: 0.5.8's call then stands whole.
+ */
+export function callFitted(m: Fitted, r: Reads, c058: Call, info: ItemInfo): Call | null {
+  const cards = cardsOf(r, c058, info);
+  if (!cards) return null;
+  const { u, p } = scoreSet(m, r.hero, cards);
+  const order = u.map((_, i) => i).sort((a, b) => u[b] - u[a] || a - b);
+  const [first, second] = order;
+  const take = c058.reroll ? 0 : first + 1;
+  const tie = take && second !== undefined && p[first] - p[second] <= CLOSE_PROB ? second + 1 : 0;
+  return {
+    ...c058,
+    plates: c058.plates.map((pl, i) => {
+      const notes = pl.notes.filter((n) => !n.startsWith(CLOSE_NOTE));
+      if (tie && i === first) notes.unshift(CLOSE_NOTE + c058.plates[second].name);
+      if (tie && i === second) notes.unshift(CLOSE_NOTE + c058.plates[first].name);
+      return {
+        ...pl,
+        score: Math.round(u[i] * 100) / 100,
+        rows: [`Kept by high-elo players: ${Math.round(p[i] * 100)}%`, `0.5.8 score: ${(pl.score as number).toFixed(2)}, from the rows below`, ...pl.rows],
+        notes,
+        look: c058.reroll ? 'other' : i === first || i + 1 === tie ? 'take' : 'other',
+      };
+    }),
+    take,
+    tie,
+    call: c058.reroll ? 're-roll' : `take ${c058.plates[first].name}`,
+  };
+}
+
+/**
+ * The fitted table as the mod carries it (data/fit-059.json): `ids` the item ids; `card` a flat list of card number and
+ * value; `hero` the same per hero id. A card number is 2 x (index into ids) + 1 for an enhanced copy, written as its
+ * step from the one before (the lists are in rising order). Values and `w` are ten-thousandths; `mean` and `sd` are
+ * millionths. The fit rounds its table to those steps before it is scored, so the packed table is the scored one.
+ */
+export interface PackedFit {
+  ids: number[];
+  w: number[];
+  mean: number[];
+  sd: number[];
+  card: number[];
+  hero: Record<string, number[]>;
+}
+export const FIT_STEP = 1e4;
+export const FIT_INPUT_STEP = 1e6;
+/** A fitted table at the steps the mod carries. */
+export function roundFit<T extends Fitted>(m: T): T {
+  const at = (step: number) => (v: number) => Math.round(v * step) / step;
+  const each = (o: Record<string, number>): Record<string, number> => {
+    const out: Record<string, number> = {};
+    for (const k of Object.keys(o)) out[k] = at(FIT_STEP)(o[k]);
+    return out;
+  };
+  return {
+    ...m,
+    w: m.w.map(at(FIT_STEP)),
+    mean: m.mean.map(at(FIT_INPUT_STEP)),
+    sd: m.sd.map(at(FIT_INPUT_STEP)),
+    card: each(m.card),
+    heroCard: each(m.heroCard),
+  };
+}
+export function packFit(m: Fitted): PackedFit {
+  const idOf = (key: string): number => Number(key.split(':')[0]);
+  const ids = [...new Set([...Object.keys(m.card), ...Object.keys(m.heroCard).map((k) => k.split('|')[1])].map(idOf))].sort((a, b) => a - b);
+  const at = new Map(ids.map((id, i) => [id, i]));
+  const flat = (rows: [string, number][]): number[] => {
+    const list = rows
+      .map(([key, v]) => [2 * (at.get(idOf(key)) as number) + (key.endsWith(':1') ? 1 : 0), Math.round(v * FIT_STEP)])
+      .filter(([, v]) => v !== 0)
+      .sort((a, b) => a[0] - b[0]);
+    const out: number[] = [];
+    let was = 0;
+    for (const [n, v] of list) {
+      out.push(n - was, v);
+      was = n;
+    }
+    return out;
+  };
+  const byHero = new Map<string, [string, number][]>();
+  for (const k of Object.keys(m.heroCard)) {
+    const [hero, key] = k.split('|');
+    byHero.set(hero, [...(byHero.get(hero) ?? []), [key, m.heroCard[k]]]);
+  }
+  const hero: Record<string, number[]> = {};
+  for (const h of [...byHero.keys()].sort((a, b) => Number(a) - Number(b))) hero[h] = flat(byHero.get(h) as [string, number][]);
+  const ints = (xs: number[], step: number): number[] => xs.map((v) => Math.round(v * step));
+  return { ids, w: ints(m.w, FIT_STEP), mean: ints(m.mean, FIT_INPUT_STEP), sd: ints(m.sd, FIT_INPUT_STEP), card: flat(Object.entries(m.card)), hero };
+}
+export function unpackFit(p: PackedFit): Fitted {
+  const read = (flat: number[], into: Record<string, number>, lead: string): void => {
+    let n = 0;
+    for (let i = 0; i + 1 < flat.length; i += 2) {
+      n += flat[i];
+      into[`${lead}${p.ids[n >> 1]}:${n & 1}`] = flat[i + 1] / FIT_STEP;
+    }
+  };
+  const card: Record<string, number> = {};
+  const heroCard: Record<string, number> = {};
+  read(p.card, card, '');
+  for (const h of Object.keys(p.hero)) read(p.hero[h], heroCard, `${h}|`);
+  const floats = (xs: number[], step: number): number[] => xs.map((v) => v / step);
+  return { w: floats(p.w, FIT_STEP), mean: floats(p.mean, FIT_INPUT_STEP), sd: floats(p.sd, FIT_INPUT_STEP), card, heroCard };
+}
+
+const infos = new WeakMap<object, ItemInfo>();
+/** The item facts the fitted table reads, from the engine's item list. */
+function infoFor(input: BrawlInput): ItemInfo {
+  let f = infos.get(input.items);
+  if (!f) {
+    const m = new Map(input.items.map((i) => [i.id, { tier: i.item_tier, slot: String(i.item_slot_type ?? '') }]));
+    f = (id) => m.get(id) ?? null;
+    infos.set(input.items, f);
+  }
+  return f;
+}
+
 export interface Extras {
+  /** 0.5.9: the fitted table; absent or null: 0.5.8's call. */
+  fitted?: Fitted | null;
   model?: ModelFile | null;
   images?: Record<string, number[]> | null;
   /** The game's draw (data/draw-rules.json, which the script carries); the copy in the repo when absent. */
   draw?: DrawRules | null;
 }
 export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras = {}): Call {
+  const c058 = call058(input, grades, r, extras);
+  // 0.5.9 (rules 9): the fitted table orders the cards of 0.5.8's call
+  return (rules >= 9 && extras.fitted ? callFitted(extras.fitted, r, c058, infoFor(input)) : null) ?? c058;
+}
+/** The call by 0.5.8's rules and the ones before it. */
+function call058(input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras): Call {
   const model = extras.model;
   const matched = r.cards.map((c) => itemByName(input.items, c.name));
   const cards: Offer[] = [];

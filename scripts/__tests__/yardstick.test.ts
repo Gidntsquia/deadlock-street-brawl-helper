@@ -235,6 +235,7 @@ const facts: FitFacts = {
   cards: 3,
   inputs: 48,
   weights: [],
+  bytes: 0,
 };
 /** Builds whose fitted scorers ignore 0.5.8's call; the per-card fit is 0.5.9 unless given. */
 const builds = (s058: Builds['s058'], s059: (r: Reads) => Call, extra: Partial<Builds> = {}): Builds => ({
@@ -374,20 +375,61 @@ test('the verdict by hand: 4.95 rounds to 5.0 and counts, 4.94 does not, and the
   assert.deepEqual([solidOf(w(null, null), w(null, null)).solid, solidOf(w(6, 1), w(null, null)).covered.short], [false, null]);
 });
 
-test('the shuffled fit on Test: a k-way tie for first counts 1 / k, and within 2 SE of 33.3 is ok (Done 2)', () => {
+test('the shuffled fits on Test: a k-way tie for first counts 1 / k, the mean of the fits against a random pick, within 2 SE is ok (Done 2)', () => {
   const ds: DraftMatch[] = [];
   // 600 matches, 180 Test; the kept card goes round the three slots
   for (let m = 1; m <= 600; m++) ds.push(draftMatch(m, [{ hero: 1, o: [10, 20, 30], kept: [10, 20, 30][m % 3], won: true }]));
   const s058 = (r: Reads): Call => madeCall(idsOf(r), [3, 2, 1]);
+  const flatFit = (r: Reads): Call => madeCall(idsOf(r), [0, 0, 0]);
+  const firstFit = (r: Reads): Call => madeCall(idsOf(r), [3, 2, 1]);
+  const near = (a: number | null, b: number) => assert.ok(a !== null && Math.abs(a - b) < 1e-9, `${a} vs ${b}`);
   // a shuffled fit that learnt nothing ties all three cards: whole ties would score 100, 1 / k scores 33.3
-  const flat = yardstick(ds, g, builds(s058, s058, { shuffled: (r) => madeCall(idsOf(r), [0, 0, 0]) })).shuffled!;
-  assert.ok(Math.abs((flat.y1 as number) - 100 / 3) < 1e-9);
-  assert.deepEqual([flat.y1Ties, flat.tied, flat.ok], [100, 180, true]);
+  const flat = yardstick(ds, g, builds(s058, s058, { shuffles: [flatFit] })).shuffled!;
+  near(flat.all.y1, 100 / 3);
+  near(flat.all.chance, 100 / 3);
+  assert.deepEqual([flat.fits, flat.all.sets, flat.three.sets, flat.all.y1Ties, flat.all.tied, flat.all.ok, flat.ok], [1, 180, 180, 100, 180, true, true]);
+  // one fit has no spread of fits
+  assert.equal(flat.all.seFits, 0);
   // one that always puts card 10 first scores a third as well
-  const one = yardstick(ds, g, builds(s058, s058, { shuffled: (r) => madeCall(idsOf(r), [3, 2, 1]) })).shuffled!;
-  assert.ok(Math.abs((one.y1 as number) - 100 / 3) < 1e-9 && one.ok && one.tied === 0);
+  const one = yardstick(ds, g, builds(s058, s058, { shuffles: [firstFit] })).shuffled!;
+  near(one.all.y1, 100 / 3);
+  assert.ok(one.ok && one.all.tied === 0);
+  // two fits: the mean of their Y1s, the single fits furthest out, and their spread in the SE
+  const halves = ds.map((d, i) => draftMatch(i + 1, [{ hero: 1, o: [10, 20, 30], kept: i < 510 ? 10 : 20, won: true }]));
+  const lastFit = (r: Reads): Call => madeCall(idsOf(r), [1, 2, 3]);
+  const two = yardstick(halves, g, builds(s058, s058, { shuffles: [firstFit, lastFit] })).shuffled!;
+  // Test is matches 421 to 600: card 10 kept on 90, card 20 on 90, so the fits score 50 and 0
+  near(two.all.y1, 25);
+  assert.deepEqual([two.all.low, two.all.high, two.fits], [0, 50, 2]);
+  near(two.all.seFits, Math.sqrt(1250) / Math.sqrt(2));
+  near(two.all.y1se, Math.sqrt((two.all.seTest as number) ** 2 + (two.all.seFits as number) ** 2));
   // where card 10 is always kept, a fit that puts it first is far from 33.3: not ok
   const always = ds.map((d, i) => draftMatch(i + 1, [{ hero: 1, o: [10, 20, 30], kept: 10, won: true }]));
-  const leak = yardstick(always, g, builds(s058, s058, { shuffled: (r) => madeCall(idsOf(r), [3, 2, 1]) })).shuffled!;
-  assert.deepEqual([leak.y1, leak.ok], [100, false]);
+  const leak = yardstick(always, g, builds(s058, s058, { shuffles: [firstFit, firstFit] })).shuffled!;
+  assert.deepEqual([leak.all.y1, leak.three.y1, leak.all.ok, leak.three.ok, leak.ok], [100, 100, false, false, false]);
+});
+
+test('sets of two cards and of one: random is 1 in the cards offered, and the shuffled fits are held to that rate', () => {
+  const ds: DraftMatch[] = [];
+  // 600 matches, 180 Test: every third offers two cards, and the kept card goes round the cards offered
+  for (let m = 1; m <= 600; m++) {
+    const o = m % 3 === 0 ? [10, 20] : [10, 20, 30];
+    ds.push(draftMatch(m, [{ hero: 1, o, kept: o[m % o.length], won: true }]));
+  }
+  // one more Test match that offered a single card
+  ds.push(draftMatch(601, [{ hero: 1, o: [10], kept: 10, won: true }]));
+  const s058 = (r: Reads): Call => madeCall(idsOf(r), [3, 2, 1].slice(0, r.cards.length));
+  const flatFit = (r: Reads): Call => madeCall(idsOf(r), [0, 0, 0].slice(0, r.cards.length));
+  const y = yardstick(ds, g, builds(s058, s058, { shuffles: [flatFit, flatFit] }));
+  const n = y.sets.test;
+  assert.deepEqual(y.byCards, { one: 1, two: 60, three: n - 61 });
+  const chance = (100 * (1 + 60 / 2 + (n - 61) / 3)) / n;
+  const near = (a: number | null, b: number) => assert.ok(a !== null && Math.abs(a - b) < 1e-9, `${a} vs ${b}`);
+  near(y.rows[0].y1, chance);
+  assert.ok(chance > 34);
+  const sh = y.shuffled!;
+  near(sh.all.chance, chance);
+  near(sh.all.y1, chance);
+  near(sh.three.chance, 100 / 3);
+  assert.deepEqual([sh.all.sets, sh.three.sets, sh.all.ok, sh.three.ok, sh.ok], [n, n - 61, true, true, true]);
 });

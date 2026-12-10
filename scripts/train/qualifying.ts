@@ -30,6 +30,8 @@ export const QUAL_SEQS = join(ROOT, 'build', 'train', 'qual-seqs.json');
 export const MODEL_059 = join(ROOT, 'build', 'train', 'model-059.json');
 /** 0.5.9's fitted table, and the Fit sets it was fitted on (no account id). */
 export const FIT_059 = join(ROOT, 'build', 'train', 'fit-059.json');
+/** The 0.5.9 table as the mod carries it (committed; no account id). */
+export const FIT_DATA = join(ROOT, 'data', 'fit-059.json');
 export const FIT_SETS = join(ROOT, 'build', 'train', 'fit-sets.json.gz');
 /** R4: offers a hero-card needs for a pick rate. */
 export const MIN_OFFERS = 50;
@@ -281,7 +283,7 @@ async function main(): Promise<void> {
   );
   // 0.5.9: the fitted scorer, from the Fit replays' sets with a known kept card (scripts/train/fit059.ts)
   const { callAs } = await import('../report.ts');
-  const { fitSetOf, fitTable, infoOf } = await import('./fit059.ts');
+  const { fitFile, fitSetOf, fitTable, infoOf } = await import('./fit059.ts');
   const { fullData } = await import('../slim.ts');
   const info = infoOf(fullData().items);
   const t0 = Date.now();
@@ -298,8 +300,10 @@ async function main(): Promise<void> {
   writeFileSync(FIT_SETS, gzipSync(JSON.stringify(sets)));
   const table = fitTable(sets, before, `${etStamp(new Date())} ET`, (l) => console.log(l));
   writeFileSync(FIT_059, JSON.stringify(table) + '\n');
+  // what the mod carries: the 0.5.9 table alone, packed
+  writeFileSync(FIT_DATA, JSON.stringify(fitFile(table)) + '\n');
   console.log(
-    `${FIT_059}: ${table.sets} sets of ${table.matches} Fit matches, the newest ${table.newest}, below the first Test match ${table.before}; L2 ${table.full.l2} with context (${Object.keys(table.full.heroCard).length} hero-cards, ${Object.keys(table.full.card).length} cards, ${table.full.w.length} context weights, ${table.full.iterations} iterations), L2 ${table.perCard.l2} per card`,
+    `${FIT_059}: ${table.sets} sets of ${table.matches} Fit matches, the newest ${table.newest}, below the first Test match ${table.before}; L2 ${table.full.l2} with context (${Object.keys(table.full.heroCard).length} hero-cards, ${Object.keys(table.full.card).length} cards, ${table.full.w.length} context weights, ${table.full.iterations} iterations), L2 ${table.perCard.l2} per card, ${table.shuffles.length} fits on shuffled kept cards`,
   );
   // the table-swap scorer is withdrawn: its build-fit model is retrained only on request
   if (process.env.SBH_TABLE_SWAP !== '1') return;

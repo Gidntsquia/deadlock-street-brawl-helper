@@ -7,11 +7,22 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync,
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { callFor, gradesOf, imbueStats, itemByName, suggestImbue, withPopularity, withRules, type Call, type Reads, type Rules } from '../src/draft/core.ts';
+import {
+  callFor,
+  gradesOf,
+  imbueStats,
+  itemByName,
+  suggestImbue,
+  unpackFit,
+  withPopularity,
+  withRules,
+  type Call,
+  type Fitted,
+  type Reads,
+  type Rules,
+} from '../src/draft/core.ts';
 import type { ModelFile } from '../src/draft/model.ts';
 import { MAX_HIGH_ELO_SCREENS, PLAN_DRAFTS, highEloScreens, screensMd, type Call059, type Screen } from './report-drafts.ts';
-import { callFitted, infoOf, type FitTable, type ItemInfo } from './train/fit059.ts';
-import { FIT_059 } from './train/qualifying.ts';
 import { readYardstick } from './train/yardstick.ts';
 import { asPlayed, asPlayedMd, choicesOf, draftMd, savedChoices, withNamedLog, type CallAs } from './report-057.ts';
 import { before05, extra05, extra05Lines, gapMd, infernusTable, modelLines, type Extra05 } from './report-05.ts';
@@ -80,10 +91,10 @@ export const appEngine: AppCall = (reads, version) => {
     slim ??= slimData(full);
     const v5 = /^0\.5\.(\d+)/.exec(String(version));
     // the enhanced win-rate rule came with 0.5.6; the win term under the hero's average, shrunk rates and ties with 0.5.7;
-    // the rows weighed by the merged setting with 0.5.8
-    const call = () => callFor(input, grades, reads, { model, images: slim!.images });
+    // the rows weighed by the merged setting with 0.5.8; the cards ordered by the fitted table with 0.5.9
     const minor = v5 ? Number(v5[1]) : 99;
-    const run = () => (minor < 8 ? withRules(minor < 6 ? 5 : minor < 7 ? 6 : 7, call) : call());
+    const call = () => callFor(input, grades, reads, { model, images: slim!.images, fitted: minor < 9 ? null : shipped() });
+    const run = () => (minor < 9 ? withRules(minor < 6 ? 5 : minor < 7 ? 6 : minor < 8 ? 7 : 8, call) : call());
     // 0.5.0 halved the popularity weight; the unbacked-popularity rule came with 0.5.1; 0.5.2 has popularity 0.2, build fit 0.25
     const v = String(version);
     c = /^0\.5\.0\b/.test(v) ? withPopularity(0.5, run, 0, 0.5) : /^0\.5\.1\b/.test(v) ? withPopularity(0.5, run, 0.75, 0.5) : run();
@@ -94,26 +105,28 @@ export const appEngine: AppCall = (reads, version) => {
     tie: c.tie ? c.plates[c.tie - 1].name : undefined,
   };
 };
-/** A draft under the rules of 0.5.6, 0.5.7 or 0.5.8 (6, 7, 8), with this checkout's data, model and pictures. */
+let fit059: Fitted | null | undefined;
+/** 0.5.9's fitted table as the mod carries it (data/fit-059.json through the slimmed data); null before npm run qualifying. */
+function shipped(): Fitted | null {
+  if (fit059 === undefined) {
+    slim ??= slimData((full ??= fullData()));
+    fit059 = slim.fitted ? unpackFit(slim.fitted) : null;
+  }
+  return fit059;
+}
+/** A draft under the rules of 0.5.6 to 0.5.9 (6 to 9), with this checkout's data, model, pictures and fitted table. */
 export const callAs: CallAs = (reads: Reads, rules: Rules): Call | null => {
   full ??= fullData();
   const input = fullInput(full, reads.hero);
   if (!input) return null;
   if (model === undefined) model = existsSync(join(ROOT, 'data', 'model.json')) ? JSON.parse(readFileSync(join(ROOT, 'data', 'model.json'), 'utf8')) : null;
   slim ??= slimData(full);
-  return withRules(rules, () => callFor(input, gradesOf(full!.tiers, input.items), reads, { model, images: slim!.images }));
+  return withRules(rules, () =>
+    callFor(input, gradesOf(full!.tiers, input.items), reads, { model, images: slim!.images, fitted: rules >= 9 ? shipped() : null }),
+  );
 };
-let fit059: FitTable | null | undefined;
-let info059: ItemInfo | undefined;
-/** 0.5.9's call: the fitted table of build/train/fit-059.json on 0.5.8's rows; null before npm run qualifying. */
-export const callAs059: Call059 = (reads) => {
-  if (fit059 === undefined) fit059 = existsSync(FIT_059) ? (JSON.parse(readFileSync(FIT_059, 'utf8')) as FitTable) : null;
-  if (!fit059) return null;
-  const c = callAs(reads, 8);
-  full ??= fullData();
-  info059 ??= infoOf(full.items);
-  return c ? callFitted(fit059.full, reads, c, info059) : null;
-};
+/** 0.5.9's call as the mod makes it: the fitted table on 0.5.8's rows; null before npm run qualifying. */
+export const callAs059: Call059 = (reads) => (shipped() ? callAs(reads, 9) : null);
 /** The match the 0.5.7 plan started from: Solomon, where enhanced Vampiric Burst was called over Witchmail. */
 export const PLAN_057 = { log: 'console-2026-12-08-2328.log', draft: 16 };
 /** The draft the 0.5.8 plan started from: the same match, where 0.5.7 called a re-roll on Prism Blast. */

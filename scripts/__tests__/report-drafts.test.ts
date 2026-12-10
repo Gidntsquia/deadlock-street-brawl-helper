@@ -37,7 +37,14 @@ const y: Yardstick = {
   covered: { sets: 531, rows: rows(62.1), diff: cdiff },
   covered100: { sets: 43, rows: rows(60.5), diff: cdiff },
   solid: solidOf(diff, cdiff),
-  shuffled: { y1: 33.6, y1se: 0.4, y1Ties: 34.1, tied: 120, ok: true },
+  byCards: { one: 9, two: 419, three: 5240 },
+  ship: { sets: 5668, mismatches: 0 },
+  shuffled: {
+    fits: 10,
+    three: { sets: 5240, y1: 33.6, y1se: 0.5, seTest: 0.2, seFits: 0.4, low: 31.9, high: 35.2, chance: 100 / 3, y1Ties: 34.1, tied: 120, ok: true },
+    all: { sets: 5668, y1: 34.8, y1se: 0.6, seTest: 0.2, seFits: 0.5, low: 32.8, high: 36.4, chance: 34.7, y1Ties: 35.3, tied: 130, ok: true },
+    ok: true,
+  },
   minHeroSets: 30,
   perHero: [
     { hero: 13, name: 'Haze', sets: 40, y058: 60, y059: 45, d: -15, se: 3 },
@@ -67,6 +74,7 @@ const y: Yardstick = {
       { name: 'owned items in the card category', w: 0.2 },
       { name: "0.5.8's build fit row", w: -0.11 },
     ],
+    bytes: 91234,
   },
   coverage: { cards: 8268, cards50: 319, cards100: 60 },
   port: { sets: 5668, mismatches: 0 },
@@ -130,7 +138,7 @@ test('the screens: 10, each heading opening with one Answer, no table, the text 
   const heads = lines.filter((l) => /^#{1,6} /.test(l));
   assert.ok(heads.length <= MAX_HIGH_ELO_SCREENS, String(heads.length));
   assert.equal(heads.length, 10);
-  assert.match(lines[0], /^# High-elo drafts — 2026-12-09 — 0\.5\.9 fitted on the kept card, against 0\.5\.8/);
+  assert.match(lines[0], /^# High-elo drafts — 2026-12-09 — 0\.5\.9 against 0\.5\.8$/);
   assert.ok(heads.slice(1).every((h) => h.startsWith('## ')));
   for (let i = 0; i < lines.length; i++) if (/^#/.test(lines[i])) assert.match(lines[i + 2], /^\*\*Answer:\*\* [A-Z0-9][^]*\.$/, lines[i]);
   assert.ok(!lines.some((l) => l.startsWith('|')));
@@ -172,8 +180,10 @@ test('the first screen: the four rows on all Test sets and on the covered sets, 
     'On all Test sets 0.5.9 is 4.3 points above 0.5.8 where it needed 5.0 points above, so it missed by 0.7 points',
     'On the covered sets 0.5.9 is 2.9 points above 0.5.8 where it needed over 4.0 points above, which is 2 SE, so it missed by 1.1 points',
   ]);
-  assert.match(first, /so it missed by 0\.7 points\. <!-- solid -->/);
-  assert.match(first, /so it missed by 1\.1 points\. <!-- solid -->/);
+  // the first screen gives each margin in a short sentence, the ship screen in full
+  assert.match(first, /It missed the 5\.0 points on all Test sets by 0\.7 points\. <!-- solid -->/);
+  assert.match(first, /It missed 2 SE on the covered sets by 1\.1 points\. <!-- solid -->/);
+  assert.match(lines.join('\n').split('## Ship result')[1], /so it missed by 0\.7 points\. <!-- solid -->[^]*so it missed by 1\.1 points\. <!-- solid -->/);
   // solid: the word, no margin, and the ship screen builds 0.5.9
   const up = { y1: 6.2, y1se: 0.5, ec: 6.1, ecse: 0.9, y2: 1, y2se: 1.6 };
   const cup = { ...cdiff, y1: 5.1 };
@@ -183,24 +193,35 @@ test('the first screen: the four rows on all Test sets and on the covered sets, 
   assert.deepEqual(missed(yes), []);
   assert.doesNotMatch(s, /missed by/);
   assert.match(s, /\*\*Answer:\*\* 0\.5\.9 is solid, so it is built as version 0\.5\.9\./);
-  assert.match(s, /On all Test sets 0\.5\.9 is 6\.2 points above 0\.5\.8 \(SE 0\.5\), which meets the 5\.0 points\./);
-  assert.match(s, /On the covered sets 0\.5\.9 is 5\.1 points above 0\.5\.8 \(SE 2\.0\), which is over 2 SE\./);
+  assert.match(s, /0\.5\.9 is 6\.2 points above 0\.5\.8 on all Test sets and 5\.1 points above on the covered sets, where 2 SE is 4\.0 points\./);
+  assert.match(s, /A covered set has 50 or more Fit offers for each card\./);
+  assert.match(s, /The per-card fit is 0\.5\.9 without its context inputs\./);
+  assert.match(s, /Version 0\.5\.9 marks the card with the highest fitted utility, shows 0\.5\.8's rows under it and keeps 0\.5\.8's re-roll calls\./);
+  assert.match(s, /The mod's own call gave the 0\.5\.9 row's call on 5,668 of 5,668 Test sets\./);
+  assert.match(s, /The fitted table is 91,234 bytes, inside the 149,322 left under the 1 MB cap\./);
   // one count met, the other missed
   const half: Yardstick = { ...y, diff: up, solid: solidOf(up, cdiff) };
   assert.equal(missed(half).length, 1);
   assert.match(md(half).join('\n'), /\*\*Answer:\*\* 0\.5\.9 is not solid, so the version stays 0\.5\.8\./);
+  assert.match(md(half).join('\n'), /On all Test sets 0\.5\.9 is 6\.2 points above 0\.5\.8, which meets the 5\.0 points\./);
+  assert.doesNotMatch(md(half).join('\n'), /Version 0\.5\.9 marks/);
 });
 
 test('what the fit is, the cause of the earlier loss, either card, the covered sets and the heroes on them', () => {
   const s = md().join('\n');
+  assert.match(s, /\*\*Answer:\*\* 0\.5\.9 is now fitted on 31,068 Fit sets to predict the card a qualifying player kept, and the fit reads no Test match\./);
+  assert.match(s, /The newest Fit match is 149643900, and the first Test match is 149643942\./);
+  assert.match(s, /The penalty on the weights is 0\.5, the best of 0\.1 \(61\.2%\), 0\.5 \(62\.4%\) and 2 \(62\.0%\) by Y1 on the newest 6,100 Fit sets\./);
+  assert.match(s, /10 fits with the kept cards shuffled averaged 33\.6% \(SE 0\.5\) on the 5,240 three-card Test sets, within 2 SE of 33\.3%\./);
   assert.match(
     s,
-    /\*\*Answer:\*\* 0\.5\.9 is now a scorer fitted on 31,068 Fit sets to predict the card a qualifying player kept, and no Test match is read by the fit\./,
+    /On all Test sets they averaged 34\.8% \(SE 0\.6\), within 2 SE of the 34\.7% of a random pick\. <!-- shuffled\.all: 419 sets offered two cards and 9 one; single fits 32\.8 to 36\.4 -->/,
   );
-  assert.match(s, /The newest of the 860 Fit matches fitted is match 149643900, and the first Test match is match 149643942\./);
-  assert.match(s, /The penalty on the weights is 0\.5, the best of 0\.1 \(61\.2%\), 0\.5 \(62\.4%\) and 2 \(62\.0%\) by Y1 on the newest 6,100 Fit sets\./);
-  assert.match(s, /with the kept cards shuffled scored 33\.6% \(SE 0\.4\) on Test, which is within 2 SE of 33\.3%\./);
-  assert.match(md({ ...y, shuffled: { ...y.shuffled!, y1: 40, ok: false } }).join('\n'), /which is not within 2 SE of 33\.3%/);
+  const sh = y.shuffled!;
+  assert.match(
+    md({ ...y, shuffled: { ...sh, three: { ...sh.three, y1: 40, ok: false }, ok: false } }).join('\n'),
+    /three-card Test sets, not within 2 SE of 33\.3%/,
+  );
   // the Cause, with the probe numbers of plans/research/why-table-swap-lost.md
   assert.match(
     s,
@@ -219,19 +240,18 @@ test('what the fit is, the cause of the earlier loss, either card, the covered s
     /0\.5\.8 with only that table swapped scored 48\.6% on a sample of 1,505 Test sets against 58\.4% for 0\.5\.8, and 50\.8% against 58\.9% on the covered sets\./,
   );
   assert.match(s, /the highest Fit pick rate alone scored 59\.9% on the covered sets/);
-  assert.match(s, /\*\*Answer:\*\* Counting a close second card too, 0\.5\.9 matched the kept card on 65\.5% of Test sets and 0\.5\.8 on 61\.4%\./);
-  assert.match(s, /0\.5\.8 names a second card on 355 Test sets, the per-card fit on 900 and 0\.5\.9 on 400\./);
-  assert.match(s, /0\.5\.9 is 6\.1 points above 0\.5\.8 on either card \(SE 0\.9\)\./);
+  assert.match(s, /\*\*Answer:\*\* With a close second card counted too, 0\.5\.9 is 6\.1 points above 0\.5\.8 on all Test sets \(SE 0\.9\)\./);
+  assert.match(
+    s,
+    /For either card, random has 35\.4% \(SE 0\.7\), 0\.5\.8 has 61\.4% \(SE 0\.7\), the per-card fit has 70\.1% \(SE 0\.7\) and 0\.5\.9 has 65\.5% \(SE 0\.7\)\./,
+  );
   assert.match(
     s,
     /random has minus 1\.2 points \(SE 1\.4\), 0\.5\.8 has 4\.2 points \(SE 1\.4\), the per-card fit has 2\.2 points \(SE 1\.4\) and 0\.5\.9 has 1\.1 points \(SE 1\.4\)\./,
   );
-  assert.match(s, /Two or three cards tied for first on 450 Test sets under 0\.5\.9 and on 2 under 0\.5\.8\./);
-  assert.match(
-    s,
-    /\*\*Answer:\*\* On the 531 covered sets 0\.5\.9 put the kept card first on 62\.1% and 0\.5\.8 on 59\.2%, a gap of 2\.9 points \(SE 2\.0\)\./,
-  );
-  assert.match(s, /319 of 8,268 hero-cards have 50 or more\./);
+  assert.match(s, /Cards tied for first on 450 Test sets under 0\.5\.9 and on 2 under 0\.5\.8\./);
+  assert.match(s, /\*\*Answer:\*\* On the 531 covered sets 0\.5\.9's Y1 is 62\.1% and 0\.5\.8's is 59\.2%, a gap of 2\.9 points \(SE 2\.0\)\./);
+  assert.match(s, /319 of 8,268 hero-cards have 50 or more Fit offers\./);
   // the sets at 100 or more offers: one line with their count
   assert.match(
     s,
@@ -262,7 +282,7 @@ test('the largest context weights by name, the re-rolls, your picks, and drafts 
   assert.match(s, /\*\*Answer:\*\* The context input with the largest weight is 0\.5\.8's win rate row, at 0\.41 utility per standard deviation\./);
   assert.match(s, /Second is a tier 4 card in round 1, at minus 0\.30\./);
   assert.match(s, /Fifth is 0\.5\.8's build fit row, at minus 0\.11\./);
-  assert.match(s, /gave its exact call on 5,668 of 5,668 Test sets/);
+  assert.match(s, /0\.5\.8's own calls are unchanged on 5,668 of 5,668 Test sets\./);
   assert.match(s, /0\.5\.8 called a re-roll on 1,862 of 5,296 Test sets with one left, and players rerolled 33\.9% of those/);
   // the user's takes: 0.5.7 and 0.5.8 put the first slot first (his card on neither); 0.5.9's tie holds Mystic Expansion and Spirit Burn
   assert.match(s, /Of your 2 logged takes, 0\.5\.9 put your card first on 2, [^,]+ on 0 and [^,]+ on 0\./);

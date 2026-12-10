@@ -6,7 +6,7 @@ import { abilityPanelFor, brawlAbilityOrder } from '@app/src/brawl/abilities';
 import type { BrawlInput } from '@app/src/brawl/types';
 import type { ClassRow, Packed, SlimData, SlimHeroStats } from '../src/draft/data.ts';
 import type { ImbueFile } from './fetch-imbue.ts';
-import { imageKey } from '../src/draft/core.ts';
+import { imageKey, type PackedFit } from '../src/draft/core.ts';
 import { APP, EXTRACTED, ROOT, VERSION } from './lib.ts';
 
 type Row = { item_id: number; wins: number; matches: number };
@@ -99,6 +99,8 @@ export function imbueData(full: FullData, vdata: string, file: ImbueFile): Pick<
 }
 
 export const MODEL = join(ROOT, 'data', 'model.json');
+/** 0.5.9's fitted table, packed (npm run qualifying writes it). */
+export const FITTED = join(ROOT, 'data', 'fit-059.json');
 export const VDATA = join(EXTRACTED, 'vdata', 'scripts', 'abilities.vdata');
 
 /** The items a draft can deal or the grid can hold, with what the grid shows for each. */
@@ -252,5 +254,6 @@ export function slimData(full: FullData = fullData(), vdata?: string, imbue: Imb
       vdata,
     ),
     model: existsSync(MODEL) ? JSON.parse(readFileSync(MODEL, 'utf8')) : null,
+    fitted: existsSync(FITTED) ? (JSON.parse(readFileSync(FITTED, 'utf8')).table as PackedFit) : null,
   };
 }

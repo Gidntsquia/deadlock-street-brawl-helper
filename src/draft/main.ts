@@ -5,6 +5,7 @@ import slim from '@slim';
 import {
   bonusText,
   callFor,
+  unpackFit,
   choiceOf,
   gradesOf,
   imbueStats,
@@ -43,6 +44,8 @@ declare const SBH_STAMP: string;
 declare const GameUI: any;
 
 const data = slim as unknown as SlimData;
+/** 0.5.9's fitted table, read once. */
+const fitted = data.fitted ? unpackFit(data.fitted) : null;
 /** The game's ability point colour (apCurrencyColor) and its off-black, for a marked pill. */
 const AP = '#d8b8ff';
 const TICK_S = 0.05;
@@ -1842,7 +1845,7 @@ function step(): void {
   const note = unnamedLine(named);
   if (!line && input) {
     try {
-      call = callFor(input, gradesOf(tierData(data), input.items), reads, { model: data.model, images: data.images });
+      call = callFor(input, gradesOf(tierData(data), input.items), reads, { model: data.model, images: data.images, fitted });
     } catch (e) {
       fail('engine', e);
       line = 'Advice failed. See console.log';

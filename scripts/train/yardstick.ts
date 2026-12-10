@@ -2,15 +2,15 @@
 // qualifying players with a known kept card; the older 350 matches by id are Fit, the newer 150 Test. Y1 is the share of
 // Test sets whose kept card is among the cards tied for a build's first card (equal at 2 decimals); the either-card rate
 // also counts the close call's second card; Y2 is the match win rate of Test sets where Y1 hits minus that of the others,
-// in points. Rows: random, 0.5.8 and 0.5.9 (scripts/train/score059.ts, from qualifying Fit players only), on every scored
-// Test set and on those whose cards each have 50+ qualifying Fit offers on the hero. Each number, and 0.5.9 minus 0.5.8,
-// has a match-cluster bootstrap SE (200 resamples); per hero with 200+ Test sets too. Writes data/yardstick.json, which
-// the report prints; it holds no account id.
+// in points. Rows: random (1 in the cards a set offered), 0.5.8, the per-card fit and 0.5.9 (the fitted scorer of
+// scripts/train/fit059.ts), on every scored Test set and on those whose cards each have 50+ qualifying Fit offers on the
+// hero. Each number, and 0.5.9 minus 0.5.8, has a match-cluster bootstrap SE (200 resamples); per hero with 30+ covered
+// sets too. Writes data/yardstick.json, which the report prints; it holds no account id.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import type { Call, Reads } from '../../src/draft/core.ts';
+import { packFit, type Call, type Reads } from '../../src/draft/core.ts';
 import { ROOT, etStamp } from '../lib.ts';
 import type { DraftMatch, DraftPlayer, OutReason, RerollMark } from './drafts.ts';
 import type { FitTable } from './fit059.ts';
@@ -324,6 +324,8 @@ export interface FitFacts {
   inputs: number;
   /** The context weights largest in size: utility per standard deviation of the input. */
   weights: { name: string; w: number }[];
+  /** The 0.5.9 table packed as the mod carries it (data/fit-059.json's `table`), in bytes of JSON. */
+  bytes: number;
 }
 /** What the build hands the yardstick: the calls, the qualifying Fit offers of a card, names, the fit's facts. */
 export interface Builds {
@@ -332,16 +334,40 @@ export interface Builds {
   s059: Fitted;
   /** The per-card fit: the same without context inputs. */
   perCard: Fitted;
-  /** 0.5.9's fit on shuffled kept cards. */
-  shuffled?: Fitted;
+  /** 0.5.9's fits on shuffled kept cards, one per seed. */
+  shuffles?: Fitted[];
   /** port.ts with 0.5.8's own rows: checked against s058 on every Test set it scores. */
   port058?: Scorer;
+  /** The mod's own call (callFor with the packed table of data/fit-059.json): checked against s059 on every Test set. */
+  shipped?: Scorer;
   offers: (hero: number, c: { id: number; enhanced: boolean }) => number;
   heroName: (id: number) => string;
   fit: FitFacts;
 }
 
 /** What the report prints of the drafts; no account id. */
+/**
+ * The shuffled fits on a list of Test sets. `y1` is the mean of their Y1s, where a set whose k tied first cards hold the
+ * kept card counts 1 / k (a fit that knows nothing rates cards alike, and a tie counted whole would score above chance by
+ * the ties alone); `y1Ties` counts such a set whole, as the rows do; `low` and `high` are the single fits furthest out.
+ * `chance` is what a random pick scores on the same sets, the mean of 1 over the cards offered. `y1se` is the SE of y1
+ * minus chance: `seTest` (the Test matches drawn again, the same draws for both) and `seFits` (the spread of the fits
+ * over the root of their count) together. `ok`: y1 within 2 SE of chance.
+ */
+export interface ShuffledOn {
+  sets: number;
+  y1: number | null;
+  y1se: number | null;
+  seTest: number | null;
+  seFits: number | null;
+  low: number | null;
+  high: number | null;
+  chance: number | null;
+  y1Ties: number | null;
+  tied: number;
+  ok: boolean;
+}
+
 export interface Yardstick {
   made: string;
   matches: number;
@@ -372,12 +398,14 @@ export interface Yardstick {
   covered: Sample;
   covered100: Sample;
   solid: Solid;
+  /** The scored Test sets by the cards they offered: a slot with no card leaves two, or one. */
+  byCards: { one: number; two: number; three: number };
   /**
-   * Done 2: the fit on shuffled kept cards, scored on every Test set. `y1` gives a set whose k tied first cards hold the
-   * kept card 1 / k (a fit that knows nothing rates cards alike, and a tie counted whole would score above 1 in 3 by the
-   * ties alone); `y1Ties` counts such a set whole, as the rows do. `ok`: y1 within 2 SE of 100 / 3.
+   * Done 2: the fits on shuffled kept cards (`fits` of them, one per seed), scored on Test. `all` is every scored Test
+   * set; `three` the sets that offered three cards, where a random pick scores exactly 33.3 (a set of two or one lifts
+   * it). `ok`: both within 2 SE of their chance rate.
    */
-  shuffled: { y1: number | null; y1se: number | null; y1Ties: number | null; tied: number; ok: boolean } | null;
+  shuffled: { fits: number; all: ShuffledOn; three: ShuffledOn; ok: boolean } | null;
   minHeroSets: number;
   perHero: HeroLine[];
   /** 0.5.8's re-roll calls, which 0.5.9 keeps, against what the player did. */
@@ -387,6 +415,8 @@ export interface Yardstick {
   coverage: { cards: number; cards50: number; cards100: number };
   /** port.ts with 0.5.8's rows against callFor: Test sets compared and those where the call or a score differs. */
   port: { sets: number; mismatches: number };
+  /** R11: the mod's call (callFor on the packed table it carries) against the 0.5.9 row's call: Test sets compared and those that differ. */
+  ship: { sets: number; mismatches: number } | null;
   tableSwap: typeof TABLE_SWAP;
 }
 
@@ -482,8 +512,9 @@ export function yardstick(ds: DraftMatch[], g: GameFacts, builds: Builds): Yards
     return calls.get(r) ?? null;
   };
   const port = { sets: 0, mismatches: 0 };
+  const ship = { sets: 0, mismatches: 0 };
   // the Test sets every build scores: every row is measured on these
-  const tests: { r: SetRow; a: Call; pc: Call; b: Call; sh: Call | null }[] = [];
+  const tests: { r: SetRow; a: Call; pc: Call; b: Call; sh: (Call | null)[] }[] = [];
   let unread = 0;
   for (const r of known.filter((x) => test.has(x.m))) {
     const a = c058(r);
@@ -494,11 +525,16 @@ export function yardstick(ds: DraftMatch[], g: GameFacts, builds: Builds): Yards
       unread++;
       continue;
     }
-    tests.push({ r, a, pc, b, sh: builds.shuffled ? usable(builds.shuffled(reads, a)) : null });
+    tests.push({ r, a, pc, b, sh: (builds.shuffles ?? []).map((f) => usable(f(reads, a))) });
     if (builds.port058) {
       const p = builds.port058(reads);
       port.sets++;
       if (!p || !sameCall(a, p)) port.mismatches++;
+    }
+    if (builds.shipped) {
+      const p = builds.shipped(reads);
+      ship.sets++;
+      if (!p || !sameCall(b, p) || p.call !== b.call) ship.mismatches++;
     }
   }
   sets.fit = known.filter((r) => fit.has(r.m)).length;
@@ -513,8 +549,10 @@ export function yardstick(ds: DraftMatch[], g: GameFacts, builds: Builds): Yards
     for (const i of idx) {
       const { r, a, pc, b } = tests[i];
       const second = secondOf(a);
-      // 1 in 3, and (1 + s) / 3 over the sets where 0.5.8 names a second card; Y2 from a seeded random first card
-      rnd.push({ m: r.m, y1: 1 / 3, ec: (1 + (second !== null ? 1 : 0)) / 3, y2: draws[i] === r.kept ? 1 : 0, won: r.won });
+      // 1 in the cards offered (1 in 3 on a full set), and one more where 0.5.8 names a second card; Y2 from a seeded
+      // random first card
+      const k = r.cards.length;
+      rnd.push({ m: r.m, y1: 1 / k, ec: Math.min(1, (1 + (second !== null ? 1 : 0)) / k), y2: draws[i] === r.kept ? 1 : 0, won: r.won });
       [a, pc, b].forEach((c, k) => {
         if (secondOf(c) !== null) two[k]++;
         if (tiedFirst(c).length > 1) tied[k]++;
@@ -547,28 +585,53 @@ export function yardstick(ds: DraftMatch[], g: GameFacts, builds: Builds): Yards
     const s = sample(idx);
     perHero.push({ hero, name: builds.heroName(hero), sets: idx.length, y058: s.rows[1].y1, y059: s.rows[3].y1, d: s.diff.y1, se: s.diff.y1se });
   }
-  // Done 2: the shuffled fit on every Test set it scores, a tie for first counted as 1 / k
+  // Done 2: the shuffled fits on Test, a tie for first counted as 1 / k, against a random pick on the same sets
   let shuffled: Yardstick['shuffled'] = null;
-  if (builds.shuffled) {
-    const frac: Scored[] = [];
+  const fits = builds.shuffles?.length ?? 0;
+  const shuffledOn = (list: typeof tests): ShuffledOn => {
+    const none = { y1: null, y1se: null, seTest: null, seFits: null, low: null, high: null, chance: null, y1Ties: null };
+    if (!list.length) return { sets: 0, ...none, tied: 0, ok: false };
+    const mean: Scored[] = [];
+    const chance: Scored[] = [];
+    const frac = new Array<number>(fits).fill(0);
     let whole = 0;
     let ties = 0;
-    for (const { r, sh } of tests) {
-      if (!sh) continue;
-      const t = tiedFirst(sh);
-      const hit = t.includes(r.kept as number);
-      if (t.length > 1) ties++;
-      if (hit) whole++;
-      frac.push({ m: r.m, y1: hit ? 1 / t.length : 0, ec: 0, y2: 0, won: r.won });
+    for (const { r, sh } of list) {
+      let f = 0;
+      sh.forEach((c, k) => {
+        const t = c ? tiedFirst(c) : [];
+        if (t.length > 1) ties++;
+        if (!t.includes(r.kept as number)) return;
+        frac[k] += 1 / t.length;
+        whole++;
+        f += 1 / t.length;
+      });
+      mean.push({ m: r.m, y1: f / fits, ec: 0, y2: 0, won: r.won });
+      chance.push({ m: r.m, y1: 1 / r.cards.length, ec: 0, y2: 0, won: r.won });
     }
-    const bs = bootstrap([frac, frac], [0, 1]).rows[0];
-    shuffled = {
-      y1: bs.y1,
-      y1se: bs.y1se,
-      y1Ties: frac.length ? (100 * whole) / frac.length : null,
-      tied: ties,
-      ok: bs.y1 !== null && bs.y1se !== null && Math.abs(bs.y1 - 100 / 3) <= 2 * bs.y1se,
+    const bs = bootstrap([mean, chance], [0, 1]);
+    const y1s = frac.map((v) => (100 * v) / list.length);
+    const seFits = fits > 1 ? (sd(y1s) ?? 0) / Math.sqrt(fits) : 0;
+    const seTest = bs.diff.y1se ?? 0;
+    const se = Math.sqrt(seTest ** 2 + seFits ** 2);
+    return {
+      sets: list.length,
+      y1: bs.rows[0].y1,
+      y1se: se,
+      seTest,
+      seFits,
+      low: Math.min(...y1s),
+      high: Math.max(...y1s),
+      chance: bs.rows[1].y1,
+      y1Ties: (100 * whole) / fits / list.length,
+      tied: Math.round(ties / fits),
+      ok: bs.diff.y1 !== null && Math.abs(bs.diff.y1) <= 2 * se + 1e-9,
     };
+  };
+  if (fits && tests.length) {
+    const all = shuffledOn(tests);
+    const three = shuffledOn(tests.filter((t) => t.r.cards.length === 3));
+    shuffled = { fits, all, three, ok: all.ok && three.ok };
   }
   // 0.5.8's re-roll calls (0.5.9 keeps them) against what the player did, on Test sets with a re-roll left where the
   // player rerolled or kept a known card
@@ -599,6 +662,11 @@ export function yardstick(ds: DraftMatch[], g: GameFacts, builds: Builds): Yards
     covered,
     covered100,
     solid: solidOf(full.diff, covered.diff),
+    byCards: {
+      one: tests.filter((t) => t.r.cards.length === 1).length,
+      two: tests.filter((t) => t.r.cards.length === 2).length,
+      three: tests.filter((t) => t.r.cards.length === 3).length,
+    },
     shuffled,
     minHeroSets: MIN_HERO_COVERED,
     perHero,
@@ -610,6 +678,7 @@ export function yardstick(ds: DraftMatch[], g: GameFacts, builds: Builds): Yards
       cards100: offers.filter((n) => n >= MORE_COVER_OFFERS).length,
     },
     port,
+    ship: builds.shipped ? ship : null,
     tableSwap: TABLE_SWAP,
   };
 }
@@ -658,6 +727,7 @@ export function fitFacts(t: FitTable, weights: { name: string; w: number }[]): F
     cards: Object.keys(t.full.card).length,
     inputs: t.full.w.length,
     weights,
+    bytes: Buffer.byteLength(JSON.stringify(packFit(t.full))),
   };
 }
 
@@ -665,7 +735,7 @@ export function fitFacts(t: FitTable, weights: { name: string; w: number }[]): F
 async function main(): Promise<void> {
   const { fullData, fullInput, slimData } = await import('../slim.ts');
   const { callAs } = await import('../report.ts');
-  const { readTables, offersOf, QUALIFYING, FIT_059 } = await import('./qualifying.ts');
+  const { readTables, offersOf, QUALIFYING, FIT_059, FIT_DATA } = await import('./qualifying.ts');
   const { callFitted, infoOf, topWeights } = await import('./fit059.ts');
   const { callPort } = await import('./port.ts');
   const { movesOf, withRules } = await import('../../src/draft/core.ts');
@@ -689,6 +759,12 @@ async function main(): Promise<void> {
     console.log(`the tables at ${QUALIFYING} or the fit at ${FIT_059} come from another split of the drafts: run npm run qualifying again`);
     process.exit(1);
   }
+  // R11: the table the mod carries must be this fit's
+  const carried = existsSync(FIT_DATA) ? (JSON.parse(readFileSync(FIT_DATA, 'utf8')) as { made: string }) : null;
+  if (carried?.made !== table.made) {
+    console.log(`${FIT_DATA} is not the fit of ${FIT_059} (made ${carried?.made ?? 'never'} against ${table.made}): run npm run qualifying again`);
+    process.exit(1);
+  }
   const model = existsSync(join(ROOT, 'data', 'model.json')) ? JSON.parse(readFileSync(join(ROOT, 'data', 'model.json'), 'utf8')) : null;
   const images = slimData(full).images;
   const info = infoOf(full.items);
@@ -697,7 +773,7 @@ async function main(): Promise<void> {
     s058: (reads) => callAs(reads, 8),
     s059: (reads, c) => callFitted(table.full, reads, c, info),
     perCard: (reads, c) => callFitted(table.perCard, reads, c, info),
-    shuffled: (reads, c) => callFitted(table.shuffled, reads, c, info),
+    shuffles: table.shuffles.map((m) => (reads: Reads, c: Call) => callFitted(m, reads, c, info)),
     port058:
       process.env.SBH_PORT === '0'
         ? undefined
@@ -705,6 +781,7 @@ async function main(): Promise<void> {
             const input = fullInput(full, reads.hero);
             return input ? withRules(8, () => callPort(input, reads, (id) => movesOf(input, id, reads.owned).map((m) => m.value), { model, images })) : null;
           },
+    shipped: (reads) => callAs(reads, 9),
     offers: (hero, c) => offersOf(tables, hero, c),
     heroName: (id) => full.heroes.find((h: any) => h.id === id)?.name ?? `hero ${id}`,
     fit: fitFacts(table, topWeights(table.full)),
@@ -725,10 +802,12 @@ async function main(): Promise<void> {
     for (const r of [...s.rows, { name: '0.5.9 minus 0.5.8', ...s.diff }]) console.log(`  ${line(r)}`);
   }
   console.log(`port of 0.5.8 against callFor: ${y.port.mismatches} of ${y.port.sets} differ`);
-  if (y.shuffled)
-    console.log(
-      `shuffled fit: Y1 ${f(y.shuffled.y1)} (SE ${f(y.shuffled.y1se)}) with a tie counted 1 / k, ${f(y.shuffled.y1Ties)} with ties whole (${y.shuffled.tied} tied sets); within 2 SE of 33.3: ${y.shuffled.ok ? 'yes' : 'no'}`,
-    );
+  if (y.ship) console.log(`the mod's 0.5.9 call (callFor on data/fit-059.json) against the 0.5.9 row: ${y.ship.mismatches} of ${y.ship.sets} differ`);
+  if (y.shuffled) {
+    const line = (name: string, h: ShuffledOn): string =>
+      `${name} (${h.sets} sets): mean Y1 ${f(h.y1)} with a tie counted 1 / k (single fits ${f(h.low)} to ${f(h.high)}; ${f(h.y1Ties)} with ties whole, ${h.tied} tied sets a fit), a random pick ${f(h.chance)}, SE of the difference ${f(h.y1se)} (Test ${f(h.seTest)}, fits ${f(h.seFits)}), within 2 SE: ${h.ok ? 'yes' : 'no'}`;
+    console.log(`${y.shuffled.fits} shuffled fits; ${line('three-card Test sets', y.shuffled.three)}; ${line('all Test sets', y.shuffled.all)}`);
+  }
   console.log(
     `solid: ${y.solid.solid ? 'yes' : 'no'} (all ${f(y.solid.all.d)}, SE ${f(y.solid.all.se)}; covered ${f(y.solid.covered.d)}, SE ${f(y.solid.covered.se)})`,
   );

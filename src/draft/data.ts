@@ -1,3 +1,4 @@
+import type { PackedFit } from './core.ts';
 import type { ModelFile } from './model.ts';
 // The data the draft script carries: every hero's Street Brawl numbers cut down to the fields the app's engine reads.
 // `inputFor` turns one hero's packed rows back into the objects `adviseDraft` takes.
@@ -55,6 +56,8 @@ export interface SlimData {
   images: Record<string, number[]>;
   /** The build-fit model (data/model.json), null before it is trained. */
   model: ModelFile | null;
+  /** 0.5.9's fitted table, packed (data/fit-059.json); null: the cards are ordered as 0.5.8 did. */
+  fitted: PackedFit | null;
 }
 
 export function unpack(ids: number[], p: Packed): { item_id: number; wins: number; matches: number }[] {

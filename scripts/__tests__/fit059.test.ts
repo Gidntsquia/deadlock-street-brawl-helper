@@ -5,6 +5,7 @@ import {
   CLOSE_PROB,
   CONTEXT,
   L2_GRID,
+  SHUFFLE_SEEDS,
   callFitted,
   cardsOf,
   fit,
@@ -156,19 +157,29 @@ test('the penalty is chosen on the newest 20% of Fit matches, the final fit uses
     L2_GRID,
   );
   // a line per penalty tried, then one per final fit, each converged
-  assert.equal(logs.length, L2_GRID.length + 3);
+  assert.equal(logs.length, L2_GRID.length + 2 + SHUFFLE_SEEDS.length);
   assert.deepEqual(
     logs.slice(L2_GRID.length).map((l) => l.replace(/\d+ iterations/, 'n iterations')),
-    ['0.5.9 fit: n iterations, converged', 'per-card fit: n iterations, converged', 'shuffled fit: n iterations, converged'],
+    [
+      '0.5.9 fit: n iterations, converged',
+      'per-card fit: n iterations, converged',
+      ...SHUFFLE_SEEDS.map((seed) => `shuffled (seed ${seed}) fit: n iterations, converged`),
+    ],
   );
-  assert.ok(t.full.converged && t.perCard.converged && t.shuffled.converged);
+  assert.ok(t.full.converged && t.perCard.converged && t.shuffles.every((m) => m.converged));
+  assert.equal(t.shuffles.length, SHUFFLE_SEEDS.length);
   // matches 401 to 500 are held out for the choice: one set each
   assert.equal(t.holdSets, 100);
   const best = Math.max(...t.tried.map((x) => x.y1));
   assert.equal(t.tried.find((x) => x.l2 === t.full.l2)!.y1, best);
   assert.equal(t.tried.find((x) => x.l2 === t.perCard.l2)!.perCard, Math.max(...t.tried.map((x) => x.perCard)));
-  assert.deepEqual([t.sets, t.matches, t.newest, t.before, t.full.sets, t.perCard.sets, t.shuffled.sets], [500, 500, 500, 501, 500, 500, 500]);
-  assert.equal(t.shuffled.l2, t.full.l2);
+  assert.deepEqual(
+    [t.sets, t.matches, t.newest, t.before, t.full.sets, t.perCard.sets, ...new Set(t.shuffles.map((m) => m.sets))],
+    [500, 500, 500, 501, 500, 500, 500],
+  );
+  assert.ok(t.shuffles.every((m) => m.l2 === t.full.l2));
+  // each seed is a shuffle of its own
+  assert.notDeepEqual(t.shuffles[0].heroCard, t.shuffles[1].heroCard);
   assert.equal(t.perCard.w.length, 0);
   // a set from the first Test match on is refused
   assert.throws(() => fitTable([...sets, set(501, 1, ['1:0', '2:0'], 0)], 501, 'now'), /not below the first Test match 501/);
@@ -191,6 +202,7 @@ const call058 = (ids: (number | null)[], opts: { reroll?: boolean; enhanced?: bo
         enhanced: opts.enhanced?.[k] ?? false,
         nums: opts.nums ? opts.nums[k] : nums({}),
         rows: [`row of ${id}`],
+        notes: k === 0 ? ['Close call with card 0', 'a note'] : [],
         look: 'other',
       }) as unknown as Plate,
   ),
@@ -234,6 +246,8 @@ test("a card's context inputs: 0.5.8's rows as numbers, tier by round, tier by r
   // an unread card, or one 0.5.8 did not score: no cards
   assert.equal(cardsOf(reads(), call058([101, null, 303]), info), null);
   assert.equal(cardsOf(reads(), call058([101, 202, 303], { nums: [nums({}), undefined, nums({})] }), info), null);
+  // a set of one card is read, so the scorer can take it
+  assert.equal(cardsOf(reads(), call058([101]), info)?.length, 1);
 });
 
 test("the fitted call: the highest utility first, a second card within 0.10 of fitted probability, 0.5.8's rows and re-roll call kept (R5, R11)", () => {
@@ -255,11 +269,15 @@ test("the fitted call: the highest utility first, a second card within 0.10 of f
     c.plates.map((x) => x.look),
     ['other', 'take', 'take'],
   );
-  // 0.5.8's rows stay on the plates, and its plates are not changed
+  // 0.5.8's rows stay on the plates under the two new ones, and its plates are not changed
   assert.deepEqual(
-    c.plates.map((x) => x.rows),
+    c.plates.map((x) => x.rows.slice(2)),
     a.plates.map((x) => x.rows),
   );
+  assert.deepEqual(c.plates[2].rows.slice(0, 2), [`Kept by high-elo players: ${Math.round(p[2] * 100)}%`, '0.5.8 score: 1.00, from the rows below']);
+  assert.deepEqual(c.plates[2].notes, ['Close call with card 202']);
+  assert.deepEqual(c.plates[1].notes, ['Close call with card 303']);
+  assert.deepEqual(c.plates[0].notes, ['a note']);
   assert.deepEqual(
     a.plates.map((x) => x.score),
     [3, 2, 1],
@@ -306,6 +324,8 @@ test('a replay set as the fit reads it: the kept card by its place among the car
     [[9, 4, 2, ['101:0', '202:0', '303:0']]],
   );
   assert.equal(fitSetOf({ ...row, kept: null }, g, s058, info), null);
+  // a set that offered one card has nothing to choose, so the fit leaves it out
+  assert.equal(fitSetOf({ ...row, cards: [{ id: 303, enhanced: false }], kept: 303 }, g, s058, info), null);
   assert.equal(
     fitSetOf(row, g, () => null, info),
     null,
