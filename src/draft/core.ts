@@ -825,6 +825,11 @@ export function callFitted(m: Fitted, r: Reads, c058: Call, info: ItemInfo): Cal
   const cards = cardsOf(r, c058, info);
   if (!cards) return null;
   const { u, p } = scoreSet(m, r.hero, cards);
+  return rankCall(c058, u, p);
+}
+
+/** 0.5.8's call with its cards ordered by the utilities `u`, `p` their fitted probabilities (what `callFitted` returns). */
+export function rankCall(c058: Call, u: number[], p: number[]): Call {
   const order = u.map((_, i) => i).sort((a, b) => u[b] - u[a] || a - b);
   const [first, second] = order;
   const take = c058.reroll ? 0 : first + 1;

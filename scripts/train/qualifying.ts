@@ -17,13 +17,14 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
 import type { BrawlAnalytics } from '@app/src/brawl/types';
+import { FIT_INPUTS } from '../../src/draft/core.ts';
 import { ROOT, etStamp } from '../lib.ts';
 import type { DraftMatch } from './drafts.ts';
-import type { FitSet } from './fit059.ts';
-import { QUAL_META, readMeta, type MetaPick } from './qual-meta.ts';
-import { cardKey, rowsOf, splitMatches, tokensOf, type GameFacts, type SetRow } from './yardstick.ts';
+import type * as X from './fit0510.ts';
+import type { XModel } from './fit0510.ts';
+import { readMeta, type MetaPick } from './qual-meta.ts';
+import { cardKey, rowsOf, tokensOf, type Facts, type GameFacts, type SetRow } from './yardstick.ts';
 
 export const QUALIFYING = join(ROOT, 'build', 'train', 'qualifying.json');
 export const QUAL_SEQS = join(ROOT, 'build', 'train', 'qual-seqs.json');
@@ -249,64 +250,121 @@ export function readTables(file = QUALIFYING): Tables | null {
   return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Tables) : null;
 }
 
-/** npm run qualifying: the tables, the winners' sequences, then the model (uv with torch, offline: nothing is fetched). */
+/** The fits of 0.5.10 (no account id): models, the trees' scores on the Test sets, and the report's facts. */
+export const FIT_0510 = join(ROOT, 'build', 'train', 'fit-0510.json');
+const TREES_IN = join(ROOT, 'build', 'train', 'trees-in.json');
+const TREES_OUT = join(ROOT, 'build', 'train', 'trees-out.json');
+export interface Fit0510 {
+  made: string;
+  facts: Facts;
+  refit: XModel;
+  logit: XModel;
+  offline: XModel;
+  curve: { share: number; newest: number; model: XModel }[];
+  shuffles: XModel[];
+  trees: { rounds: number; holdY1: number; bytes: number; scores: Record<string, number[]> };
+}
+export function read0510(file = FIT_0510): Fit0510 | null {
+  return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Fit0510) : null;
+}
+
+// 0.5.9: the fitted scorer, from the Fit replays
+
+/**
+ * npm run qualifying: 0.5.10's fits from the Fit replays (below FIRST_TEST), and the trees (uv with LightGBM, offline).
+ * data/fit-059.json, the shipped 0.5.9 table, is not written. SBH_TABLE_SWAP=1 also rebuilds the withdrawn tables.
+ */
 async function main(): Promise<void> {
-  const { gameOnly } = await import('./score059.ts');
-  const { gameFactsOf, readDrafts, DRAFTS } = await import('./yardstick.ts');
+  const { gameFactsOf, readDrafts, DRAFTS, FRESH, FIRST_TEST } = await import('./yardstick.ts');
   const ds = readDrafts();
   if (!ds.length) {
     console.log(`no drafts at ${DRAFTS}: run npm run drafts:read first`);
     process.exit(1);
   }
-  if (!existsSync(QUAL_META)) {
-    console.log(`no qualifying metadata at ${QUAL_META}: run npm run qualifying:meta first`);
-    process.exit(1);
-  }
-  const g = gameFactsOf(gameOnly());
-  const { fit, test } = splitMatches(ds.map((d) => d.m));
-  const before = Math.min(...test);
-  const seqs: Record<string, number[][]> = {};
-  const t = buildTables(ds, g, fit, seqs, { rows: readMeta(), before });
-  writeFileSync(QUALIFYING, JSON.stringify(t) + '\n');
-  const c = coverage(t);
-  console.log(
-    `${QUALIFYING}: ${t.fit.length} Fit replays with ${t.players} qualifying player-matches and ${t.sets} sets (offers); ${t.metaPlayers} qualifying player-matches of the metadata below match ${before}, the first Test match (picks); hero-cards with a pick rate ${c.cardsRated} of ${c.cards}, hero-items with a win rate ${c.itemsRated} of ${c.items}, pairs ${c.pairsRated}, enemy rows ${c.vsRated}, enhanced or plain rows ${c.enhancedRated}`,
+  const { fullData } = await import('../slim.ts');
+  const { callAs } = await import('../report.ts');
+  const { infoOf, topWeights, CONTEXT, L2_GRID, SHUFFLE_SEEDS } = await import('./fit059.ts');
+  const x = await import('./fit0510.ts');
+  const full = fullData();
+  const g = gameFactsOf(full);
+  const info = infoOf(full.items);
+  const log = (l: string): void => console.log(`${etStamp(new Date())} ET  ${l}`);
+  // 0.5.8's rows do not depend on the re-rolls left, and without one its re-roll odds are not worked out
+  const setsOf = (rows: SetRow[]): { key: string; s: X.XSet }[] =>
+    rows.flatMap((r) => {
+      const s = r.kept === null ? null : x.xSetOf(r, g, (reads) => callAs({ ...reads, rerolls: 0 }, 8), info);
+      return s ? [{ key: x.setKey(r), s }] : [];
+    });
+  const rows = ds.flatMap((d) => rowsOf(d, g));
+  const fitSets = x.trainable(setsOf(rows.filter((r) => r.m < FIRST_TEST)).map((v) => v.s));
+  const test = setsOf(rows.filter((r) => r.m >= FIRST_TEST));
+  const fresh = setsOf(readDrafts(FRESH).flatMap((d) => rowsOf(d, g)));
+  const matches = [...new Set(fitSets.map((s) => s.m))].sort((a, b) => a - b);
+  const newest = matches[matches.length - 1];
+  if (!(newest < FIRST_TEST)) throw new Error(`Fit match ${newest} is not below ${FIRST_TEST}`);
+  log(`${fitSets.length} Fit sets of ${matches.length} matches, ${test.length} frozen and ${fresh.length} fresh Test sets read`);
+  const refit = x.chooseFit(fitSets, L2_GRID, { inputs: FIT_INPUTS, pairs: false }, 'refit', log);
+  const logit = x.chooseFit(fitSets, x.WIDE_L2, { inputs: x.MOD_INPUTS, pairs: true }, 'logit', log);
+  const offline = x.chooseFit(fitSets, x.WIDE_L2, { inputs: x.ALL_INPUTS, pairs: true }, 'all inputs', log);
+  const curve = x.CURVE_SHARES.slice(0, -1).map((share) => {
+    const part = x.oldest(fitSets, share);
+    const c = x.chooseFit(part, x.WIDE_L2, { inputs: x.MOD_INPUTS, pairs: true }, `oldest ${100 * share}%`, log);
+    return { share, newest: Math.max(...part.map((s) => s.m)), model: c.model };
+  });
+  const shuffles = SHUFFLE_SEEDS.map((seed) => {
+    const m = x.fitX(x.shuffledX(fitSets, seed), { l2: logit.model.l2, inputs: x.MOD_INPUTS, pairs: true });
+    log(`shuffled (seed ${seed}) fit: ${m.iterations} iterations, ${m.converged ? 'converged' : 'not converged'}`);
+    if (!m.converged) throw new Error('a shuffled fit did not converge');
+    return m;
+  });
+  const { old, hold } = x.holdOut(fitSets);
+  const keyed = (list: X.XSet[]) => list.map((s, i) => ({ key: String(i), s }));
+  writeFileSync(TREES_IN, JSON.stringify(x.treesInput({ old: keyed(old), hold: keyed(hold), fit: keyed(fitSets), test, fresh }, fitSets)));
+  execFileSync(
+    'uv',
+    ['run', '--offline', '--with', 'lightgbm', '--with', 'scipy', '--with', 'numpy', 'python', join(ROOT, 'scripts', 'train', 'trees.py'), TREES_IN, TREES_OUT],
+    { stdio: 'inherit' },
   );
+  const trees = JSON.parse(readFileSync(TREES_OUT, 'utf8')) as Fit0510['trees'];
+  const names = [...CONTEXT, ...x.NEW_INPUT_NAMES];
+  const out: Fit0510 = {
+    made: `${etStamp(new Date())} ET`,
+    facts: {
+      fitSets: fitSets.length,
+      fitMatches: matches.length,
+      newest,
+      holdSets: logit.holdSets,
+      refit: { l2: refit.model.l2 },
+      logit: {
+        l2: logit.model.l2,
+        tried: logit.tried,
+        pairs: Object.keys(logit.model.pair).length,
+        weights: topWeights({ ...logit.model, context: names.slice(0, x.MOD_INPUTS) }),
+      },
+      offline: { l2: offline.model.l2 },
+      trees: { rounds: trees.rounds, holdY1: trees.holdY1, bytes: trees.bytes },
+    },
+    refit: refit.model,
+    logit: logit.model,
+    offline: offline.model,
+    curve,
+    shuffles,
+    trees,
+  };
+  writeFileSync(FIT_0510, JSON.stringify(out) + '\n');
+  log(`${FIT_0510} written`);
+  if (process.env.SBH_TABLE_SWAP === '1') await tableSwap(ds, g);
+}
+
+/** The withdrawn table-swap scorer's tables and build-fit model (uv with torch). */
+async function tableSwap(ds: DraftMatch[], g: GameFacts): Promise<void> {
+  const { splitAt, FIRST_TEST } = await import('./yardstick.ts');
+  const { fit } = splitAt(ds.map((d) => d.m));
+  const seqs: Record<string, number[][]> = {};
+  const t = buildTables(ds, g, fit, seqs, { rows: readMeta(), before: FIRST_TEST });
+  writeFileSync(QUALIFYING, JSON.stringify(t) + '\n');
   const train = Object.fromEntries(Object.entries(seqs).filter(([, xs]) => xs.length >= MIN_MODEL_ROWS));
   writeFileSync(QUAL_SEQS, JSON.stringify({ min: MIN_MODEL_ROWS, heroes: train }) + '\n');
-  console.log(
-    `${QUAL_SEQS}: heroes with ${MIN_MODEL_ROWS}+ qualifying Fit winners: ${
-      Object.entries(train)
-        .map(([h, xs]) => `${h} (${xs.length})`)
-        .join(', ') || 'none'
-    }`,
-  );
-  // 0.5.9: the fitted scorer, from the Fit replays' sets with a known kept card (scripts/train/fit059.ts)
-  const { callAs } = await import('../report.ts');
-  const { fitFile, fitSetOf, fitTable, infoOf } = await import('./fit059.ts');
-  const { fullData } = await import('../slim.ts');
-  const info = infoOf(fullData().items);
-  const t0 = Date.now();
-  const sets: FitSet[] = [];
-  for (const d of ds) {
-    if (!fit.has(d.m) || d.m >= before) continue;
-    // 0.5.8's rows do not depend on the re-rolls left, and without one its re-roll odds are not worked out
-    for (const r of rowsOf(d, g)) {
-      const s = fitSetOf(r, g, (reads) => callAs({ ...reads, rerolls: 0 }, 8), info);
-      if (s) sets.push(s);
-    }
-  }
-  console.log(`${sets.length} Fit sets with a kept card read in ${Math.round((Date.now() - t0) / 1000)} s`);
-  writeFileSync(FIT_SETS, gzipSync(JSON.stringify(sets)));
-  const table = fitTable(sets, before, `${etStamp(new Date())} ET`, (l) => console.log(l));
-  writeFileSync(FIT_059, JSON.stringify(table) + '\n');
-  // what the mod carries: the 0.5.9 table alone, packed
-  writeFileSync(FIT_DATA, JSON.stringify(fitFile(table)) + '\n');
-  console.log(
-    `${FIT_059}: ${table.sets} sets of ${table.matches} Fit matches, the newest ${table.newest}, below the first Test match ${table.before}; L2 ${table.full.l2} with context (${Object.keys(table.full.heroCard).length} hero-cards, ${Object.keys(table.full.card).length} cards, ${table.full.w.length} context weights, ${table.full.iterations} iterations), L2 ${table.perCard.l2} per card, ${table.shuffles.length} fits on shuffled kept cards`,
-  );
-  // the table-swap scorer is withdrawn: its build-fit model is retrained only on request
-  if (process.env.SBH_TABLE_SWAP !== '1') return;
   execFileSync(
     'uv',
     [

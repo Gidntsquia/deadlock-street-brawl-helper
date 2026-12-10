@@ -12,6 +12,7 @@ import {
   gradesOf,
   imbueStats,
   itemByName,
+  rankCall,
   suggestImbue,
   unpackFit,
   withPopularity,
@@ -24,6 +25,9 @@ import {
 import type { ModelFile } from '../src/draft/model.ts';
 import { MAX_HIGH_ELO_SCREENS, PLAN_DRAFTS, highEloScreens, screensMd, type Call059, type Screen } from './report-drafts.ts';
 import { readYardstick } from './train/yardstick.ts';
+import { softmax, utilities, xCards } from './train/fit0510.ts';
+import { infoOf } from './train/fit059.ts';
+import { read0510 } from './train/qualifying.ts';
 import { asPlayed, asPlayedMd, choicesOf, draftMd, savedChoices, withNamedLog, type CallAs } from './report-057.ts';
 import { before05, extra05, extra05Lines, gapMd, infernusTable, modelLines, type Extra05 } from './report-05.ts';
 import { CITADEL, ROOT, VERSION, etStamp } from './lib.ts';
@@ -515,6 +519,20 @@ export function pipVerdict(a: Analysis): string {
 }
 const cell = (s: string): string => s.replace(/\|/g, '/').replace(/\n/g, ' ');
 /** REPORT.md: the verdict lines, then every draft. */
+/** 0.5.10's new logit on a logged draft (build/train/fit-0510.json); a null call without the fit or for an unread card. */
+function callAs0510(): Call059 {
+  const f = read0510();
+  if (!f) return () => null;
+  full ??= fullData();
+  const info = infoOf(full.items);
+  return (reads) => {
+    const c = callAs(reads, 8);
+    const cards = c ? xCards(reads, c, info) : null;
+    if (!c || !cards) return null;
+    const u = utilities(f.logit, { m: 0, hero: reads.hero, cards, kept: -1 });
+    return rankCall(c, u, softmax(u));
+  };
+}
 /**
  * The High-elo drafts screens (plan R15) and the date of the yardstick run they show. The log the plan names may be kept
  * only under plans/ (gitignored); its drafts 1 and 8 are read from there then.
@@ -537,7 +555,7 @@ export function highElo(
       ? saved
       : withNamedLog(saved, choicesOf(parseLog(readFileSync(planLog, 'utf8')), PLAN_DRAFTS.log));
   const y = readYardstick();
-  const screens = highEloScreens(y, withPlan, as, as059, names);
+  const screens = highEloScreens(y, withPlan, as, as059, names, callAs0510());
   if (screens.length > MAX_HIGH_ELO_SCREENS) throw new Error(`${screens.length} high-elo screens`);
   return { screens, date: (y?.made ?? etStamp(new Date())).slice(0, 10) };
 }
