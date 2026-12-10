@@ -22,6 +22,7 @@
     "train:fetch": "tsx scripts/train/fetch.ts",
     "drafts:fetch": "tsx scripts/train/drafts-fetch.ts",
     "drafts:read": "tsx scripts/train/drafts-read.ts",
+    "qualifying": "tsx scripts/train/qualifying.ts",
     "yardstick": "tsx scripts/train/yardstick.ts",
     "train": "uv run --with torch --with numpy --index https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match python scripts/train/train.py"
   },

@@ -7,19 +7,15 @@ import { fullData } from '../slim.ts';
 import { readMatch, type DemoRow, type DraftMatch, type DraftPlayer, type DraftSet, type MetaPlayer } from '../train/drafts.ts';
 import {
   bootstrap,
-  countOf,
   gameFactsOf,
-  highGap,
-  highOrder,
-  marginFor,
-  pairCount,
   readsOf,
   rowsOf,
-  sharesOf,
+  scoredOf,
   splitMatches,
+  tiedFirst,
   tokensOf,
-  within,
   yardstick,
+  type Builds,
   type GameFacts,
   type Scored,
   type SetRow,
@@ -110,6 +106,7 @@ test('Fit holds the older 70% of matches by id, Test the newer', () => {
 
 const row = (hero: number, cards: [number, boolean][], kept: number | null, m = 1, won = true): SetRow => ({
   m,
+  p: 0,
   hero,
   won,
   round: 1,
@@ -126,84 +123,32 @@ const row = (hero: number, cards: [number, boolean][], kept: number | null, m = 
 });
 const plain = (...ids: number[]): [number, boolean][] => ids.map((id) => [id, false]);
 
-test('a card scores kept over offered in the hero own sets, an enhanced copy apart; no other hero enters (R1, R2)', () => {
-  const rows = [
-    row(1, plain(10, 20, 30), 10),
-    row(1, plain(10, 20, 30), 20),
-    row(1, plain(30, 10, 40), 10),
-    row(
-      1,
-      [
-        [10, true],
-        [20, false],
-        [50, false],
-      ],
-      20,
-    ),
-    row(1, plain(10, 20, 30), null),
-    // another hero keeps card 30 every time: hero 1's counts do not move
-    row(2, plain(10, 20, 30), 30),
-    row(2, plain(10, 20, 30), 30),
-  ];
-  const sh = sharesOf(rows);
-  // by hand from the rows above (the kept-unknown set does not count)
-  assert.deepEqual(countOf(sh, 1, { id: 10, enhanced: false }), [2, 3]);
-  assert.deepEqual(countOf(sh, 1, { id: 10, enhanced: true }), [0, 1]);
-  assert.deepEqual(countOf(sh, 1, { id: 20, enhanced: false }), [2, 3]);
-  assert.deepEqual(countOf(sh, 1, { id: 30, enhanced: false }), [0, 3]);
-  assert.deepEqual(countOf(sh, 2, { id: 30, enhanced: false }), [2, 2]);
-  assert.deepEqual(countOf(sh, 1, { id: 99, enhanced: false }), [0, 0]);
-  const o = highOrder(sh, 1, [
-    { id: 30, enhanced: false },
-    { id: 10, enhanced: true },
-    { id: 20, enhanced: false },
-  ]);
-  assert.deepEqual(
-    o.map((c) => [c.slot, c.share, c.offers]),
-    [
-      [3, 2 / 3, 3],
-      [1, 0, 3],
-      [2, 0, 1],
-    ],
-  );
-});
+/** A made-up call: plates with these scores, the take the best by score (the earlier slot on a tie), the close call `tie`. */
+const madeCall = (ids: number[], scores: (number | null)[], tie = 0, reroll = false): Call => {
+  const plates = ids.map((id, k) => ({ slot: k + 1, name: `card ${id}`, itemId: id, score: scores[k] }) as unknown as Plate);
+  let best = -1;
+  scores.forEach((x, k) => {
+    if (x !== null && (best < 0 || x > (scores[best] as number))) best = k;
+  });
+  return { plates, take: reroll ? 0 : best + 1, reroll, call: reroll ? 're-roll' : `take card ${ids[best]}`, tie, gain: null, hold: null, chance: null };
+};
 
-test('a card never offered to the hero ranks last; ties go to more offers, then the earlier slot', () => {
-  const sh = sharesOf([row(1, plain(1, 2, 3), 1), row(1, plain(1, 2, 3), 2), row(1, plain(4, 5, 6), 4), row(1, plain(3, 5, 7), 3)]);
-  // 1: 1 of 2, 2: 1 of 2, 3: 1 of 3, 4: 1 of 1, 5: 0 of 2, 6: 0 of 1, 8 never offered
-  const order = (...ids: number[]) =>
-    highOrder(
-      sh,
-      1,
-      ids.map((id) => ({ id, enhanced: false })),
-    ).map((c) => c.id);
-  assert.deepEqual(order(8, 6, 5), [5, 6, 8]);
-  assert.deepEqual(order(2, 1, 3), [2, 1, 3]);
-  assert.deepEqual(order(3, 4, 8), [4, 3, 8]);
-  assert.deepEqual(order(8, 9, 2), [2, 8, 9]);
-  // the gap to the second card: two never offered are level, a never offered second is out of any margin
-  const gap = (...ids: number[]) =>
-    highGap(
-      highOrder(
-        sh,
-        1,
-        ids.map((id) => ({ id, enhanced: false })),
-      ),
-    );
-  assert.equal(gap(8, 9, 2), Infinity);
-  assert.equal(gap(8, 9), 0);
-  assert.equal(gap(3, 5), 1 / 3);
-});
-
-test('the margin: the smallest that names a second card on at least the wanted count of sets, ties included (R5)', () => {
-  const gaps = [0.3, Infinity, 0.1, 0.1, 0, 0.5];
-  assert.equal(marginFor(gaps, 1), 0);
-  assert.equal(marginFor(gaps, 3), 0.1);
-  assert.equal(marginFor(gaps, 4), 0.3);
-  assert.equal(marginFor(gaps, 9), 0.5);
-  assert.equal(marginFor(gaps, 0), 0);
-  assert.equal(gaps.filter((g) => within(g, marginFor(gaps, 2))).length, 3);
-  assert.ok(within(0.1 + 0.2 - 0.2, 0.1));
+test('a made-up tie for first holding the kept card scores a hit; a card 0.01 behind does not (R6)', () => {
+  const r = row(1, plain(10, 20, 30), 20, 4, true);
+  // 20 ties the taken card 10 at 2 decimals (2.304 and 2.3 are both 2.30): Y1, either card and Y2 all hit
+  const tie = madeCall([10, 20, 30], [2.304, 2.3, 1]);
+  assert.deepEqual(tiedFirst(tie), [10, 20]);
+  assert.deepEqual(scoredOf(tie, r), { m: 4, y1: 1, ec: 1, y2: 1, won: true });
+  // 0.01 behind is no tie: a miss on Y1 and Y2, and either card only through the close call
+  const behind = madeCall([10, 20, 30], [2.31, 2.3, 1]);
+  assert.deepEqual(tiedFirst(behind), [10]);
+  assert.deepEqual(scoredOf(behind, r), { m: 4, y1: 0, ec: 0, y2: 0, won: true });
+  assert.deepEqual(scoredOf(madeCall([10, 20, 30], [2.31, 2.3, 1], 2), r), { m: 4, y1: 0, ec: 1, y2: 0, won: true });
+  // a three-way tie holds every card; on a re-roll call the best scored card is first
+  assert.deepEqual(tiedFirst(madeCall([10, 20, 30], [1, 1, 1])), [10, 20, 30]);
+  assert.deepEqual(tiedFirst(madeCall([10, 20, 30], [1, 3, 2], 0, true)), [20]);
+  // an unread card has no score and never ties
+  assert.deepEqual(tiedFirst(madeCall([10, 20, 30], [2, null, 2])), [10, 30]);
 });
 
 test('the bootstrap: the same matches drawn for every scorer, so the difference has its own SE; seeded', () => {
@@ -224,27 +169,6 @@ test('the bootstrap: the same matches drawn for every scorer, so the difference 
   assert.equal(r.diff.y1, 0);
   assert.equal(r.diff.y1se, 0);
   assert.ok((r.rows[0].y1se ?? 0) > 0);
-});
-
-test('the card pairs: sets offering both, and what was kept', () => {
-  const rows = [
-    row(85, plain(1, 2, 3), 1),
-    row(85, plain(2, 1, 4), 2, 9),
-    row(85, plain(1, 2, 5), 5),
-    row(85, plain(1, 2, 6), null),
-    row(85, plain(1, 3, 6), 1),
-  ];
-  rows[3].rer = 'yes';
-  assert.deepEqual(pairCount(rows, [1, 2], ['A', 'B'], new Set([9])), {
-    cards: ['A', 'B'],
-    sets: 4,
-    fit: 3,
-    test: 1,
-    kept: [1, 1],
-    other: 1,
-    unknown: 0,
-    rerolled: 1,
-  });
 });
 
 /** A made-up match id m with one qualifying player per hero, each with one set of three plain cards and a kept card. */
@@ -295,62 +219,92 @@ const draftMatch = (m: number, sets: { hero: number; o: number[]; kept: number; 
   })),
 });
 
-test('the three rows on made-up matches: Y1, either card and Y2 by hand (R3 to R7)', () => {
-  const g: GameFacts = { name: (id) => `card ${id}`, draftable: () => true, bar: () => [], rerollsPerRound: [1, 1, 1, 1, 1] };
+const g: GameFacts = { name: (id) => `card ${id}`, draftable: () => true, bar: () => [], rerollsPerRound: [1, 1, 1, 1, 1] };
+const builds = (s058: Builds['s058'], s059: Builds['s059'], extra: Partial<Builds> = {}): Builds => ({
+  s058,
+  s059,
+  offers: () => 0,
+  heroName: (id) => `hero ${id}`,
+  coverage: { cards: 0, cardsRated: 0, items: 0, itemsRated: 0, pairsRated: 0, vsRated: 0, enhancedRated: 0, modelHeroes: [] },
+  ...extra,
+});
+const idsOf = (r: Reads): number[] => r.cards.map((c) => Number(c.name.slice(5)));
+
+test('the three rows on made-up matches: Y1, either card and Y2 by hand, ties counted, the well-covered sample', () => {
   const ds: DraftMatch[] = [];
-  // Fit, matches 1 to 7: hero 1 keeps card 20 five times and card 10 twice; hero 2 keeps card 30 every time
-  for (let m = 1; m <= 7; m++)
-    ds.push(
-      draftMatch(m, [
-        { hero: 1, o: [10, 20, 30], kept: m <= 5 ? 20 : 10, won: true },
-        { hero: 2, o: [10, 20, 30], kept: 30, won: true },
-      ]),
-    );
+  for (let m = 1; m <= 7; m++) ds.push(draftMatch(m, [{ hero: 1, o: [10, 20, 30], kept: 20, won: true }]));
   // Test, matches 8 to 10: hero 1 keeps 20, 10, 30 and wins, wins, loses
   ds.push(draftMatch(8, [{ hero: 1, o: [10, 20, 30], kept: 20, won: true }]));
   ds.push(draftMatch(9, [{ hero: 1, o: [10, 20, 30], kept: 10, won: true }]));
   ds.push(draftMatch(10, [{ hero: 1, o: [10, 20, 30], kept: 30, won: false }]));
-  // a stand-in for 0.5.8: take slot 1; the second card (slot 2) named on match 8's set only, by its owned list
-  const seen: Reads[] = [];
-  const score = (r: Reads): Call => {
-    seen.push(r);
-    const plates = r.cards.map((c, k) => ({ slot: k + 1, name: c.name, itemId: Number(c.name.slice(5)), score: 3 - k }) as unknown as Plate);
-    return { plates, take: 1, reroll: false, call: `take ${r.cards[0].name}`, tie: r.owned.length ? 0 : 2, gain: null, hold: null, chance: null };
-  };
   ds[8].players[0].items = [[0.5, 77, 0, 0]];
   ds[9].players[0].items = [[0.5, 77, 0, 0]];
-  const y = yardstick(
-    ds,
-    g,
-    score,
-    () => null,
-    () => null,
-  );
+  const seen: Reads[] = [];
+  // 0.5.8 takes slot 1 (card 10); names slot 2 as its close call when nothing is owned (match 8)
+  const s058 = (r: Reads): Call => {
+    seen.push(r);
+    return madeCall(idsOf(r), [3, 2, 1], r.owned.length ? 0 : 2);
+  };
+  // 0.5.9 ties cards 20 and 30 for first at 2 decimals
+  const s059 = (r: Reads): Call => madeCall(idsOf(r), [1, 2.301, 2.299]);
+  // card 30 has under 50 offers, so no Test set is well covered unless 30 is left out
+  const y = yardstick(ds, g, builds(s058, s059, { offers: (_h, c) => (c.id === 30 ? 49 : 50), port058: s058 }));
   assert.equal(y.sets.test, 3);
-  assert.equal(y.sets.fit, 14);
+  assert.equal(y.sets.fit, 7);
   assert.equal(y.unread, 0);
-  const [rnd, v058, high] = y.rows;
-  // hero 1's own Fit counts put card 20 (5 of 7) first and 10 (2 of 7) second; pooled with hero 2, card 30 would lead
-  assert.deepEqual(y.shares['1'], { '10:0': [2, 7], '20:0': [5, 7], '30:0': [0, 7] });
-  // 0.5.8 names a second card on 1 Test set; the high-elo row's margin is the smallest giving 1: its gap of 3/7, on all 3
-  assert.equal(v058.twoCard, 1);
-  assert.ok(Math.abs((high.margin ?? 0) - 3 / 7) < 1e-12);
-  assert.equal(high.twoCard, 3);
+  const [rnd, v058, v059] = y.rows;
   const near = (a: number | null, b: number) => assert.ok(a !== null && Math.abs(a - b) < 1e-9, `${a} vs ${b}`);
-  // random: 1 in 3; either card (1 + 1/3) / 3
   near(rnd.y1, 100 / 3);
   near(rnd.ec, (100 * (1 + 1 / 3)) / 3);
   assert.ok((rnd.y1se ?? 1) < 1e-9);
   // 0.5.8 puts card 10 first: kept on match 9; its second card (20) on match 8 is kept too
   near(v058.y1, 100 / 3);
   near(v058.ec, 200 / 3);
-  // agreeing on match 9 (won) against matches 8 (won) and 10 (lost): 100 minus 50
   near(v058.y2, 50);
-  // the high-elo row puts 20 first (kept on match 8) and 10 second (kept on match 9)
-  near(high.y1, 100 / 3);
-  near(high.ec, 200 / 3);
-  near(high.y2, 50);
-  near(y.diff.y1, 0);
+  // 0.5.9's tie holds 20 (match 8, won) and 30 (match 10, lost): Y1 2 of 3; Y2 50 minus 100
+  near(v059.y1, 200 / 3);
+  near(v059.ec, 200 / 3);
+  near(v059.y2, -50);
+  assert.equal(v059.tied, 3);
+  assert.equal(v058.tied, 0);
+  near(y.diff.y1, 100 / 3);
+  assert.equal(y.covered.sets, 0);
+  assert.deepEqual(y.port, { sets: 3, mismatches: 0 });
+  assert.equal(y.reroll['0.5.8'].sets, 3);
   // 0.5.8 read round, choice, re-rolls left and owned items
   assert.ok(seen.some((r) => r.owned.includes(77)) && seen.every((r) => r.round === 1 && r.choice === 1 && r.rerolls === 1));
+  const all = yardstick(ds, g, builds(s058, s059, { offers: () => 50 }));
+  assert.equal(all.covered.sets, 3);
+  near(all.covered.rows[2].y1, 200 / 3);
+});
+
+test('per hero with 200+ Test sets, and the ship checks: 0.5.9 below by over 2 SE on one hero fails', () => {
+  const ds: DraftMatch[] = [];
+  // 1000 matches, 300 Test: hero 1 on every one, hero 2 on every fifth
+  for (let m = 1; m <= 1000; m++) {
+    const sets = [{ hero: 1, o: [10, 20, 30], kept: m % 4 ? 10 : 20, won: m % 2 === 0 }];
+    if (m % 5 === 0) sets.push({ hero: 2, o: [10, 20, 30], kept: 10, won: true });
+    ds.push(draftMatch(m, sets));
+  }
+  // 0.5.8 takes card 10; 0.5.9 takes card 10 for hero 2 and card 20 for hero 1
+  const s058 = (r: Reads): Call => madeCall(idsOf(r), [3, 2, 1]);
+  const s059 = (r: Reads): Call => madeCall(idsOf(r), r.hero === 1 ? [2, 3, 1] : [3, 2, 1]);
+  const y = yardstick(ds, g, builds(s058, s059, { heroName: (id) => (id === 1 ? 'Abrams' : 'Bebop') }));
+  assert.equal(y.sets.test, 360);
+  assert.deepEqual(
+    y.perHero.map((h) => [h.name, h.sets, h.below]),
+    [['Abrams', 300, true]],
+  );
+  // hero 1 keeps 10 on 3 of 4 Test sets: 0.5.8 has 75%, 0.5.9 25%
+  assert.equal(y.perHero[0].y058, 75);
+  assert.equal(y.perHero[0].y059, 25);
+  assert.equal(y.ship.beats, false);
+  assert.equal(y.ship.y1.ok, false);
+  assert.deepEqual(y.ship.heroes, { named: ['Abrams'], ok: false });
+  // the same build twice: level everywhere, so Y1 is not above by over 2 SE and nobody is named
+  const same = yardstick(ds, g, builds(s058, s058));
+  assert.deepEqual(same.ship.heroes, { named: [], ok: true });
+  assert.equal(same.ship.y2.ok, true);
+  assert.equal(same.ship.y1.ok, false);
+  assert.equal(same.ship.beats, false);
 });

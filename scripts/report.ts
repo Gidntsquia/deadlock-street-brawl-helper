@@ -9,7 +9,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { callFor, gradesOf, imbueStats, itemByName, suggestImbue, withPopularity, withRules, type Call, type Reads, type Rules } from '../src/draft/core.ts';
 import type { ModelFile } from '../src/draft/model.ts';
-import { MAX_HIGH_ELO_SCREENS, PLAN_DRAFTS, highEloScreens, screensMd, type Screen } from './report-drafts.ts';
+import { MAX_HIGH_ELO_SCREENS, PLAN_DRAFTS, highEloScreens, screensMd, type Call059, type Screen } from './report-drafts.ts';
+import { call059, load059, type Build059 } from './train/score059.ts';
 import { readYardstick } from './train/yardstick.ts';
 import { asPlayed, asPlayedMd, choicesOf, draftMd, savedChoices, type CallAs } from './report-057.ts';
 import { before05, extra05, extra05Lines, gapMd, infernusTable, modelLines, type Extra05 } from './report-05.ts';
@@ -100,6 +101,15 @@ export const callAs: CallAs = (reads: Reads, rules: Rules): Call | null => {
   if (model === undefined) model = existsSync(join(ROOT, 'data', 'model.json')) ? JSON.parse(readFileSync(join(ROOT, 'data', 'model.json'), 'utf8')) : null;
   slim ??= slimData(full);
   return withRules(rules, () => callFor(input, gradesOf(full!.tiers, input.items), reads, { model, images: slim!.images }));
+};
+let b059: Build059 | null | undefined;
+/** 0.5.9's call (scripts/train/score059.ts) from the qualifying tables and model under build/train/; null before npm run qualifying. */
+export const callAs059: Call059 = (reads) => {
+  if (b059 === undefined) b059 = load059();
+  if (!b059) return null;
+  full ??= fullData();
+  slim ??= slimData(full);
+  return call059(b059, reads, slim.images);
 };
 /** The match the 0.5.7 plan started from: Solomon, where enhanced Vampiric Burst was called over Witchmail. */
 export const PLAN_057 = { log: 'console-2026-12-08-2328.log', draft: 16 };
@@ -493,7 +503,11 @@ const cell = (s: string): string => s.replace(/\|/g, '/').replace(/\n/g, ' ');
  * The High-elo drafts screens (plan R15) and the date of the yardstick run they show. The log the plan names may be kept
  * only under plans/ (gitignored); its drafts 1 and 8 are read from there then.
  */
-export function highElo(as: CallAs = callAs, logsDir = process.env.SBH_LOGS ?? join(ROOT, 'logs')): { screens: Screen[]; date: string } {
+export function highElo(
+  as: CallAs = callAs,
+  logsDir = process.env.SBH_LOGS ?? join(ROOT, 'logs'),
+  as059: Call059 = callAs059,
+): { screens: Screen[]; date: string } {
   const saved = savedChoices(logsDir, parseLog);
   full ??= fullData();
   const names = {
@@ -506,7 +520,7 @@ export function highElo(as: CallAs = callAs, logsDir = process.env.SBH_LOGS ?? j
       ? saved
       : [...saved, ...choicesOf(parseLog(readFileSync(planLog, 'utf8')), PLAN_DRAFTS.log)];
   const y = readYardstick();
-  const screens = highEloScreens(y, withPlan, as, names);
+  const screens = highEloScreens(y, withPlan, as, as059, names);
   if (screens.length > MAX_HIGH_ELO_SCREENS) throw new Error(`${screens.length} high-elo screens`);
   return { screens, date: (y?.made ?? etStamp(new Date())).slice(0, 10) };
 }
