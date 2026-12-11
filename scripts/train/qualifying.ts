@@ -262,7 +262,13 @@ export interface Fit0510 {
   offline: XModel;
   curve: { share: number; newest: number; model: XModel }[];
   shuffles: XModel[];
-  trees: { rounds: number; holdY1: number; bytes: number; scores: Record<string, number[]> };
+  trees: { rounds: number; holdY1: number; bytes: number; packed?: number; scores: Record<string, number[]> };
+}
+/** 0.5.10's logit as the mod carries it; npm run yardstick writes it and keeps it only when its verdict ships it. */
+export const FIT_DATA_0510 = join(ROOT, 'data', 'fit-0510.json');
+export async function writeData0510(f: Fit0510, before: number, file = FIT_DATA_0510): Promise<void> {
+  const { fitData0510 } = await import('./fit0510.ts');
+  writeFileSync(file, JSON.stringify(fitData0510(f.logit, { made: f.made, matches: f.facts.fitMatches, newest: f.facts.newest, before })) + '\n');
 }
 export function read0510(file = FIT_0510): Fit0510 | null {
   return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Fit0510) : null;
@@ -342,7 +348,7 @@ async function main(): Promise<void> {
         weights: topWeights({ ...logit.model, context: names.slice(0, x.MOD_INPUTS) }),
       },
       offline: { l2: offline.model.l2 },
-      trees: { rounds: trees.rounds, holdY1: trees.holdY1, bytes: trees.bytes },
+      trees: { rounds: trees.rounds, holdY1: trees.holdY1, bytes: trees.bytes, packed: trees.packed },
     },
     refit: refit.model,
     logit: logit.model,
@@ -353,6 +359,7 @@ async function main(): Promise<void> {
   };
   writeFileSync(FIT_0510, JSON.stringify(out) + '\n');
   log(`${FIT_0510} written`);
+
   if (process.env.SBH_TABLE_SWAP === '1') await tableSwap(ds, g);
 }
 

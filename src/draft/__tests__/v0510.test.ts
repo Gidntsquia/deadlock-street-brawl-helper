@@ -1,0 +1,49 @@
+// 0.5.10: the table with two more inputs and pair terms in the mod (rules 10), checked on a hero the data does not have.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { FIT_INPUTS_10, callFor, gradesOf, packFit, unpackFit, withRules, type Fitted } from '../core.ts';
+import { draftOf, full, madeUp } from './madeup.ts';
+
+const empty = (): Fitted => ({
+  mean: new Array<number>(FIT_INPUTS_10).fill(0),
+  sd: new Array<number>(FIT_INPUTS_10).fill(1),
+  w: new Array<number>(FIT_INPUTS_10).fill(0),
+  card: {},
+  heroCard: {},
+  pair: {},
+});
+
+test("rules 10 on a made-up hero: an enemy hero and an owned item move their cards, the 0.5.8 score above the best other card counts, 0.5.8's rows stay", () => {
+  const { input, ids, names } = madeUp((k, mean) => mean + [0.06, 0, -0.06][k]);
+  const grades = gradesOf(full.tiers, input.items);
+  const reads = { ...draftOf(names), enemies: [7], owned: [ids[0]] };
+  const c058 = withRules(8, () => callFor(input, grades, reads));
+  assert.equal(c058.take, 1);
+  const m = empty();
+  // an empty table with pair lists leaves every card at 0
+  assert.deepEqual(
+    callFor(input, grades, reads, { fitted: m }).plates.map((p) => p.score),
+    [0, 0, 0],
+  );
+  m.pair = { [`e7|${ids[2]}:0`]: 2, [`e8|${ids[1]}:0`]: 9, [`o${ids[0]}|${ids[1]}:0`]: 0.5 };
+  // the table as the mod carries it: packed, then read back
+  const carried = unpackFit(JSON.parse(JSON.stringify(packFit(m))));
+  const c = callFor(input, grades, reads, { fitted: carried });
+  assert.deepEqual([c.take, c.call, c.reroll], [3, `take ${names[2]}`, false]);
+  assert.deepEqual(
+    c.plates.map((p) => p.score),
+    [0, 0.5, 2],
+  );
+  c.plates.forEach((p, i) => assert.deepEqual(p.rows.slice(2), c058.plates[i].rows));
+  // another enemy team: the pair term is gone and the owned-item term decides
+  assert.equal(callFor(input, grades, { ...reads, enemies: [9] }, { fitted: carried }).take, 2);
+  // the last input is 0.5.8's score above the best other card: with a weight on it alone, 0.5.8's order comes back
+  const w = empty();
+  w.w[FIT_INPUTS_10 - 1] = 1;
+  const s = c058.plates.map((p) => p.score as number);
+  const above = s.map((v, i) => v - Math.max(...s.filter((_, j) => j !== i)));
+  assert.deepEqual(
+    callFor(input, grades, reads, { fitted: w }).plates.map((p) => p.score),
+    above.map((v) => Math.round(v * 100) / 100),
+  );
+});

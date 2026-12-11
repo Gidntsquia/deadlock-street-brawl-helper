@@ -4,7 +4,7 @@
 // scorer's first card (equal at 2 decimals); either card also counts the close call's second card; Y2 is the match win
 // rate of Test sets where Y1 hits minus that of the others, in points. Each number and each gap has a match-cluster
 // bootstrap SE (200 resamples). Writes data/yardstick.json, which the report prints; it holds no account id.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
@@ -18,6 +18,9 @@ export const YARDSTICK = join(ROOT, 'data', 'yardstick.json');
 export const FRESH = join(ROOT, 'build', 'train', 'drafts-fresh.jsonl.gz');
 /** R1: the first Test match. Old-window matches below it are Fit, the rest of the old window are the frozen Test sets. */
 export const FIRST_TEST = 149643942;
+/** R12: the vpk's cap (1 MB over the 0.4.0 vpk) and the 0.5.9 vpk, which carries data/fit-059.json. */
+export const VPK_CAP = 7_557_186;
+export const VPK_059 = 7_509_402;
 const TEST_MATCHES = new URL('../../data/test-matches.json', import.meta.url);
 /** R11: fewer fresh matches than this are not judged. */
 export const MIN_FRESH = 100;
@@ -315,8 +318,12 @@ export interface Builds {
   /** The logit's fits on shuffled kept cards, one per seed. */
   shuffles?: Utilities[];
   port058?: Scorer;
-  /** The mod's own call: checked against 0.5.9's on every Test set. */
+  /** The mod's own call under rules 9: checked against 0.5.9's on every Test set. */
   shipped?: Scorer;
+  /** The mod's own call with 0.5.10's table: checked against the logit's; the report's check when 0.5.10 ships. */
+  shippedNew?: Scorer;
+  /** R12: the bytes the vpk cap leaves a table; trees packed larger are not the candidate. */
+  room?: number;
   heroName: (id: number) => string;
   facts: Facts;
 }
@@ -329,7 +336,8 @@ export interface Facts {
   refit: { l2: number };
   logit: { l2: number; tried: { l2: number; y1: number }[]; pairs: number; weights: { name: string; w: number }[] };
   offline: { l2: number };
-  trees: { rounds: number; holdY1: number; bytes: number };
+  /** `packed`: the smallest JSON the mod could carry the trees in (trees.py). */
+  trees: { rounds: number; holdY1: number; bytes: number; packed?: number };
 }
 
 /** The shuffled fits on a list of Test sets: see `shuffledOn`. */
@@ -346,6 +354,8 @@ export interface Verdict {
   candidate: 'logit' | 'trees';
   /** Trees' frozen Y1 minus the logit's, and its paired SE; `help` when it is over 2 SE. */
   trees: { d: number | null; se: number | null; help: boolean };
+  /** R12: the trees' packed bytes against the room under the vpk cap; null when either was not measured. */
+  cap: { packed: number; room: number; fits: boolean } | null;
   frozen: { d: number | null; se: number | null; ok: boolean };
   /** Null when the fresh matches are under MIN_FRESH. */
   fresh: { d: number | null; se: number | null; ok: boolean } | null;
@@ -371,7 +381,7 @@ export interface Yardstick {
   perHero: HeroLine[];
   facts: Facts;
   port: { sets: number; mismatches: number };
-  ship: { sets: number; mismatches: number } | null;
+  ship: { sets: number; mismatches: number; as?: '0.5.9' | 'logit' } | null;
 }
 
 /** Heroes with this many covered Test sets get a line. */
@@ -452,6 +462,7 @@ export function yardstick(ds: DraftMatch[], fresh: DraftMatch[], g: GameFacts, b
   const names = [...NAMES, ...builds.scorers.map((s) => s.name)];
   const port = { sets: 0, mismatches: 0 };
   const ship = { sets: 0, mismatches: 0 };
+  const shipNew = { sets: 0, mismatches: 0 };
   let unread = 0;
   const test = (rows: SetRow[]): Tested[] => {
     const out: Tested[] = [];
@@ -481,6 +492,12 @@ export function yardstick(ds: DraftMatch[], fresh: DraftMatch[], g: GameFacts, b
         ship.sets++;
         if (!p || !sameCall(b, p) || p.call !== b.call) ship.mismatches++;
       }
+      if (builds.shippedNew) {
+        const p = builds.shippedNew(reads);
+        const want = rest[builds.scorers.findIndex((s) => s.name === 'logit')] as Call;
+        shipNew.sets++;
+        if (!p || !sameCall(want, p) || p.call !== want.call) shipNew.mismatches++;
+      }
     }
     return out;
   };
@@ -503,7 +520,10 @@ export function yardstick(ds: DraftMatch[], fresh: DraftMatch[], g: GameFacts, b
   };
   const over = (x: { d: number | null; se: number | null }) => x.d !== null && x.se !== null && x.d > 2 * x.se;
   const tg = gap(frozen, at('trees'), at('logit'));
-  const candidate: 'logit' | 'trees' = over(tg) ? 'trees' : 'logit';
+  const packed = builds.facts.trees.packed;
+  const cap = packed !== undefined && builds.room !== undefined ? { packed, room: builds.room, fits: packed <= builds.room } : null;
+  // R12: trees over the vpk cap make the logit the candidate
+  const candidate: 'logit' | 'trees' = over(tg) && cap?.fits !== false ? 'trees' : 'logit';
   const judge = (list: Tested[]) => {
     const x = gap(list, at(candidate), at('0.5.9'));
     return { ...x, ok: over(x) };
@@ -514,6 +534,7 @@ export function yardstick(ds: DraftMatch[], fresh: DraftMatch[], g: GameFacts, b
   const verdict: Verdict = {
     candidate,
     trees: { ...tg, help: over(tg) },
+    cap,
     frozen: frozenGap,
     fresh: freshGap,
     better,
@@ -588,7 +609,7 @@ export function yardstick(ds: DraftMatch[], fresh: DraftMatch[], g: GameFacts, b
     perHero,
     facts: builds.facts,
     port,
-    ship: builds.shipped ? ship : null,
+    ship: better && candidate === 'logit' && builds.shippedNew ? { ...shipNew, as: 'logit' } : builds.shipped ? { ...ship, as: '0.5.9' } : null,
   };
 }
 
@@ -630,9 +651,9 @@ export function gameFactsOf(full: any): GameFacts {
 
 /** npm run yardstick. Not awaited at the top level: report.ts imports this module, so the module has to finish loading first. */
 async function main(): Promise<void> {
-  const { fullData, fullInput, slimData } = await import('../slim.ts');
+  const { fullData, fullInput, slimData, FITTED_059 } = await import('../slim.ts');
   const { callAs } = await import('../report.ts');
-  const { read0510, FIT_0510 } = await import('./qualifying.ts');
+  const { read0510, writeData0510, FIT_0510, FIT_DATA_0510 } = await import('./qualifying.ts');
   const { callFitted, infoOf } = await import('./fit059.ts');
   const { setKey, utilities, xSetOf, CURVE_SHARES } = await import('./fit0510.ts');
   const { callPort } = await import('./port.ts');
@@ -646,6 +667,9 @@ async function main(): Promise<void> {
     console.log(`no drafts at ${DRAFTS} or no fits at ${FIT_0510}: run npm run drafts:read and npm run qualifying first`);
     process.exit(1);
   }
+  // the mod carries data/fit-0510.json when it is there (scripts/slim.ts): written now, so that the mod's own call with it
+  // is checked, and removed below unless the verdict ships it (R12)
+  await writeData0510(f10, FIRST_TEST);
   const shipped059 = unpackFit(JSON.parse(readFileSync(join(ROOT, 'data', 'fit-059.json'), 'utf8')).table);
   const model = existsSync(join(ROOT, 'data', 'model.json')) ? JSON.parse(readFileSync(join(ROOT, 'data', 'model.json'), 'utf8')) : null;
   const images = slimData(full).images;
@@ -688,9 +712,14 @@ async function main(): Promise<void> {
             return input ? withRules(8, () => callPort(input, reads, (id) => movesOf(input, id, reads.owned).map((m) => m.value), { model, images })) : null;
           },
     shipped: (reads) => callAs(reads, 9),
+    shippedNew: (reads) => callAs(reads, 10),
+    room: VPK_CAP - (VPK_059 - statSync(FITTED_059).size),
     heroName: (id) => full.heroes.find((h: any) => h.id === id)?.name ?? `hero ${id}`,
     facts: f10.facts,
   });
+  const ships = y.verdict.better && y.verdict.candidate === 'logit';
+  if (!ships) rmSync(FIT_DATA_0510, { force: true });
+  console.log(ships ? `${FIT_DATA_0510} kept: the mod carries 0.5.10's table` : `${FIT_DATA_0510} removed: the mod stays on 0.5.9's table`);
   writeFileSync(YARDSTICK, JSON.stringify(y, null, 1) + '\n');
   console.log(`${YARDSTICK} written in ${Math.round((Date.now() - t) / 1000)} s: ${y.matches} matches`);
   const f = (v: number | null): string => (v === null ? 'none' : v.toFixed(2));
@@ -703,6 +732,7 @@ async function main(): Promise<void> {
     for (const r of s.rows) console.log(`  ${r.name}: Y1 ${f(r.y1)} (SE ${f(r.y1se)}), either ${f(r.ec)} (SE ${f(r.ecse)}), Y2 ${f(r.y2)} (SE ${f(r.y2se)})`);
     for (const r of s.gaps) console.log(`  ${r.name} minus 0.5.9: ${f(r.y1)} (SE ${f(r.y1se)})`);
   }
+  if (y.verdict.cap) console.log(`trees packed ${y.verdict.cap.packed} bytes, room under the vpk cap ${y.verdict.cap.room}`);
   console.log(`verdict: ${y.verdict.words}; candidate ${y.verdict.candidate}; trees minus logit ${f(y.verdict.trees.d)} (SE ${f(y.verdict.trees.se)})`);
   console.log(`curve: ${y.curve.map((c) => `${c.share}: ${f(c.y1)} (SE ${f(c.y1se)}), ${c.covered} covered`).join('; ')}`);
   console.log(`unread ${y.unread}; port ${y.port.mismatches} of ${y.port.sets} differ; mod call ${y.ship?.mismatches} of ${y.ship?.sets} differ`);

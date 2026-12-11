@@ -23,7 +23,8 @@ export interface Screen {
   lines: string[];
 }
 
-const f1 = (x: number | null): string => (x === null ? 'none' : x.toFixed(1));
+const f1 = (x: number | null): string => (x === null ? 'none' : x.toFixed(1).replace(/^-0\.0$/, '0.0'));
+const f2 = (x: number | null): string => (x === null ? 'none' : x.toFixed(2));
 const big = (n: number): string => n.toLocaleString('en-US');
 /** A difference in points, in words, with no minus sign: "4.2 points above", "1.0 point below". */
 export function versus(d: number | null): string {
@@ -114,7 +115,6 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
       'Each number is the percent of sets with the kept card first, with its SE in brackets.',
       ...rowLines(frozen, `Frozen, ${big(frozen.sets)} sets`, 'y1'),
       ...rowLines(fresh, `Fresh, ${big(fresh.sets)} sets`, 'y1'),
-      `${cap(New)} had to be over 2 SE above 0.5.9 on both. <!-- verdict -->`,
       covered.sets
         ? `On the ${big(covered.sets)} frozen sets covered at 50 or more offers, 0.5.9 has ${f1(row(covered, '0.5.9').y1)}% and ${New} ${f1(row(covered, cand).y1)}%.`
         : 'No frozen set had 50 or more Fit offers on every card.',
@@ -151,6 +151,13 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
       `The trees are ${withSe(v.trees.d, v.trees.se, ' points')} from the logit, and they help only over 2 SE above it. <!-- verdict.trees -->`,
       `They are LightGBM rankers with 15 leaves and ${big(f.trees.rounds)} rounds, chosen by Y1 on the newest ${big(f.holdSets)} Fit sets. <!-- holdY1 ${f1(f.trees.holdY1)} -->`,
       "They read the new logit's inputs, the hero and the card.",
+      ...(v.cap
+        ? [
+            v.cap.fits
+              ? `Packed for the mod they take ${big(v.cap.packed)} bytes, inside the ${big(v.cap.room)} the vpk cap leaves.`
+              : `Packed for the mod they take ${big(v.cap.packed)} bytes and the vpk cap leaves ${big(v.cap.room)}, so the logit is the candidate.`,
+          ]
+        : []),
     ],
   });
   const off = row(frozen, 'all inputs, offline');
@@ -180,7 +187,7 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
           ]
         : ['The shuffled check was not run.']),
       y.ship
-        ? `The mod's own call gave 0.5.9's call on ${big(y.ship.sets - y.ship.mismatches)} of ${big(y.ship.sets)} Test sets.`
+        ? `The mod's own call gave ${y.ship.as === 'logit' ? "the new logit's" : "0.5.9's"} call on ${big(y.ship.sets - y.ship.mismatches)} of ${big(y.ship.sets)} Test sets.`
         : "The mod's own call was not checked in this run.",
       y.port.sets
         ? `A second copy of 0.5.8's scorer agreed on ${big(y.port.sets - y.port.mismatches)} of ${big(y.port.sets)} sets.`
@@ -195,7 +202,7 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
       ? `On the ${big(covered.sets)} covered frozen sets, ${New} is ${gapOf(covered, cand)}.`
       : 'No frozen set had 50 or more Fit offers on every card.',
     lines: [
-      ...(covered.sets ? [...rowLines(covered, 'Y1', 'y1'), 'A covered set has 50 or more Fit offers for each of its cards on the hero.'] : []),
+      ...(covered.sets ? rowLines(covered, 'Y1', 'y1') : []),
       ...(y.perHero.length
         ? [`It is above 0.5.9 on ${up} of the ${y.perHero.length} heroes with ${y.minHeroSets} or more covered sets.`, ...heroGroups(y.perHero, cap(New))]
         : [`No hero had ${y.minHeroSets} or more covered sets.`]),
@@ -229,9 +236,10 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
       ? `${cap(New)} is better on both, so version 0.5.10 orders cards by it.`
       : `${v.fresh ? 'Not better on both' : 'Fresh sets were not judged'}, so the version stays 0.5.9.`,
     lines: [
-      `On the frozen sets ${New} is ${gapOf(frozen, cand)}, ${v.frozen.ok ? 'over' : 'not over'} 2 SE.`,
+      `${cap(New)} had to be over 2 SE above 0.5.9 on both. <!-- verdict -->`,
+      `On the frozen sets its gap is ${f2(v.frozen.d)} points, ${v.frozen.ok ? 'over' : 'not over'} 2 SE of ${f2(v.frozen.se === null ? null : 2 * v.frozen.se)}.`,
       v.fresh
-        ? `On the fresh sets it is ${gapOf(fresh, cand)}, ${v.fresh.ok ? 'over' : 'not over'} 2 SE.`
+        ? `On the fresh sets its gap is ${f2(v.fresh.d)} points, ${v.fresh.ok ? 'over' : 'not over'} 2 SE of ${f2(v.fresh.se === null ? null : 2 * v.fresh.se)}.`
         : `Only ${big(fresh.matches)} fresh matches were read, and ${MIN_FRESH} are needed.`,
       "0.5.8's rows and re-roll calls are kept either way.",
     ],

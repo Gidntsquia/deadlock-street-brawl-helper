@@ -99,8 +99,10 @@ export function imbueData(full: FullData, vdata: string, file: ImbueFile): Pick<
 }
 
 export const MODEL = join(ROOT, 'data', 'model.json');
-/** 0.5.9's fitted table, packed (npm run qualifying writes it). */
-export const FITTED = join(ROOT, 'data', 'fit-059.json');
+/** The fitted table the mod carries, packed: 0.5.10's (npm run qualifying writes it), else 0.5.9's. */
+export const FITTED_059 = join(ROOT, 'data', 'fit-059.json');
+export const FITTED_0510 = join(ROOT, 'data', 'fit-0510.json');
+export const fittedFile = (): string => (existsSync(FITTED_0510) ? FITTED_0510 : FITTED_059);
 export const VDATA = join(EXTRACTED, 'vdata', 'scripts', 'abilities.vdata');
 
 /** The items a draft can deal or the grid can hold, with what the grid shows for each. */
@@ -254,6 +256,6 @@ export function slimData(full: FullData = fullData(), vdata?: string, imbue: Imb
       vdata,
     ),
     model: existsSync(MODEL) ? JSON.parse(readFileSync(MODEL, 'utf8')) : null,
-    fitted: existsSync(FITTED) ? (JSON.parse(readFileSync(FITTED, 'utf8')).table as PackedFit) : null,
+    fitted: existsSync(fittedFile()) ? (JSON.parse(readFileSync(fittedFile(), 'utf8')).table as PackedFit) : null,
   };
 }

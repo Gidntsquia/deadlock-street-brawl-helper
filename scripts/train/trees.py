@@ -44,6 +44,27 @@ def train(sets, inputs, pairs, rounds):
     return lgb.train(PARAMS, d, num_boost_round=rounds)
 
 
+def packed_bytes(booster, rounds):
+    """The smallest JSON the mod could carry the trees in (R12's cap): per tree one flat list in preorder, a leaf as its
+    value in ten-thousandths, a split as feature, then a threshold at 6 digits or its categories (the shorter of an id
+    list and a hex bitset). Generous to the trees: a real table also needs the pair names and exact thresholds."""
+    def node(n):
+        if "leaf_value" in n:
+            return [str(round(n["leaf_value"] * 1e4))]
+        t = n["threshold"]
+        if n["decision_type"] == "==":
+            ids = [int(v) for v in str(t).split("||")]
+            bits = 0
+            for v in ids:
+                bits |= 1 << v
+            t = min(json.dumps(ids, separators=(",", ":")), '"%x"' % bits, key=len)
+        else:
+            t = "%.6g" % t
+        return ["-%d" % (n["split_feature"] + 1), t] + node(n["left_child"]) + node(n["right_child"])
+    trees = booster.dump_model(num_iteration=rounds)["tree_info"]
+    return len("[" + ",".join("[" + ",".join(node(t["tree_structure"])) + "]" for t in trees) + "]")
+
+
 def y1(scores, sets):
     hit, at = 0, 0
     for s in sets:
@@ -78,7 +99,8 @@ def main(src, out):
             at += len(s["c"])
     with open(out, "w") as f:
         json.dump(dict(rounds=rounds, holdY1=curve[rounds - 1], pairs=pairs,
-                       bytes=len(final.model_to_string()), scores=scores), f)
+                       bytes=len(final.model_to_string()), packed=packed_bytes(final, rounds),
+                       scores=scores), f)
 
 
 main(sys.argv[1], sys.argv[2])

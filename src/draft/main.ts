@@ -44,7 +44,7 @@ declare const SBH_STAMP: string;
 declare const GameUI: any;
 
 const data = slim as unknown as SlimData;
-/** 0.5.9's fitted table, read once. */
+/** The fitted table (0.5.10's, with pair terms), read once. */
 const fitted = data.fitted ? unpackFit(data.fitted) : null;
 /** The game's ability point colour (apCurrencyColor) and its off-black, for a marked pill. */
 const AP = '#d8b8ff';

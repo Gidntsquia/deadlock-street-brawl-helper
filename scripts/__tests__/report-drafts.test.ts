@@ -25,6 +25,7 @@ const y: Yardstick = {
   verdict: {
     candidate: 'logit',
     trees: { d: 0.2, se: 0.3, help: false },
+    cap: null,
     frozen: { d: 2, se: 0.3, ok: true },
     fresh: { d: 1.5, se: 0.5, ok: true },
     better: true,

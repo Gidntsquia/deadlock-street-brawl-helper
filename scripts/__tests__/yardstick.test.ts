@@ -278,6 +278,26 @@ test('the rows on frozen and fresh sets, ties counted, and better on both only o
   // a logit level with 0.5.9 is not better; trees over 2 SE above it become the candidate
   const level = yardstick(made(1, 500), made(1000, 1199), g, builds(slot(0), slot(1)));
   assert.deepEqual([level.verdict.candidate, level.verdict.trees.help, level.verdict.better], ['trees', true, true]);
+  assert.equal(level.verdict.cap, null);
+  // R12: trees packed over the room under the vpk cap leave the logit the candidate, though they help
+  const big = yardstick(
+    made(1, 500),
+    made(1000, 1199),
+    g,
+    builds(slot(0), slot(1), { room: 100, facts: { ...facts, trees: { ...facts.trees, packed: 101 } } }),
+  );
+  assert.deepEqual([big.verdict.candidate, big.verdict.trees.help, big.verdict.better], ['logit', true, false]);
+  assert.deepEqual(big.verdict.cap, { packed: 101, room: 100, fits: false });
+  const small = yardstick(
+    made(1, 500),
+    made(1000, 1199),
+    g,
+    builds(slot(0), slot(1), { room: 100, facts: { ...facts, trees: { ...facts.trees, packed: 100 } } }),
+  );
+  assert.deepEqual([small.verdict.candidate, small.verdict.cap?.fits], ['trees', true]);
+  // the mod's call is checked against the row that ships: the logit's when it is better on both, else 0.5.9's
+  const ships = yardstick(made(1, 500), made(1000, 1199), g, builds(slot(1), slot(0), { shipped: s058, shippedNew: s058 }));
+  assert.equal(ships.ship?.as, 'logit');
   const none = yardstick(made(1, 500), made(1000, 1199), g, builds(slot(0), slot(0)));
   assert.deepEqual([none.verdict.better, none.verdict.words], [false, 'not better']);
 });

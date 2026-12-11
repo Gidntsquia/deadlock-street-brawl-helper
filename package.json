@@ -1,6 +1,6 @@
 {
   "name": "deadlock-street-brawl-mod",
-  "version": "0.5.9",
+  "version": "0.5.10",
   "private": true,
   "type": "module",
   "description": "Street Brawl Helper: a Deadlock mod that grades the three item cards of every Street Brawl draft in game",

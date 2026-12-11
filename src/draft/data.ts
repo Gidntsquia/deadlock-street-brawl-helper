@@ -56,7 +56,7 @@ export interface SlimData {
   images: Record<string, number[]>;
   /** The build-fit model (data/model.json), null before it is trained. */
   model: ModelFile | null;
-  /** 0.5.9's fitted table, packed (data/fit-059.json); null: the cards are ordered as 0.5.8 did. */
+  /** The fitted table, packed (0.5.10: data/fit-0510.json; 0.5.9: data/fit-059.json); null: the cards are ordered as 0.5.8 did. */
   fitted: PackedFit | null;
 }
 

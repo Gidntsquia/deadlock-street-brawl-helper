@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ROW_KEYS, type Call, type Plate, type Reads } from '../../src/draft/core.ts';
+import { FIT_INPUTS_10, ROW_KEYS, cardsOf10, packFit, unpackFit, type Call, type Fitted, type Plate, type Reads } from '../../src/draft/core.ts';
 import {
   CLOSE_PROB,
   CONTEXT,
@@ -330,4 +330,50 @@ test('a replay set as the fit reads it: the kept card by its place among the car
     fitSetOf(row, g, () => null, info),
     null,
   );
+});
+
+test('0.5.10: two more inputs against the best other card, pair terms for the enemy team and owned items, and the packed table reads back the same (R3, R12)', () => {
+  const three = [1, 2, 3].map((k) => ({ name: `card ${k}` })) as unknown as Reads['cards'];
+  const r = reads({ cards: three, enemies: [7, 8], owned: [105] });
+  const a = call058([101, 202, 303]);
+  const cards = cardsOf10(r, a, info) as FitCard[];
+  assert.equal(cards[0].x.length, FIT_INPUTS_10);
+  // tiers 1, 2, 3 and 0.5.8 scores 3, 2, 1: each minus the best of the other two
+  assert.deepEqual(
+    cards.map((c) => c.x.slice(-2)),
+    [
+      [-2, 1],
+      [-1, -1],
+      [1, -2],
+    ],
+  );
+  assert.deepEqual(cards[1].pairs, ['e7|202:0', 'e8|202:0', 'o105|202:0']);
+  // a lone card has nothing to stand above; a set with fewer plates than cards read is not scored
+  assert.deepEqual(cardsOf10(reads({ cards: three.slice(0, 1) }), call058([101]), info)![0].x.slice(-2), [0, 0]);
+  assert.equal(cardsOf10(r, call058([101, 202]), info), null);
+  const z = new Array<number>(FIT_INPUTS_10).fill(0);
+  const model: Fitted = {
+    mean: z,
+    sd: z.map((_, j) => (j >= FIT_INPUTS_10 - 2 ? 1 : 0)),
+    w: z.map((_, j) => (j === FIT_INPUTS_10 - 1 ? 0.1 : 0)),
+    card: { '101:0': 0.5 },
+    heroCard: { '1|202:0': 0.25 },
+    pair: { 'e7|202:0': 1.5, 'o105|303:0': -0.75, 'e9|101:0': 4 },
+  };
+  // 101: 0.5 + 0.1 x 1; 202: 0.25 + 1.5 (enemy 7) - 0.1; 303: -0.75 (owned 105) - 0.2; enemy 9 is not in the match
+  const c = callFitted(model, r, a, info) as Call;
+  assert.deepEqual(
+    c.plates.map((p) => p.score),
+    [0.6, 1.65, -0.95],
+  );
+  assert.deepEqual([c.take, c.call], [2, 'take card 202']);
+  // without the enemy on the other team the pair term is not added
+  assert.equal((callFitted(model, reads({ cards: three, owned: [105] }), a, info) as Call).take, 1);
+  const packed = packFit(model);
+  assert.deepEqual(Object.keys(packed.enemy ?? {}), ['7', '9']);
+  assert.deepEqual(unpackFit(JSON.parse(JSON.stringify(packed))), { ...model, mean: z, sd: model.sd, w: model.w });
+  // a 0.5.9 table has no pair lists and is read as before
+  const old = packFit({ ...model, pair: undefined });
+  assert.equal(old.enemy, undefined);
+  assert.equal(unpackFit(old).pair, undefined);
 });

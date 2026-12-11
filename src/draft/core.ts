@@ -83,14 +83,15 @@ export const ENHANCED_WINS_MIN = 200;
 /**
  * The scoring rules in force, by the 0.5.x build that brought them: 5 is everything before the enhanced win-rate rule,
  * 6 adds that rule (0.5.6), 7 adds the 0.5.7 rules below, 8 weighs the rows by `Scoring` (0.5.8), 9 orders the cards by
- * the fitted table when `callFor` is handed one (0.5.9, `callFitted`; with no table it is 8). `withRules` runs `fn` as an
+ * the fitted table when `callFor` is handed one (0.5.9, `callFitted`; with no table it is 8), 10 is 9 handed 0.5.10's
+ * table, which adds two inputs and the pair terms (the caller hands rules 9 the 0.5.9 table). `withRules` runs `fn` as an
  * earlier build did, to replay its log or to set two builds side by side (true: this build, false: before 0.5.6).
  */
-export type Rules = 5 | 6 | 7 | 8 | 9;
-let rules: Rules = 9;
+export type Rules = 5 | 6 | 7 | 8 | 9 | 10;
+let rules: Rules = 10;
 export function withRules<T>(on: boolean | Rules, fn: () => T): T {
   const was = rules;
-  rules = on === true ? 9 : on === false ? 5 : on;
+  rules = on === true ? 10 : on === false ? 5 : on;
   try {
     return fn();
   } finally {
@@ -758,6 +759,11 @@ export interface Fitted {
   w: number[];
   card: Record<string, number>;
   heroCard: Record<string, number>;
+  /**
+   * 0.5.10: pair terms, `e<enemy hero>|<key>` and `o<owned item id>|<key>`, added to the utility of the card `key` when
+   * that hero is on the enemy team or that item is owned. A table with `pair` reads FIT_INPUTS_10 inputs (`cardsOf10`).
+   */
+  pair?: Record<string, number>;
 }
 /** A second card is named when its fitted probability is within this of the first's. */
 export const CLOSE_PROB = 0.1;
@@ -768,12 +774,17 @@ const FIT_REROLLS = 3;
 /** The count of context inputs: the rows, tier by round, tier by re-rolls left, owned items in the category. */
 export const FIT_INPUTS = ROW_KEYS.length + FIT_TIERS.length * FIT_ROUNDS.length + FIT_TIERS.length * FIT_REROLLS + 1;
 
+/** 0.5.10 adds two inputs: the card's tier and its 0.5.8 score, each minus the best among the other offered cards. */
+export const FIT_INPUTS_10 = FIT_INPUTS + 2;
+
 /** What the context reads of an item: its tier and its category (weapon, vitality, spirit). */
 export type ItemInfo = (id: number) => { tier: number; slot: string } | null;
 /** One card of a set: its key and its context inputs. */
 export interface FitCard {
   key: string;
   x: number[];
+  /** 0.5.10: the names of the pair terms this card could carry in this draft. */
+  pairs?: string[];
 }
 
 /**
@@ -800,8 +811,28 @@ export function cardsOf(r: Reads, c058: Call, info: ItemInfo): FitCard[] | null 
   return out.length ? out : null;
 }
 
+/**
+ * 0.5.10. The cards as a table with pair terms reads them: 0.5.9's inputs, then the card's tier and its 0.5.8 score above
+ * the best other card on offer (0 for a lone card), and the pair names of the enemy heroes and the owned items. Null
+ * when a card is unread or unscored.
+ */
+export function cardsOf10(r: Reads, c058: Call, info: ItemInfo): FitCard[] | null {
+  const base = cardsOf(r, c058, info);
+  if (!base || base.length !== r.cards.length) return null;
+  const tier = c058.plates.map((p) => info(p.itemId as number)!.tier);
+  const score = c058.plates.map((p) => p.score);
+  if (score.some((v) => v === null)) return null;
+  const above = (v: number[], i: number): number => (v.length < 2 ? 0 : v[i] - Math.max(...v.filter((_, j) => j !== i)));
+  return base.map((card, i) => ({
+    key: card.key,
+    x: [...card.x, above(tier, i), above(score as number[], i)],
+    pairs: [...r.enemies.map((h) => `e${h}|${card.key}`), ...r.owned.map((id) => `o${id}|${card.key}`)],
+  }));
+}
+
 export function utility(m: Fitted, hero: number, c: FitCard): number {
   let u = (m.heroCard[`${hero}|${c.key}`] ?? 0) + (m.card[c.key] ?? 0);
+  if (m.pair && c.pairs) for (const k of c.pairs) u += m.pair[k] ?? 0;
   for (let j = 0; j < m.w.length; j++) if (m.sd[j] > 0) u += (m.w[j] * (c.x[j] - m.mean[j])) / m.sd[j];
   return u;
 }
@@ -822,7 +853,7 @@ const CLOSE_NOTE = 'Close call with ';
  * 0.5.8's re-roll call stands. Null when a card is unread or unscored: 0.5.8's call then stands whole.
  */
 export function callFitted(m: Fitted, r: Reads, c058: Call, info: ItemInfo): Call | null {
-  const cards = cardsOf(r, c058, info);
+  const cards = m.pair ? cardsOf10(r, c058, info) : cardsOf(r, c058, info);
   if (!cards) return null;
   const { u, p } = scoreSet(m, r.hero, cards);
   return rankCall(c058, u, p);
@@ -867,6 +898,9 @@ export interface PackedFit {
   sd: number[];
   card: number[];
   hero: Record<string, number[]>;
+  /** 0.5.10: the pair terms per enemy hero id and per owned item id, each a list as `card`. */
+  enemy?: Record<string, number[]>;
+  owned?: Record<string, number[]>;
 }
 export const FIT_STEP = 1e4;
 export const FIT_INPUT_STEP = 1e6;
@@ -885,11 +919,13 @@ export function roundFit<T extends Fitted>(m: T): T {
     sd: m.sd.map(at(FIT_INPUT_STEP)),
     card: each(m.card),
     heroCard: each(m.heroCard),
+    ...(m.pair ? { pair: each(m.pair) } : {}),
   };
 }
 export function packFit(m: Fitted): PackedFit {
   const idOf = (key: string): number => Number(key.split(':')[0]);
-  const ids = [...new Set([...Object.keys(m.card), ...Object.keys(m.heroCard).map((k) => k.split('|')[1])].map(idOf))].sort((a, b) => a - b);
+  const keys = [m.heroCard, m.pair ?? {}].flatMap((o) => Object.keys(o).map((k) => k.split('|')[1]));
+  const ids = [...new Set([...Object.keys(m.card), ...keys].map(idOf))].sort((a, b) => a - b);
   const at = new Map(ids.map((id, i) => [id, i]));
   const flat = (rows: [string, number][]): number[] => {
     const list = rows
@@ -904,15 +940,31 @@ export function packFit(m: Fitted): PackedFit {
     }
     return out;
   };
-  const byHero = new Map<string, [string, number][]>();
-  for (const k of Object.keys(m.heroCard)) {
-    const [hero, key] = k.split('|');
-    byHero.set(hero, [...(byHero.get(hero) ?? []), [key, m.heroCard[k]]]);
-  }
-  const hero: Record<string, number[]> = {};
-  for (const h of [...byHero.keys()].sort((a, b) => Number(a) - Number(b))) hero[h] = flat(byHero.get(h) as [string, number][]);
+  /** The entries of `o` whose name starts with `lead`, grouped by the id before the bar. */
+  const grouped = (o: Record<string, number>, lead: string): Record<string, number[]> => {
+    const by = new Map<string, [string, number][]>();
+    for (const k of Object.keys(o)) {
+      if (!k.startsWith(lead)) continue;
+      const [id, key] = k.slice(lead.length).split('|');
+      by.set(id, [...(by.get(id) ?? []), [key, o[k]]]);
+    }
+    const out: Record<string, number[]> = {};
+    for (const id of [...by.keys()].sort((a, b) => Number(a) - Number(b))) {
+      const list = flat(by.get(id) as [string, number][]);
+      if (list.length) out[id] = list;
+    }
+    return out;
+  };
   const ints = (xs: number[], step: number): number[] => xs.map((v) => Math.round(v * step));
-  return { ids, w: ints(m.w, FIT_STEP), mean: ints(m.mean, FIT_INPUT_STEP), sd: ints(m.sd, FIT_INPUT_STEP), card: flat(Object.entries(m.card)), hero };
+  return {
+    ids,
+    w: ints(m.w, FIT_STEP),
+    mean: ints(m.mean, FIT_INPUT_STEP),
+    sd: ints(m.sd, FIT_INPUT_STEP),
+    card: flat(Object.entries(m.card)),
+    hero: grouped(m.heroCard, ''),
+    ...(m.pair ? { enemy: grouped(m.pair, 'e'), owned: grouped(m.pair, 'o') } : {}),
+  };
 }
 export function unpackFit(p: PackedFit): Fitted {
   const read = (flat: number[], into: Record<string, number>, lead: string): void => {
@@ -927,7 +979,16 @@ export function unpackFit(p: PackedFit): Fitted {
   read(p.card, card, '');
   for (const h of Object.keys(p.hero)) read(p.hero[h], heroCard, `${h}|`);
   const floats = (xs: number[], step: number): number[] => xs.map((v) => v / step);
-  return { w: floats(p.w, FIT_STEP), mean: floats(p.mean, FIT_INPUT_STEP), sd: floats(p.sd, FIT_INPUT_STEP), card, heroCard };
+  const out: Fitted = { w: floats(p.w, FIT_STEP), mean: floats(p.mean, FIT_INPUT_STEP), sd: floats(p.sd, FIT_INPUT_STEP), card, heroCard };
+  if (p.enemy || p.owned) {
+    out.pair = {};
+    for (const [lead, by] of [
+      ['e', p.enemy ?? {}],
+      ['o', p.owned ?? {}],
+    ] as const)
+      for (const id of Object.keys(by)) read(by[id], out.pair, `${lead}${id}|`);
+  }
+  return out;
 }
 
 const infos = new WeakMap<object, ItemInfo>();
@@ -943,7 +1004,7 @@ function infoFor(input: BrawlInput): ItemInfo {
 }
 
 export interface Extras {
-  /** 0.5.9: the fitted table; absent or null: 0.5.8's call. */
+  /** 0.5.9 and 0.5.10: the fitted table; absent or null: 0.5.8's call. */
   fitted?: Fitted | null;
   model?: ModelFile | null;
   images?: Record<string, number[]> | null;
@@ -952,7 +1013,7 @@ export interface Extras {
 }
 export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras = {}): Call {
   const c058 = call058(input, grades, r, extras);
-  // 0.5.9 (rules 9): the fitted table orders the cards of 0.5.8's call
+  // 0.5.9 and 0.5.10 (rules 9 and 10): the fitted table orders the cards of 0.5.8's call
   return (rules >= 9 && extras.fitted ? callFitted(extras.fitted, r, c058, infoFor(input)) : null) ?? c058;
 }
 /** The call by 0.5.8's rules and the ones before it. */
