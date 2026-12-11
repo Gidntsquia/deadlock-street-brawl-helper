@@ -165,6 +165,13 @@ async function heroStats(dir: string, accounts: number[], lo: number, hi: number
   return new Map(Object.entries(have).map(([k, v]) => [Number(k), v]));
 }
 
+/** The hero stats already on disk, with no call. */
+function cachedStats(dir: string): Map<number, AccountStats> {
+  const f = join(dir, 'herostats.json.gz');
+  const have: Record<string, AccountStats> = existsSync(f) ? readGz(f) : {};
+  return new Map(Object.entries(have).map(([k, v]) => [Number(k), v]));
+}
+
 /** Step 3: badges, 500 per call; the rank endpoints allow 10,000 accounts a minute and 100,000 an hour. */
 async function badges(dir: string, accounts: number[]): Promise<Map<number, number>> {
   const f = join(dir, 'ranks.json');
@@ -314,7 +321,11 @@ async function rank(dir: string, from: number, to: number): Promise<[number, num
   log(`accounts: ${accounts.length}`);
   const lo = win.reduce((a, w) => Math.min(a, w.m), Infinity);
   const hi = win.reduce((a, w) => Math.max(a, w.m), 0);
-  const hs = await heroStats(dir, accounts, lo, hi);
+  // SBH_FRESH_PARTIAL=1: rank on the hero stats already in the cache and fetch no more. An account without stats does
+  // not qualify, so a set still counts only for a qualifying player; the ranking just misses some matches.
+  const partial = dir === FRESH_DIR && process.env.SBH_FRESH_PARTIAL === '1';
+  const hs = partial ? cachedStats(dir) : await heroStats(dir, accounts, lo, hi);
+  if (partial) log(`partial ranking: hero stats of ${accounts.filter((x) => hs.has(x)).length} of ${accounts.length} accounts, from the cache only`);
   // R3 needs badges only where they can change the order: a match's qualifying count lies between its players marked by
   // win rate with 10 or more earlier games (lo) and all its players with 10 or more earlier games (hi). Matches are read
   // from the highest hi down; once the SPARE-th best exact count (or lo) is over the next match's hi, no later match can
@@ -353,7 +364,7 @@ async function rank(dir: string, from: number, to: number): Promise<[number, num
  * Step 4: the demo query on the ranked matches in order until the list or the deadline ends. read.json holds how far the
  * order was worked through, so drafts:read knows which caches must be there.
  */
-async function demos(dir: string, order: [number, number][], deadline: number): Promise<void> {
+async function demos(dir: string, order: [number, number][], deadline: number, stop?: (ok: number) => boolean): Promise<void> {
   mkdirSync(join(dir, 'demo'), { recursive: true });
   let ok = 0;
   let k = 0;
@@ -362,7 +373,7 @@ async function demos(dir: string, order: [number, number][], deadline: number): 
     const m = order[k][0];
     const file = join(dir, 'demo', `${m}.json.gz`);
     const cached = existsSync(file);
-    if (!cached && Date.now() >= deadline) break;
+    if (!cached && (Date.now() >= deadline || stop?.(ok))) break;
     if (!(m in items)) {
       const next = order.slice(k, k + 400).map((o) => o[0]);
       items = await itemsOf(dir, next);
@@ -415,6 +426,17 @@ async function main(): Promise<void> {
   // the fresh window is ranked while the pool is fetched: hero stats and badges, no demo query
   const fresh = rank(FRESH_DIR, FRESH_FROM, freshEnd());
   fresh.catch((e: unknown) => log(`fresh ranking failed: ${String(e).slice(0, 200)}`));
+  // SBH_FRESH_FIRST=<n>: once the fresh window is ranked, its first n matches with a demo come before the rest of the pool
+  const first = Number(process.env.SBH_FRESH_FIRST ?? 0);
+  if (first > 0) {
+    let ranked = false;
+    fresh.then(
+      () => (ranked = true),
+      () => {},
+    );
+    await demos(DIR, pool, deadline, () => ranked);
+    await demos(FRESH_DIR, await fresh, deadline, (ok) => ok >= first);
+  }
   await demos(DIR, pool, deadline);
   await write(DIR, join(TRAIN, 'drafts.jsonl.gz'));
   await demos(FRESH_DIR, await fresh, deadline);
