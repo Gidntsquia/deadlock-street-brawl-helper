@@ -3,7 +3,6 @@
 // listens to a purchase event and never takes focus: everything it draws sits in its own panel beside the cards.
 import slim from '@slim';
 import {
-  bonusText,
   callFor,
   unpackFit,
   choiceOf,
@@ -17,8 +16,8 @@ import {
   suggestImbue,
   rerollsOf,
   roundOf,
-  scoreText,
-  enhancedText,
+  plateCells,
+  tipLines,
   unnamedLine,
   draftLog,
   missingPanels,
@@ -795,7 +794,7 @@ function layout(cards: Panel[]): void {
         x: b.x - o.x + Math.round((b.w - tipW) / 2),
         y: Math.round(cy),
         w: tipW,
-        h: 26 * Math.min(ui.tipRows.length, 1 + (shown.call?.plates[i].rows.length ?? 0) + (shown.call?.plates[i].notes.length ?? 0)) + 12,
+        h: 26 * Math.min(ui.tipRows.length, shown.call ? tipLines(shown.call.plates[i]).length : 1) + 12,
       });
   }
   const btn = relPos(find(ctx, 'ReRollButton'));
@@ -821,15 +820,7 @@ function draw(cards: Panel[]): void {
   const cells = [0, 1, 2].map((i) => {
     const p = call ? call.plates[i] : null;
     const im = shown!.imbue[i];
-    return p
-      ? [
-          p.grade,
-          scoreText(p.score),
-          p.enhanced && p.score !== null ? enhancedText(p.enhancedBonus) : '',
-          p.bonus !== null && p.score !== null ? bonusText(p.bonus, p.bonusCounted) : '',
-          im ? imbueText(im.bar, im.ability, false) : '',
-        ]
-      : [];
+    return p ? [p.grade, plateCells(p).score, plateCells(p).enh, plateCells(p).bon, im ? imbueText(im.bar, im.ability, false) : ''] : [];
   });
   const short = platesTouch(
     [0, 1, 2].map((i) => {
@@ -853,11 +844,12 @@ function draw(cards: Panel[]): void {
       continue;
     }
     setText(ui.tier[i], p.grade);
-    setText(ui.score[i], scoreText(p.score));
-    setText(ui.enh[i], p.enhanced && p.score !== null ? enhancedText(p.enhancedBonus) : '');
+    const cell = plateCells(p);
+    setText(ui.score[i], cell.score);
+    setText(ui.enh[i], cell.enh);
     setClass(ui.enh[i], 'SbhOn', p.enhanced && p.score !== null);
     // a card with a bonus item: what the bonus adds net of the owned item the card uses up (the tooltip names both)
-    setText(ui.bon[i], p.bonus !== null && p.score !== null ? bonusText(p.bonus, p.bonusCounted) : '');
+    setText(ui.bon[i], cell.bon);
     setClass(ui.bon[i], 'SbhOn', p.bonus !== null && p.score !== null);
     setClass(ui.plate[i], 'SbhTake', p.look === 'take');
     setClass(ui.plate[i], 'SbhDim', p.look === 'other');
@@ -878,7 +870,7 @@ function showTip(slot: number, via = 'event'): void {
   if (!p || !ui.tip) return;
   hovered = slot;
   hoverVia = via;
-  const rows = p.score === null ? ['Name not matched to an item'] : [`${p.name}  ${scoreText(p.score)}`, ...p.rows, ...p.notes].slice(0, ui.tipRows.length);
+  const rows = tipLines(p).slice(0, ui.tipRows.length);
   // wide enough for its longest row (18 px text): the bonus rows are longer than the 300 px the other rows fit in
   tipW = Math.min(640, Math.max(300, Math.round(26 + 9.5 * Math.max(...rows.map((x) => x.length)))));
   ui.tipRows.forEach((l, k) => {

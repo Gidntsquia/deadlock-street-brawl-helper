@@ -2,9 +2,9 @@ Street Brawl Helper grades the three item cards of every Street Brawl draft on t
 
 What you see
 
-- A plate above each card with a tier letter and a score. The card to take has a teal plate and a teal circle, and the others are grey.
+- A plate above each card with a tier letter and a sign for the card's score, from − up to +++. The card to take has a teal plate and a teal circle, and the others are grey.
 - A teal RE-ROLL plate above the re-roll button when a re-roll is the better call.
-- The rows that add up to a score when you hover its plate.
+- The win rate on your hero, the model score and the rows that add up to it when you hover a plate.
 - The ability to put an imbue item on, written on that item's plate.
 - A teal fill on each ability point the standard upgrade order buys this round.
 

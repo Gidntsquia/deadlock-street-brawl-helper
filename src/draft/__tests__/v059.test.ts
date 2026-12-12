@@ -13,6 +13,9 @@ const empty = (): Fitted => ({
   heroCard: {},
 });
 
+/** As 0.5.9 showed the call: rules 9 (0.5.11's rules show signs and model rows, v0511.test.ts). */
+const call9: typeof callFor = (...a) => withRules(9, () => callFor(...a));
+
 test('the packed table is the rounded one: values at ten-thousandths, enhanced copies apart, zero values left out', () => {
   const m = roundFit({
     mean: [0.1234567, 2],
@@ -55,8 +58,8 @@ test("rules 9 on a made-up hero: the card with the highest fitted utility is tak
   const c058 = withRules(8, () => callFor(input, grades, reads));
   assert.equal(c058.take, 1);
   // no table, or rules 8 with one: 0.5.8's call whole
-  assert.deepEqual(callFor(input, grades, reads), c058);
-  assert.deepEqual(callFor(input, grades, reads, { fitted: null }), c058);
+  assert.deepEqual(call9(input, grades, reads), c058);
+  assert.deepEqual(call9(input, grades, reads, { fitted: null }), c058);
   const m = empty();
   m.heroCard[`9999|${ids[2]}:0`] = 2;
   m.card[`${ids[1]}:0`] = 0.5;
@@ -65,7 +68,7 @@ test("rules 9 on a made-up hero: the card with the highest fitted utility is tak
     c058,
   );
   // the table: the third card first, by its hero-card value; the second by its value across heroes
-  const c = callFor(input, grades, reads, { fitted: m });
+  const c = call9(input, grades, reads, { fitted: m });
   assert.deepEqual([c.take, c.tie, c.reroll, c.call], [3, 0, false, `take ${names[2]}`]);
   assert.deepEqual(
     c.plates.map((p) => p.score),
@@ -88,7 +91,7 @@ test("rules 9 on a made-up hero: the card with the highest fitted utility is tak
   });
   // a second card within 0.10 of fitted probability is named on both plates
   m.card[`${ids[1]}:0`] = 1.9;
-  const close = callFor(input, grades, reads, { fitted: m });
+  const close = call9(input, grades, reads, { fitted: m });
   assert.deepEqual([close.take, close.tie], [3, 2]);
   assert.ok(Math.exp(2) / (1 + Math.exp(1.9) + Math.exp(2)) - Math.exp(1.9) / (1 + Math.exp(1.9) + Math.exp(2)) <= CLOSE_PROB);
   assert.equal(close.plates[2].notes[0], `Close call with ${names[1]}`);
@@ -100,7 +103,7 @@ test("rules 9 on a made-up hero: the card with the highest fitted utility is tak
   // the context inputs count: a weight on the first input (0.5.8's first row) moves the cards by that row
   const w = empty();
   w.w[0] = 1;
-  const byRow = callFor(input, grades, reads, { fitted: w });
+  const byRow = call9(input, grades, reads, { fitted: w });
   const first = c058.plates.map((p) => p.nums![ROW_KEYS[0]] ?? 0);
   assert.deepEqual(
     byRow.plates.map((p) => p.score),
@@ -116,7 +119,7 @@ test("rules 9 keeps 0.5.8's re-roll call: no card to take, the utilities still o
   const c058 = withRules(8, () => callFor(input, grades, reads));
   const m = empty();
   m.card[`${ids[1]}:0`] = 1;
-  const c = callFor(input, grades, reads, { fitted: m });
+  const c = call9(input, grades, reads, { fitted: m });
   assert.deepEqual([c.reroll, c.gain, c.hold, c.chance], [c058.reroll, c058.gain, c058.hold, c058.chance]);
   assert.deepEqual(
     c.plates.map((p) => p.score),

@@ -18,6 +18,7 @@ import {
   roundOf,
   suggestImbue,
   unnamedLine,
+  withRules,
   type Reads,
   type SlotRead,
 } from '../core.ts';
@@ -102,7 +103,8 @@ test('a call has a take or a re-roll, plates in card order, and rows that sum to
     rerolls: 1,
     owned: [],
   };
-  const c = callFor(input, grades, reads);
+  // 0.5.8's rows, as the builds before 0.5.11 showed them (rules 11 puts a line above them, v0511.test.ts)
+  const c = withRules(10, () => callFor(input, grades, reads));
   assert.deepEqual(
     c.plates.map((p) => p.slot),
     [1, 2, 3],

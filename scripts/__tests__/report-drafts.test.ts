@@ -107,7 +107,17 @@ const call = (r: Reads, rules: number): Call => callOf(r, [3, 2, 1], rules === 7
 // 0.5.9: the last two cards tie for first at 2 decimals
 const call059 = (r: Reads): Call => callOf(r, [1.5, 2.304, 2.3]);
 
-const md = (yy: Yardstick | null = y) => screensMd(highEloScreens(yy, saved, call as any, call059, names, call059), '2026-12-11');
+// 0.5.11: the cards at each sign, the row sums and the enhanced rows
+const shown: Yardstick = {
+  ...y,
+  display: {
+    frozen: { cards: 1000, counts: { '−': 125, '~': 250, '+': 300, '++': 225, '+++': 100 } },
+    fresh: { cards: 500, counts: { '−': 50, '~': 150, '+': 150, '++': 100, '+++': 50 } },
+    rows: { cards: 1500, mismatches: 0 },
+    enhanced: { cards: 120, min: 0.41, over1: 110, plainWithRow: 0 },
+  },
+};
+const md = (yy: Yardstick | null = shown) => screensMd(highEloScreens(yy, saved, call as any, call059, names, call059), '2026-12-11');
 
 test('the screens: 10, each heading opening with one Answer, no table, the text rules kept (R16)', () => {
   const lines = md();
@@ -147,4 +157,26 @@ test('words for differences, ties and hero groups', () => {
     'The new logit is above 0.5.9 on Wraith 1.0 (3.0).',
     'The new logit is below 0.5.9 on Haze 15.0 (3.0).',
   ]);
+});
+
+test('the signs screen (0.5.11 R12): the share of Test cards at each of the five signs, the row sums, the enhanced rows; none without the tally', () => {
+  const text = md().join('\n');
+  const at = text.indexOf('## Signs on the plate');
+  assert.ok(at > 0);
+  const screen = text.slice(at);
+  assert.match(
+    screen,
+    /\*\*Answer:\*\* 0\.5\.11 shows a sign for the model score in place of the number, and 12\.5% of the frozen Test cards get the minus sign; the picks are 0\.5\.10's\./,
+  );
+  assert.match(screen, /Minus, a model score under minus 1\.5: 12\.5% of the frozen Test cards and 10\.0% of the fresh ones\./);
+  assert.match(screen, /Tilde, from minus 1\.5 to under 0\.0: 25\.0% of the frozen Test cards and 30\.0% of the fresh ones\./);
+  assert.match(screen, /One plus, from 0\.0 to under 1\.0: 30\.0% .* 30\.0%/);
+  assert.match(screen, /Two plus, from 1\.0 to under 2\.5: 22\.5% .* 20\.0%/);
+  assert.match(screen, /Three plus, 2\.5 or more: 10\.0% .* 10\.0%/);
+  assert.match(screen, /sum to the model score to the cent on 1,500 of 1,500 Test cards/);
+  assert.match(screen, /Of 120 enhanced Test cards, 110 have an Enhanced row above 1\.00 \(lowest 0\.41\), and 0 plain cards have one\./);
+  const without = md(y);
+  assert.ok(!without.join('\n').includes('Signs on the plate'));
+  assert.equal(without.filter((l) => /^#/.test(l)).length, 9);
+  assert.match(text, /Of your \d+ logged takes, the new logit puts your card first on/);
 });

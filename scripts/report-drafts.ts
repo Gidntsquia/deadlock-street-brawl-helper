@@ -1,10 +1,10 @@
-// The High-elo drafts screens (plans/PLAN.md, 0.5.10): the new scorers against 0.5.9 on the frozen and fresh Test sets,
+// The High-elo drafts screens (plans/PLAN.md, 0.5.10 and 0.5.11's signs screen): the new scorers against 0.5.9 on the frozen and fresh Test sets,
 // as npm run yardstick wrote them to data/yardstick.json, in the screens format of docs/report-style.md
 // (claude-config), to report/high-elo-drafts.md and one heading level lower as REPORT.md's section. No account id is
 // read or printed here.
-import type { Call, Reads } from '../src/draft/core.ts';
+import { SIGNS, SIGN_CUTS, type Call, type Reads } from '../src/draft/core.ts';
 import { buildName, type CallAs, type Choice } from './report-057.ts';
-import { MIN_FRESH, type HeroLine, type Row, type Sample, type Yardstick } from './train/yardstick.ts';
+import { MIN_FRESH, type HeroLine, type Row, type Sample, type SignShare, type Yardstick } from './train/yardstick.ts';
 
 /** The log and drafts the plan names (R18). */
 export const PLAN_DRAFTS = { log: 'console-2026-12-09-1031.log', drafts: [1, 8] };
@@ -223,14 +223,6 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
     if (n && tiedNames(n).includes(took)) takes.nw++;
   }
   out.push({
-    title: 'Your logged picks',
-    answer: `Of your ${takes.n} logged takes, the new logit puts your card first on ${takes.nw}, 0.5.9 on ${takes.v9} and ${buildName(8)} on ${takes.v8}.`,
-    lines: [
-      `A random pick would match ${takes.random.toFixed(1)} of them.`,
-      'You saw the call of the build you ran, so these counts partly show how often you followed it.',
-    ],
-  });
-  out.push({
     title: 'Ship result',
     answer: v.better
       ? `${cap(New)} is better on both, so version 0.5.10 orders cards by it.`
@@ -241,9 +233,33 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
       v.fresh
         ? `On the fresh sets its gap is ${f2(v.fresh.d)} points, ${v.fresh.ok ? 'over' : 'not over'} 2 SE of ${f2(v.fresh.se === null ? null : 2 * v.fresh.se)}.`
         : `Only ${big(fresh.matches)} fresh matches were read, and ${MIN_FRESH} are needed.`,
-      "0.5.8's rows and re-roll calls are kept either way.",
+      "0.5.8's re-roll calls are kept either way.",
+      `Of your ${takes.n} logged takes, the new logit puts your card first on ${takes.nw}, 0.5.9 on ${takes.v9} and ${buildName(8)} on ${takes.v8}; a random pick would match ${takes.random.toFixed(1)}.`,
+      'You saw the call of the build you ran, so these counts partly show how often you followed it.',
     ],
   });
+  const d = y.display;
+  if (d) {
+    const pct = (sh: SignShare, sign: string): string => (sh.cards ? f1((100 * (sh.counts[sign] ?? 0)) / sh.cards) : 'none');
+    const both = (sign: string): string => `${pct(d.frozen, sign)}% of the frozen Test cards and ${pct(d.fresh, sign)}% of the fresh ones`;
+    const at = SIGN_CUTS.map((x) => x.toFixed(1).replace('-', 'minus '));
+    const e = d.enhanced;
+    out.push({
+      title: 'Signs on the plate',
+      answer: `0.5.11 shows a sign for the model score in place of the number, and ${pct(d.frozen, SIGNS[0])}% of the frozen Test cards get the minus sign; the picks are 0.5.10's.`,
+      lines: [
+        `Minus, a model score under ${at[0]}: ${both(SIGNS[0])}. <!-- ${big(d.frozen.cards)} frozen cards, ${big(d.fresh.cards)} fresh -->`,
+        `Tilde, from ${at[0]} to under ${at[1]}: ${both(SIGNS[1])}.`,
+        `One plus, from ${at[1]} to under ${at[2]}: ${both(SIGNS[2])}.`,
+        `Two plus, from ${at[2]} to under ${at[3]}: ${both(SIGNS[3])}.`,
+        `Three plus, ${at[3]} or more: ${both(SIGNS[4])}.`,
+        `The hover rows sum to the model score to the cent on ${big(d.rows.cards - d.rows.mismatches)} of ${big(d.rows.cards)} Test cards.`,
+        e.cards
+          ? `Of ${big(e.cards)} enhanced Test cards, ${big(e.over1)} have an Enhanced row above 1.00 (lowest ${f2(e.min)}), and ${big(e.plainWithRow)} plain cards have one.`
+          : 'No Test card was enhanced.',
+      ],
+    });
+  }
   return out;
 }
 

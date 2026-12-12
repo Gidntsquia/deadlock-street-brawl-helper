@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { plateGeometry } from '@app/src/brawl/draw';
 import { cardSquares, rerollButtonRect } from '@app/src/brawl/recognise';
-import { bonusText, callFor, enhancedText, gradesOf, scoreText, unpackFit, type Call, type Reads } from '../src/draft/core.ts';
+import { callFor, gradesOf, plateCells, unpackFit, type Call, type Reads } from '../src/draft/core.ts';
 import { CITADEL, ROOT, VERSION } from './lib.ts';
 import { chooseLog, parseLog, type Line } from './report.ts';
 import { fullData, fullInput, slimData, type FullData } from './slim.ts';
@@ -160,10 +160,7 @@ export function appFilter(call: Call, w: number, h: number): string {
     const p = call.plates[i];
     if (!p) return;
     const take = p.look === 'take';
-    const label =
-      scoreText(p.score) +
-      (p.enhanced && p.score !== null ? ' ' + enhancedText(p.enhancedBonus) : '') +
-      (p.bonus !== null && p.score !== null ? ' ' + bonusText(p.bonus, p.bonusCounted) : '');
+    const label = Object.values(plateCells(p)).filter(Boolean).join(' ');
     const font = Math.max(14, Math.round(sq.edge * 0.2));
     const g = plateGeometry(sq.edge, sq.x + sq.edge / 2, sq.y, 1, 1, label.length * font * 0.62);
     if (p.look !== 'take' && p.look !== 'plain')
@@ -202,10 +199,7 @@ export function newFilter(call: Call, w: number, h: number, slots: string[], at?
     f = [];
     const take = p.look === 'take';
     const col = CATEGORY[slots[i]] ?? OFF_WHITE;
-    const label =
-      scoreText(p.score) +
-      (p.enhanced && p.score !== null ? ' ' + enhancedText(p.enhancedBonus) : '') +
-      (p.bonus !== null && p.score !== null ? ' ' + bonusText(p.bonus, p.bonusCounted) : '');
+    const label = Object.values(plateCells(p)).filter(Boolean).join(' ');
     const fs = Math.max(14, Math.round(sq.edge * 0.2));
     const g = plateGeometry(sq.edge, sq.x + sq.edge / 2, sq.y, 1, 1, label.length * fs * 0.62);
     const x = Math.round(sq.x);

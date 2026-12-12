@@ -382,6 +382,21 @@ export interface Yardstick {
   facts: Facts;
   port: { sets: number; mismatches: number };
   ship: { sets: number; mismatches: number; as?: '0.5.9' | 'logit' } | null;
+  /** 0.5.11: what the mod's own call shows on the Test cards under rules 11; null when no plate carried a sign. */
+  display?: Display | null;
+}
+/** The cards of a list of Test sets at each sign of the plate (`?`: no model score). */
+export interface SignShare {
+  cards: number;
+  counts: Record<string, number>;
+}
+export interface Display {
+  frozen: SignShare;
+  fresh: SignShare;
+  /** Cards with model rows, and those whose rows do not sum to the plate's score in hundredths. */
+  rows: { cards: number; mismatches: number };
+  /** Enhanced cards, their lowest `Enhanced` row, and how many are above 1.00; plain cards that carry an `Enhanced` row. */
+  enhanced: { cards: number; min: number | null; over1: number; plainWithRow: number };
 }
 
 /** Heroes with this many covered Test sets get a line. */
@@ -464,7 +479,32 @@ export function yardstick(ds: DraftMatch[], fresh: DraftMatch[], g: GameFacts, b
   const ship = { sets: 0, mismatches: 0 };
   const shipNew = { sets: 0, mismatches: 0 };
   let unread = 0;
-  const test = (rows: SetRow[]): Tested[] => {
+  const display: Display = {
+    frozen: { cards: 0, counts: {} },
+    fresh: { cards: 0, counts: {} },
+    rows: { cards: 0, mismatches: 0 },
+    enhanced: { cards: 0, min: null, over1: 0, plainWithRow: 0 },
+  };
+  const shown = (c: Call, into: SignShare): void => {
+    for (const pl of c.plates) {
+      if (pl.sign === undefined) continue;
+      into.cards++;
+      into.counts[pl.sign] = (into.counts[pl.sign] ?? 0) + 1;
+      if (!pl.model || pl.score === null) continue;
+      display.rows.cards++;
+      if (pl.model.reduce((a, row) => a + row.cents, 0) !== Math.round(pl.score * 100)) display.rows.mismatches++;
+      const enh = pl.model.find((row) => row.label === 'Enhanced');
+      if (!pl.enhanced) {
+        if (enh) display.enhanced.plainWithRow++;
+        continue;
+      }
+      const v = (enh?.cents ?? 0) / 100;
+      display.enhanced.cards++;
+      display.enhanced.min = display.enhanced.min === null ? v : Math.min(display.enhanced.min, v);
+      if (v > 1) display.enhanced.over1++;
+    }
+  };
+  const test = (rows: SetRow[], signs: SignShare): Tested[] => {
     const out: Tested[] = [];
     for (const r of rows) {
       if (r.kept === null) continue;
@@ -497,14 +537,21 @@ export function yardstick(ds: DraftMatch[], fresh: DraftMatch[], g: GameFacts, b
         const want = rest[builds.scorers.findIndex((s) => s.name === 'logit')] as Call;
         shipNew.sets++;
         if (!p || !sameCall(want, p) || p.call !== want.call) shipNew.mismatches++;
+        if (p) shown(p, signs);
       }
     }
     return out;
   };
   const rows = ds.flatMap((d) => rowsOf(d, g));
   const fitRows = rows.filter((r) => fit.has(r.m));
-  const frozen = test(rows.filter((r) => !fit.has(r.m)));
-  const newer = test(fresh.flatMap((d) => rowsOf(d, g)));
+  const frozen = test(
+    rows.filter((r) => !fit.has(r.m)),
+    display.frozen,
+  );
+  const newer = test(
+    fresh.flatMap((d) => rowsOf(d, g)),
+    display.fresh,
+  );
   const frozenSample = sampleOf(frozen, names);
   const freshSample = sampleOf(newer, names);
   const offers = offersIn(fitRows);
@@ -609,6 +656,7 @@ export function yardstick(ds: DraftMatch[], fresh: DraftMatch[], g: GameFacts, b
     perHero,
     facts: builds.facts,
     port,
+    display: display.frozen.cards + display.fresh.cards ? display : null,
     ship: better && candidate === 'logit' && builds.shippedNew ? { ...shipNew, as: 'logit' } : builds.shipped ? { ...ship, as: '0.5.9' } : null,
   };
 }
@@ -712,7 +760,8 @@ async function main(): Promise<void> {
             return input ? withRules(8, () => callPort(input, reads, (id) => movesOf(input, id, reads.owned).map((m) => m.value), { model, images })) : null;
           },
     shipped: (reads) => callAs(reads, 9),
-    shippedNew: (reads) => callAs(reads, 10),
+    // rules 11: 0.5.11 shows the logit's call as signs and model rows, and its take, tie, re-roll and scores are rules 10's
+    shippedNew: (reads) => callAs(reads, 11),
     room: VPK_CAP - (VPK_059 - statSync(FITTED_059).size),
     heroName: (id) => full.heroes.find((h: any) => h.id === id)?.name ?? `hero ${id}`,
     facts: f10.facts,
@@ -736,6 +785,22 @@ async function main(): Promise<void> {
   console.log(`verdict: ${y.verdict.words}; candidate ${y.verdict.candidate}; trees minus logit ${f(y.verdict.trees.d)} (SE ${f(y.verdict.trees.se)})`);
   console.log(`curve: ${y.curve.map((c) => `${c.share}: ${f(c.y1)} (SE ${f(c.y1se)}), ${c.covered} covered`).join('; ')}`);
   console.log(`unread ${y.unread}; port ${y.port.mismatches} of ${y.port.sets} differ; mod call ${y.ship?.mismatches} of ${y.ship?.sets} differ`);
+  const d = y.display;
+  if (d) {
+    for (const [name, sh] of [
+      ['frozen', d.frozen],
+      ['fresh', d.fresh],
+    ] as const)
+      console.log(
+        `signs ${name}: ${sh.cards} cards; ${Object.entries(sh.counts)
+          .map(([k, n]) => `${k} ${n}`)
+          .join(', ')}`,
+      );
+    console.log(`model rows: ${d.rows.mismatches} of ${d.rows.cards} cards do not sum to the plate score`);
+    console.log(
+      `enhanced: ${d.enhanced.cards} cards, lowest Enhanced row ${f(d.enhanced.min)}, ${d.enhanced.over1} above 1.00; ${d.enhanced.plainWithRow} plain cards with an Enhanced row`,
+    );
+  }
   if (y.shuffled)
     console.log(`shuffled: three-card ${f(y.shuffled.three.y1)}, all ${f(y.shuffled.all.y1)} (chance ${f(y.shuffled.all.chance)}), ok ${y.shuffled.ok}`);
 }

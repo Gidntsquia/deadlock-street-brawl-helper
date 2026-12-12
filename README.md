@@ -32,7 +32,7 @@ npm run check      # Typecheck, lint, formatting and tests
 
 ## Features 🔬
 
-- Draws a plate above each card with a tier letter and a score, fading in as that card lands, in the game's own fonts and colours. The card to take gets a ring and a filled plate in its category's colour (orange, green or purple), and the others dim.
+- Draws a plate above each card with a tier letter and a sign for the card's model score (`−`, `~`, `+`, `++` or `+++`, low to high; `?` with no score), fading in as that card lands, in the game's own fonts and colours. The card to take gets a ring and a filled plate in its category's colour (orange, green or purple), and the others dim.
 - Weighs an item's pick rate at a fifth of what the app does, and less again when neither wins nor your hero's kit back it, so a popular item does not beat a better one on popularity alone.
 - Takes off popularity that neither a better win rate nor the hero's kit backs, so Ricochet no longer rates high on Infernus just for being picked a lot.
 - Adds a Build fit score: a small model, trained on the order winners picked their items in, rates how well each card follows your picks so far.
@@ -41,7 +41,7 @@ npm run check      # Typecheck, lint, formatting and tests
 - Reads your hero, the enemy heroes, the card names, the round and your owned items from the game's own HUD.
 - Marks two cards when the second is within 0.10 of the first and no re-roll is called: both get the ring and the filled plate, and each hover box says `Close call with` the other card.
 - Weighs a card's win rate on your hero against your hero's average item, on both sides: 0.3 on the plate per point of win rate over or under that average, shown as `Wins above <hero> average` or `Wins below <hero> average`. Rates from few matches are pulled toward the average first. Three ways of scoring were tried on matches the scores were not built from, and this one was kept. Builds are now measured against the drafts high-elo players made in replays (wiki: Mod How It Works).
-- Shows how a score adds up when you hover its plate, and how many matches on your hero the win rate rests on.
+- Shows how the model score adds up when you hover a plate: the card's win rate on your hero against your hero's average item and the matches it rests on, the share of high-elo players expected to keep the card, the model score, and rows that sum to it to the cent (`Item tier`, `Enhanced`, `Popularity`, `Win rate`, `Vs enemy team`, `With your items`, `Hero and build fit`, `High-elo picks on <hero>`, `Other`). An enhanced card's plate reads `Enhanced`, and its weight is in the `Enhanced` row.
 - Adds an `Enhanced +n` cell to an enhanced card's plate.
 - Scores an enhanced card above the card beside it when the enhanced copy wins more matches on your hero, even a card one tier up. A copy with few matches counts for little.
 - Names the ability to put an imbue item on, and fills that option in the ability picker.

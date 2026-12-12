@@ -84,14 +84,16 @@ export const ENHANCED_WINS_MIN = 200;
  * The scoring rules in force, by the 0.5.x build that brought them: 5 is everything before the enhanced win-rate rule,
  * 6 adds that rule (0.5.6), 7 adds the 0.5.7 rules below, 8 weighs the rows by `Scoring` (0.5.8), 9 orders the cards by
  * the fitted table when `callFor` is handed one (0.5.9, `callFitted`; with no table it is 8), 10 is 9 handed 0.5.10's
- * table, which adds two inputs and the pair terms (the caller hands rules 9 the 0.5.9 table). `withRules` runs `fn` as an
+ * table, which adds two inputs and the pair terms (the caller hands rules 9 the 0.5.9 table), 11 is 10 with another
+ * display (0.5.11, `explained`): a sign on the plate for the number, and hover rows that sum to the model score; the take,
+ * the close call, the re-roll call and `plate.score` are those of rules 10. `withRules` runs `fn` as an
  * earlier build did, to replay its log or to set two builds side by side (true: this build, false: before 0.5.6).
  */
-export type Rules = 5 | 6 | 7 | 8 | 9 | 10;
-let rules: Rules = 10;
+export type Rules = 5 | 6 | 7 | 8 | 9 | 10 | 11;
+let rules: Rules = 11;
 export function withRules<T>(on: boolean | Rules, fn: () => T): T {
   const was = rules;
-  rules = on === true ? 10 : on === false ? 5 : on;
+  rules = on === true ? 11 : on === false ? 5 : on;
   try {
     return fn();
   } finally {
@@ -561,6 +563,13 @@ export interface Plate {
   /** Tooltip lines, summing to the score. */
   rows: string[];
   /**
+   * 0.5.11 (rules 11): what the plate shows for the score, one of SIGNS from the model score, `?` on a scored card with
+   * no model score. Absent under earlier rules, whose plates show the number.
+   */
+  sign?: string;
+  /** 0.5.11: the model rows of the hover box in hundredths; they sum to `Math.round(score * 100)`. */
+  model?: ModelRow[];
+  /**
    * The rows as numbers, in points (ROW_KEYS; 0.5.9's fitted scorer reads them): the engine's parts with each row a 0.5.8
    * setting changes at its changed value, then `unbacked`, `pair`, `bonus`, `fit` and `beats` (the enhanced rule's lift).
    * Unrounded, so they sum to the score only within the tooltip's rounding. Absent on an unscored card.
@@ -648,6 +657,45 @@ export function gradesOf(tiers: unknown, items: AnyItem[]): Map<number, string> 
 
 export const scoreText = (score: number | null): string => (score === null ? '?' : `Score: ${score.toFixed(2)}`);
 export const enhancedText = (bonus: number): string => `Enhanced +${(Math.round(bonus * 100) / 100).toFixed(2)}`;
+
+/** 0.5.11: the plate's signs, lowest first. The minus is U+2212, as `formatSigned` writes it. */
+export const SIGNS = ['−', '~', '+', '++', '+++'] as const;
+/** The model score at which each sign after the first starts. */
+export const SIGN_CUTS = [-1.5, 0, 1, 2.5];
+/** The sign of a model score (the plate's score, the utility at 2 decimals). */
+export function signOf(score: number): string {
+  let k = 0;
+  while (k < SIGN_CUTS.length && score >= SIGN_CUTS[k]) k++;
+  return SIGNS[k];
+}
+/**
+ * The plate's cells after the tier letter: the score cell, the enhanced cell and the bonus cell ('' for none). Under
+ * rules 11 (a plate with `sign`) no cell carries a number: the sign, `Enhanced`, `Bonus`. Before, 0.5.10's texts.
+ */
+export function plateCells(p: Plate): { score: string; enh: string; bon: string } {
+  const scored = p.score !== null;
+  if (p.sign === undefined)
+    return {
+      score: scoreText(p.score),
+      enh: p.enhanced && scored ? enhancedText(p.enhancedBonus) : '',
+      bon: p.bonus !== null && scored ? bonusText(p.bonus, p.bonusCounted) : '',
+    };
+  return {
+    score: scored ? p.sign : '?',
+    enh: p.enhanced && scored ? 'Enhanced' : '',
+    bon: p.bonus !== null && scored ? (p.bonusCounted ? 'Bonus' : 'Bonus ?') : '',
+  };
+}
+const LEAD_NOTE = /^(Close call with |Better card on a re-roll: )/;
+/**
+ * The hover box's lines for a plate. Rules 11: the name with its sign, the close-call and re-roll notes, the plate's rows
+ * (win rate, kept chance, model score, model rows), then any other note. Before: the name with its score, rows, notes.
+ */
+export function tipLines(p: Plate): string[] {
+  if (p.score === null) return ['Name not matched to an item'];
+  if (p.sign === undefined) return [`${p.name}  ${scoreText(p.score)}`, ...p.rows, ...p.notes];
+  return [`${p.name}  ${p.sign}`, ...p.notes.filter((n) => LEAD_NOTE.test(n)), ...p.rows, ...p.notes.filter((n) => !LEAD_NOTE.test(n))];
+}
 /** The plate's cell on a card with a bonus item: what the bonus adds net of the owned item the card uses up. */
 export const bonusText = (net: number, counted = true): string => (counted ? `Bonus ${formatSigned(Math.round(net * 100))}` : 'Bonus ?');
 
@@ -885,6 +933,123 @@ export function rankCall(c058: Call, u: number[], p: number[]): Call {
   };
 }
 
+// ---- 0.5.11: signs and model rows ---------------------------------------------------------------------------------
+
+export interface ModelRow {
+  label: string;
+  /** Hundredths of the model score. */
+  cents: number;
+}
+type ModelGroup = 'tier' | 'enh' | 'pop' | 'win' | 'enemy' | 'items' | 'fit' | 'picks' | 'other';
+const TIER_INPUTS_END = ROW_KEYS.length + FIT_TIERS.length * FIT_ROUNDS.length + FIT_TIERS.length * FIT_REROLLS;
+/** The row a context input belongs to (plans/PLAN.md R7, R8): the 0.5.8 rows by name, the tier inputs, owned in category, tier above. */
+function groupOf(j: number): ModelGroup {
+  if (j < ROW_KEYS.length) {
+    const k = ROW_KEYS[j];
+    return k === 'tier'
+      ? 'tier'
+      : k === 'enhanced' || k === 'beats'
+        ? 'enh'
+        : k === 'pop' || k === 'unbacked'
+          ? 'pop'
+          : k === 'winLift'
+            ? 'win'
+            : k === 'counter'
+              ? 'enemy'
+              : k === 'synergy'
+                ? 'items'
+                : k === 'kit' || k === 'fit'
+                  ? 'fit'
+                  : 'other';
+  }
+  if (j < TIER_INPUTS_END) return 'tier';
+  if (j === TIER_INPUTS_END) return 'items';
+  return j === TIER_INPUTS_END + 1 ? 'tier' : 'other';
+}
+/**
+ * The model score of a card as rows that sum to it exactly, in hundredths: each row the sum of its inputs' terms
+ * w x (x - mean) / sd, the enemy and owned pair terms with their rows, the card's own terms as `High-elo picks on <Hero>`,
+ * every other input as `Other`. The `Enhanced` row counts from 0 (w x x / sd), so a plain card has none; its centring
+ * constant is in `Other`. Rows round to cents, the gap to `Math.round(u x 100)` goes onto the largest row, rows at 0 are dropped.
+ */
+export function modelRows(m: Fitted, hero: number, c: FitCard, heroName: string, u = utility(m, hero, c)): ModelRow[] {
+  const sum: Record<ModelGroup, number> = { tier: 0, enh: 0, pop: 0, win: 0, enemy: 0, items: 0, fit: 0, picks: 0, other: 0 };
+  sum.picks = (m.heroCard[`${hero}|${c.key}`] ?? 0) + (m.card[c.key] ?? 0);
+  if (m.pair && c.pairs) for (const k of c.pairs) sum[k.startsWith('e') ? 'enemy' : 'items'] += m.pair[k] ?? 0;
+  for (let j = 0; j < m.w.length; j++) {
+    if (!(m.sd[j] > 0)) continue;
+    const g = groupOf(j);
+    if (g === 'enh') {
+      sum.enh += (m.w[j] * c.x[j]) / m.sd[j];
+      sum.other -= (m.w[j] * m.mean[j]) / m.sd[j];
+    } else sum[g] += (m.w[j] * (c.x[j] - m.mean[j])) / m.sd[j];
+  }
+  const rows: ModelRow[] = (
+    [
+      ['tier', 'Item tier'],
+      ['enh', 'Enhanced'],
+      ['pop', 'Popularity'],
+      ['win', 'Win rate'],
+      ['enemy', 'Vs enemy team'],
+      ['items', 'With your items'],
+      ['fit', 'Hero and build fit'],
+      ['picks', `High-elo picks on ${heroName}`],
+      ['other', 'Other'],
+    ] as [ModelGroup, string][]
+  ).map(([g, label]) => ({ label, cents: Math.round(sum[g] * 100) }));
+  const gap = Math.round(u * 100) - rows.reduce((a, r) => a + r.cents, 0);
+  if (gap) rows.reduce((a, r) => (Math.abs(r.cents) > Math.abs(a.cents) ? r : a)).cents += gap;
+  return rows.filter((r) => r.cents !== 0);
+}
+/** 1240 as `1,240`. */
+const grouped3 = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ',');
+/** The hover box's win-rate line: the item's shrunk win rate on the hero against the hero's average item; '' with no matches. */
+export function winLine(input: BrawlInput, itemId: number): string {
+  const t = winTable(input);
+  const row = t.rows.get(itemId);
+  if (!row) return '';
+  const d = (row.rate - t.mean) * 100;
+  const tenths = Math.round(Math.abs(d) * 10);
+  const gap = Math.abs(d) < 0.05 || !tenths ? 'average' : `${d > 0 ? '+' : '−'}${(tenths / 10).toFixed(1)}% against the average item`;
+  return `Win rate on ${input.hero.name}: ${gap}, ${grouped3(row.matches)} ${row.matches === 1 ? 'match' : 'matches'}`;
+}
+/**
+ * Rules 11's display of a rules-10 call (`rankCall`'s): each plate's sign, and its rows as the win-rate line, the kept
+ * chance, the model score and the model rows. 0.5.8's score line and rows are gone, and so are the notes in 0.5.8 points
+ * (`With <item> x.xx`). The take, tie, re-roll and scores are not touched.
+ */
+function explained(input: BrawlInput, m: Fitted, r: Reads, call: Call, cards: FitCard[], u: number[], p: number[]): Call {
+  return {
+    ...call,
+    plates: call.plates.map((pl, i) => {
+      const model = modelRows(m, r.hero, cards[i], input.hero.name, u[i]);
+      const cents = Math.round(u[i] * 100);
+      const win = pl.itemId === null ? '' : winLine(input, pl.itemId);
+      return {
+        ...pl,
+        sign: signOf(pl.score as number),
+        model,
+        rows: [
+          ...(win ? [win] : []),
+          `Kept by high-elo players: ${Math.round(p[i] * 100)}%`,
+          `Model score: ${formatSigned(cents)}, from the rows below`,
+          ...model.map((row) => `${row.label} ${formatSigned(row.cents)}`),
+        ],
+        notes: pl.notes.filter((n) => !n.startsWith('With ')),
+      };
+    }),
+  };
+}
+/** Rules 11 with no model score (no fitted table, or a card it cannot read): 0.5.8's call, each scored plate at `?` over 0.5.8's rows. */
+function unexplained(c058: Call): Call {
+  return {
+    ...c058,
+    plates: c058.plates.map((pl) =>
+      pl.score === null ? { ...pl, sign: '?' } : { ...pl, sign: '?', rows: [`0.5.8 score: ${pl.score.toFixed(2)}, from the rows below`, ...pl.rows] },
+    ),
+  };
+}
+
 /**
  * The fitted table as the mod carries it (data/fit-059.json): `ids` the item ids; `card` a flat list of card number and
  * value; `hero` the same per hero id. A card number is 2 x (index into ids) + 1 for an enhanced copy, written as its
@@ -1014,7 +1179,13 @@ export interface Extras {
 export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras = {}): Call {
   const c058 = call058(input, grades, r, extras);
   // 0.5.9 and 0.5.10 (rules 9 and 10): the fitted table orders the cards of 0.5.8's call
-  return (rules >= 9 && extras.fitted ? callFitted(extras.fitted, r, c058, infoFor(input)) : null) ?? c058;
+  if (rules < 11) return (rules >= 9 && extras.fitted ? callFitted(extras.fitted, r, c058, infoFor(input)) : null) ?? c058;
+  // 0.5.11 (rules 11): the same call, shown as signs and model rows
+  const m = extras.fitted;
+  const cards = m ? (m.pair ? cardsOf10(r, c058, infoFor(input)) : cardsOf(r, c058, infoFor(input))) : null;
+  if (!m || !cards) return unexplained(c058);
+  const { u, p } = scoreSet(m, r.hero, cards);
+  return explained(input, m, r, rankCall(c058, u, p), cards, u, p);
 }
 /** The call by 0.5.8's rules and the ones before it. */
 function call058(input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras): Call {
@@ -1535,10 +1706,18 @@ export function bonusTarget(cards: { bonus: number[]; got: string[]; tries: numb
 }
 
 /** What the `SBH draft` line says of a call beyond its scores: per card every hover row with its value, the card marked beside the one to take, and the two numbers of the re-roll rule. */
-export function draftLog(call: Call | null): { rows: string[][]; tie?: string; gain?: number; hold?: number; chance?: number } | Record<string, never> {
+export function draftLog(
+  call: Call | null,
+):
+  | { rows: string[][]; signs?: string[]; model?: Record<string, number>[]; tie?: string; gain?: number; hold?: number; chance?: number }
+  | Record<string, never> {
   if (!call) return {};
+  const signed = call.plates.some((p) => p.sign !== undefined);
   return {
     rows: call.plates.map((p) => [...p.rows, ...p.notes]),
+    // 0.5.11: what each plate shows for its score, and its model rows as numbers
+    signs: signed ? call.plates.map((p) => (p.score === null ? '?' : (p.sign ?? '?'))) : undefined,
+    model: signed ? call.plates.map((p) => Object.fromEntries((p.model ?? []).map((row) => [row.label, row.cents / 100]))) : undefined,
     tie: call.tie ? call.plates[call.tie - 1].name : undefined,
     gain: call.gain ?? undefined,
     hold: call.hold ?? undefined,
