@@ -144,6 +144,14 @@ export function fullInput(full: FullData, heroId: number): BrawlInput | null {
   return hero && analytics ? ({ hero, abilities: full.abilities, items: full.items, analytics, config: full.config } as BrawlInput) : null;
 }
 
+const ORDERS = join(ROOT, 'data', 'ability-orders.json');
+/** 0.5.13: hero id -> the round per pill of the hero's most common high-elo order (data/ability-orders.json, npm run abilities); {} before it is made. */
+export function abilityOrders(): Record<string, number[]> {
+  if (!existsSync(ORDERS)) return {};
+  const heroes = JSON.parse(readFileSync(ORDERS, 'utf8')).heroes as Record<string, { rounds: number[] }>;
+  return Object.fromEntries(Object.entries(heroes).map(([id, h]) => [id, h.rounds]));
+}
+
 /** Round that buys each pill (4 abilities x tier 1, 2, 3) in the app's standard order; null with no reliable order. */
 export function pillRoundsOf(input: BrawlInput): number[] | null {
   const order = brawlAbilityOrder(input);
@@ -257,5 +265,6 @@ export function slimData(full: FullData = fullData(), vdata?: string, imbue: Imb
     ),
     model: existsSync(MODEL) ? JSON.parse(readFileSync(MODEL, 'utf8')) : null,
     fitted: existsSync(fittedFile()) ? (JSON.parse(readFileSync(fittedFile(), 'utf8')).table as PackedFit) : null,
+    orders: abilityOrders(),
   };
 }

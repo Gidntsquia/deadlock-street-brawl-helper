@@ -24,6 +24,8 @@ import {
   missingPanels,
   pipPlan,
   pipsLog,
+  orderPlan,
+  rerollLines,
   bonusFromTip,
   bonusTarget,
   imageSrcOf,
@@ -698,6 +700,7 @@ const ui = {
   veil: [1, 2, 3].map((i) => find(ctx, `SbhVeil${i}`)),
   glow: [1, 2, 3].map((i) => find(ctx, `SbhGlow${i}`)),
   rerollSlot: find(ctx, 'SbhRerollSlot'),
+  rerollPlate: find(ctx, 'SbhRerollPlate'),
   rerollGlow: find(ctx, 'SbhRerollGlow'),
   line: find(ctx, 'SbhLine'),
   tip: find(ctx, 'SbhTip'),
@@ -743,6 +746,8 @@ function publishImbue(hero: number): void {
   tryGet(() => hud().SetAttributeString(IMBUE_ATTR, out.join('|')));
 }
 let shown: Shown | null = null;
+/** The hover slot of the RE-ROLL THIS SET plate (the cards are 1 to 3). */
+const REROLL_SLOT = 4;
 let hovered = 0;
 /** How the shown tip was raised: the plate's own mouse event, its hover style seen on a tick, or the mouse inside its box. */
 let hoverVia = '';
@@ -803,11 +808,19 @@ function layout(cards: Panel[]): void {
     place(ui.rerollSlot, { x: Math.round(btn.x + btn.w / 2 - 200 - o.x), y: btn.y - REROLL_H - 12 - o.y, w: 400, h: REROLL_H });
     place(ui.rerollGlow, { x: btn.x - o.x, y: btn.y - o.y, w: btn.w, h: btn.h });
     bottom = Math.max(bottom, btn.y + btn.h - o.y);
+    // 0.5.13: the re-roll plate's box sits beside the plate, to its right, its foot level with the plate's
+    if (hovered === REROLL_SLOT) {
+      const pl = relPos(ui.rerollPlate);
+      const h = 26 * Math.min(ui.tipRows.length, rerollLines(shown.call).length) + 12;
+      const right = pl && pl.w > 20 ? pl.x + pl.w - o.x : Math.round(btn.x + btn.w / 2 + 200 - o.x);
+      place(ui.tip, { x: Math.round(right + 10), y: btn.y - 12 - o.y - h, w: tipW, h });
+    }
   }
   // the re-roll call shows with the third card, like the plates
   const rr = !!shown.call && shown.call.reroll && !!btn && shown.revealed.every(Boolean);
   setClass(ui.rerollSlot, 'SbhOn', rr);
   setClass(ui.rerollGlow, 'SbhOn', rr);
+  if (!rr && hovered === REROLL_SLOT) hideTip(REROLL_SLOT);
   place(ui.line, { x: 0, y: bottom + 8, w: Math.max(1920, o.x), h: 40 });
 }
 function draw(cards: Panel[]): void {
@@ -867,11 +880,14 @@ function draw(cards: Panel[]): void {
   layout(cards);
 }
 function showTip(slot: number, via = 'event'): void {
-  const p = shown && shown.call ? shown.call.plates[slot - 1] : null;
-  if (!p || !ui.tip) return;
+  const re = slot === REROLL_SLOT;
+  const p = shown && shown.call && !re ? shown.call.plates[slot - 1] : null;
+  // the re-roll plate's box only while the plate is up, which is only on a called re-roll
+  const lines = re ? (shown && has(ui.rerollSlot, 'SbhOn') ? rerollLines(shown.call) : []) : p ? tipLines(p) : [];
+  if (!lines.length || !ui.tip) return;
   hovered = slot;
   hoverVia = via;
-  const rows = tipLines(p).slice(0, ui.tipRows.length);
+  const rows = lines.slice(0, ui.tipRows.length);
   // wide enough for its longest row (18 px text): the bonus rows are longer than the 300 px the other rows fit in
   tipW = Math.min(640, Math.max(300, Math.round(26 + 9.5 * Math.max(...rows.map((x) => x.length)))));
   ui.tipRows.forEach((l, k) => {
@@ -883,7 +899,15 @@ function showTip(slot: number, via = 'event'): void {
   const key = `${shown!.n}:${slot}:${via}`;
   if (!hoverLogged.has(key)) {
     hoverLogged.add(key);
-    say('hover', { draft: shown!.n, slot, name: p.name, rows: rows.length, via, cursor: cursor() ?? undefined, tip: has(ui.tip, 'SbhOn') });
+    say('hover', {
+      draft: shown!.n,
+      slot: re ? 'reroll' : slot,
+      name: p ? p.name : 'RE-ROLL THIS SET',
+      rows: rows.length,
+      via,
+      cursor: cursor() ?? undefined,
+      tip: has(ui.tip, 'SbhOn'),
+    });
   }
 }
 function hideTip(slot: number): void {
@@ -900,13 +924,16 @@ function pollHover(): void {
   const c = cursor();
   let want = 0;
   let via = '';
-  for (let i = 0; i < 3 && !want; i++) {
-    if (!has(ui.slot[i], 'SbhOn')) continue;
-    if (hoverStyle(ui.plate[i])) {
+  // the three card plates, then the re-roll plate
+  const plates = [ui.plate[0], ui.plate[1], ui.plate[2], ui.rerollPlate];
+  const slots = [ui.slot[0], ui.slot[1], ui.slot[2], ui.rerollSlot];
+  for (let i = 0; i < plates.length && !want; i++) {
+    if (!has(slots[i], 'SbhOn')) continue;
+    if (hoverStyle(plates[i])) {
       want = i + 1;
       via = 'style';
     } else if (c) {
-      const b = absPos(ui.plate[i]);
+      const b = absPos(plates[i]);
       if (b && c[0] >= b.x && c[0] < b.x + b.w && c[1] >= b.y && c[1] < b.y + b.h) {
         want = i + 1;
         via = 'cursor';
@@ -940,7 +967,8 @@ function logPlates(cards: Panel[]): void {
     })),
   });
 }
-ui.plate.forEach((p, i) => {
+// the mod's own plates only (the cards' three and, from 0.5.13, the re-roll plate): no listener on a panel of the game
+[...ui.plate, ui.rerollPlate].forEach((p, i) => {
   if (!p) return;
   tryGet(() => p.SetPanelEvent('onmouseover', () => showTip(i + 1)));
   tryGet(() => p.SetPanelEvent('onmouseout', () => hideTip(i + 1)));
@@ -1250,7 +1278,9 @@ function markPips(hero: number, round: number, n: number, retry = 0, why = ''): 
   const states = readPips(why && slotKeep.length === 4 ? slotKeep : pipSlots());
   pipSig = sigOf(states);
   pipJob = { hero, round, n };
-  const plan = pipPlan(data.stats[String(hero)]?.pills ?? null, round, states, pointRate(hero));
+  // 0.5.13: the hero's most common high-elo order where the data carries one, else the model's marking as before
+  const order = data.orders?.[String(hero)] ?? null;
+  const plan = order ? orderPlan(order, round, states) : pipPlan(data.stats[String(hero)]?.pills ?? null, round, states, pointRate(hero));
   // no marks without the mod's panels: the plan is still logged
   const want = lostPanels.length ? [] : plan.marks.map((m) => ({ ability: m.ability, tier: m.tier }));
   const outlined: { pip: string; how: string }[] = [];
@@ -1352,7 +1382,7 @@ function markPips(hero: number, round: number, n: number, retry = 0, why = ''): 
     // the plan: points handed out by this round, points spent, the budget the marks share, the marks and each one's cost
     ...pipsLog(plan),
     buyable: states ? states.map((x, i) => (x.buyable && !x.bought ? `${Math.floor(i / 3) + 1}:${(i % 3) + 1}` : '')).filter(Boolean) : null,
-    order: pointRate(hero) ? 'model' : 'hero',
+    order: order ? 'high-elo' : pointRate(hero) ? 'model' : 'hero',
     outlined,
     bought,
     missing,

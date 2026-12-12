@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import type { Call, Reads } from '../../src/draft/core.ts';
 import { MAX_HIGH_ELO_SCREENS, heroGroups, highEloScreens, screensMd, tiedNames, versus, withSe, PLAN_DRAFTS } from '../report-drafts.ts';
 import type { Choice } from '../report-057.ts';
@@ -176,4 +177,21 @@ test('the signs screen (0.5.11 R12): the share of Test cards at each of the five
   assert.ok(!without.join('\n').includes('Signs on the plate'));
   assert.equal(without.filter((l) => /^#/.test(l)).length, 9);
   assert.match(text, /Of your \d+ logged takes, the new logit puts your card first on/);
+});
+
+test('the ability order screen (0.5.13 R16): both shares, the heroes on the model marking by name or none, still 10 screens', () => {
+  const orders = JSON.parse(readFileSync(new URL('../../data/ability-orders.json', import.meta.url), 'utf8'));
+  const lines = screensMd(highEloScreens(shown, saved, call as any, call059, names, call059, orders), '2026-12-12');
+  assert.equal(lines.filter((l) => /^#{1,6} /.test(l)).length, 10);
+  const text = lines.join('\n');
+  const screen = text.slice(text.indexOf('## Ability order'));
+  assert.ok(!text.includes('Signs on the plate'));
+  assert.match(screen, /\*\*Answer:\*\* 0\.5\.13's marks .* were the pills bought in 37\.1% of later player-rounds, against 53\.3% for the model's marks\./);
+  assert.match(screen, /Heroes on the model's marking: none\./);
+  assert.match(text, /The three hover rows sum to the model score on 1,500 of 1,500 Test cards\./);
+  const some = { ...orders, model: ['Kelvin', 'Shiv'] };
+  assert.match(
+    screensMd(highEloScreens(shown, saved, call as any, call059, names, call059, some), '2026-12-12').join('\n'),
+    /Heroes on the model's marking: Kelvin, Shiv\./,
+  );
 });

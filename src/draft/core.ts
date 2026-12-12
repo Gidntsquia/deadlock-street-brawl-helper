@@ -88,14 +88,15 @@ export const ENHANCED_WINS_MIN = 200;
  * display (0.5.11, `explained`): a sign on the plate for the number, and hover rows that sum to the model score; the take,
  * the close call, the re-roll call and `plate.score` are those of rules 10; 12 is 11 with the plate's letter graded on the
  * hero played (0.5.12, `heroTiersOf`) and hover rows that open with that grade's number (`heroRows`), the call again
- * rules 10's. `withRules` runs `fn` as an
+ * rules 10's; 13 is 12 with a hover box of exactly three rows (0.5.13, `bucketRows`: `Base item value`, `Context`, `Extra`),
+ * the call again rules 10's. `withRules` runs `fn` as an
  * earlier build did, to replay its log or to set two builds side by side (true: this build, false: before 0.5.6).
  */
-export type Rules = 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
-let rules: Rules = 12;
+export type Rules = 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
+let rules: Rules = 13;
 export function withRules<T>(on: boolean | Rules, fn: () => T): T {
   const was = rules;
-  rules = on === true ? 12 : on === false ? 5 : on;
+  rules = on === true ? 13 : on === false ? 5 : on;
   try {
     return fn();
   } finally {
@@ -588,6 +589,8 @@ export interface Plate {
   nums?: Record<RowKey, number>;
   /** Rows under the sum that are not part of it: the card's score for each item an unread bonus can be. */
   notes: string[];
+  /** 0.5.13 (rules 13): the hover box's lines, these and nothing else (`Base item value`, `Context`, `Extra`). */
+  box?: string[];
   /** take: plate in the card's colour and a glow; other: dimmed; plain: grey, no veil (nothing to take and no re-roll). */
   look: 'take' | 'other' | 'plain';
 }
@@ -631,6 +634,12 @@ export interface Call {
   gain: number | null;
   hold: number | null;
   chance: number | null;
+  /**
+   * 0.5.13: the two numbers the gain is made of, in the same 0.5.8 points and null when it is: this set's best card on
+   * the re-roll scale, and a re-roll's expected best card.
+   */
+  best?: number | null;
+  expected?: number | null;
 }
 
 const norm = (s: string): string =>
@@ -704,8 +713,30 @@ const LEAD_NOTE = /^(Close call with |Better card on a re-roll: )/;
  */
 export function tipLines(p: Plate): string[] {
   if (p.score === null) return ['Name not matched to an item'];
+  if (p.box) return p.box;
   if (p.sign === undefined) return [`${p.name}  ${scoreText(p.score)}`, ...p.rows, ...p.notes];
   return [`${p.name}  ${p.sign}`, ...p.notes.filter((n) => LEAD_NOTE.test(n)), ...p.rows, ...p.notes.filter((n) => !LEAD_NOTE.test(n))];
+}
+/** A number of 0.5.8 points at 2 decimals from its hundredths, the minus as `formatSigned` writes it (U+2212). */
+const points = (cents: number): string => `${cents < 0 ? '−' : ''}${(Math.abs(cents) / 100).toFixed(2)}`;
+/**
+ * 0.5.13: the hover box of the RE-ROLL THIS SET plate, or [] when the call has no re-roll numbers. Six lines in 0.5.8
+ * points, the unit the re-roll rule works in: the best card now B, a re-roll's expected best card E, the gain G, what
+ * the re-roll is worth kept for the round's later sets, and the share of re-rolls with a better best card. G is E less
+ * B as the box shows them, so the three add up on screen.
+ */
+export function rerollLines(call: Call | null): string[] {
+  if (!call || call.best == null || call.expected == null || call.hold === null || call.chance === null) return [];
+  const b = Math.round(call.best * 100);
+  const e = Math.round(call.expected * 100);
+  return [
+    'Re-roll points',
+    `Best card now ${points(b)}`,
+    `Expected best after a re-roll ${points(e)}`,
+    `Gain ${formatSigned(e - b)}`,
+    `Keeping it for later sets ${formatSigned(Math.round(call.hold * 100))}`,
+    `Better card: ${Math.round(call.chance * 100)}%`,
+  ];
 }
 /** The plate's cell on a card with a bonus item: what the bonus adds net of the owned item the card uses up. */
 export const bonusText = (net: number, counted = true): string => (counted ? `Bonus ${formatSigned(Math.round(net * 100))}` : 'Bonus ?');
@@ -1134,6 +1165,39 @@ export function heroRows(m: Fitted, hero: number, c: FitCard, heroName: string, 
   if (gap) rows.reduce((a, r) => (Math.abs(r.cents) > Math.abs(a.cents) ? r : a)).cents += gap;
   return [first, ...rows.filter((r) => r.cents !== 0)];
 }
+/** The three rows of rules 13's hover box, in this order. */
+export const BUCKETS = ['Base item value', 'Context', 'Extra'] as const;
+const BONUS_INPUT = ROW_KEYS.indexOf('bonus');
+/**
+ * 0.5.13 (rules 13). A card's model score as three rows in hundredths, always all three, summing to it exactly.
+ * `Context` is what the hero's build, the owned items and the enemy team add: rules 12's `Build fit`, `With your items`
+ * and `Vs enemy team` (inputs fit, synergy, owned in the category, counter, and the pair terms). `Extra` is rules 12's
+ * `Enhanced` (its two inputs counted from 0, plus the enhanced copy's intercepts less the plain item's) plus the bonus
+ * input counted from 0. `Base item value` is everything else: the item's tier number on the hero, the round and tier
+ * terms and the rest. Context and Extra round to cents and Base takes what is left of `Math.round(u x 100)`.
+ */
+export function bucketRows(m: Fitted, hero: number, c: FitCard, u = utility(m, hero, c)): ModelRow[] {
+  const plain = c.key.replace(/:1$/, ':0');
+  const at = (key: string): number => (m.heroCard[`${hero}|${key}`] ?? 0) + (m.card[key] ?? 0);
+  let extra = at(c.key) - at(plain);
+  let context = 0;
+  if (m.pair && c.pairs) for (const k of c.pairs) context += m.pair[k] ?? 0;
+  for (let j = 0; j < m.w.length; j++) {
+    if (!(m.sd[j] > 0) || HERO_INPUTS.includes(j)) continue;
+    const g = draftGroupOf(j);
+    if (g === 'enh' || j === BONUS_INPUT) extra += (m.w[j] * c.x[j]) / m.sd[j];
+    else if (g === 'enemy' || g === 'items' || g === 'fit') context += termOf(m, j, c.x[j]);
+  }
+  const ctx = Math.round(context * 100) + 0;
+  const ext = Math.round(extra * 100) + 0;
+  return [
+    { label: BUCKETS[0], cents: Math.round(u * 100) - ctx - ext + 0 },
+    { label: BUCKETS[1], cents: ctx },
+    { label: BUCKETS[2], cents: ext },
+  ];
+}
+/** A row of rules 13's box: the label and the signed number, a row at nothing as `0.00`. */
+export const bucketLine = (row: ModelRow): string => `${row.label} ${formatSigned(row.cents)}`;
 /** 1240 as `1,240`. */
 const grouped3 = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ',');
 /** The hover box's win-rate line: the item's shrunk win rate on the hero against the hero's average item; '' with no matches. */
@@ -1158,19 +1222,25 @@ function explained(input: BrawlInput, m: Fitted, r: Reads, call: Call, cards: Fi
     ...call,
     plates: call.plates.map((pl, i) => {
       const t = tiers ? (tiers.get(pl.itemId as number) ?? { grade: '-', h: 0 }) : null;
-      const model = t ? heroRows(m, r.hero, cards[i], input.hero.name, t, u[i]) : modelRows(m, r.hero, cards[i], input.hero.name, u[i]);
+      const three = rules >= 13;
+      const model = three
+        ? bucketRows(m, r.hero, cards[i], u[i])
+        : t
+          ? heroRows(m, r.hero, cards[i], input.hero.name, t, u[i])
+          : modelRows(m, r.hero, cards[i], input.hero.name, u[i]);
       const cents = Math.round(u[i] * 100);
       const win = pl.itemId === null ? '' : winLine(input, pl.itemId);
       return {
         ...pl,
-        ...(t ? { grade: t.grade, general: pl.grade, heroTier: model[0].cents / 100 } : {}),
+        ...(t ? { grade: t.grade, general: pl.grade, heroTier: (Math.round(t.h * 100) + 0) / 100 } : {}),
+        ...(three ? { box: model.map(bucketLine) } : {}),
         sign: signOf(pl.score as number),
         model,
         rows: [
           ...(win ? [win] : []),
           `Kept by high-elo players: ${Math.round(p[i] * 100)}%`,
           `Model score: ${formatSigned(cents)}, from the rows below`,
-          ...model.map((row, k) => `${row.label}${t && k === 0 ? ':' : ''} ${formatSigned(row.cents)}`),
+          ...model.map((row, k) => (three ? bucketLine(row) : `${row.label}${t && k === 0 ? ':' : ''} ${formatSigned(row.cents)}`)),
         ],
         notes: pl.notes.filter((n) => !n.startsWith('With ')),
       };
@@ -1357,7 +1427,7 @@ function call058(input: BrawlInput, grades: Map<number, string>, r: Reads, extra
     notes: [],
     look: 'plain',
   }));
-  if (!cards.length) return { plates, take: 0, reroll: false, call: 'none', tie: 0, gain: null, hold: null, chance: null };
+  if (!cards.length) return { plates, take: 0, reroll: false, call: 'none', tie: 0, gain: null, hold: null, chance: null, best: null, expected: null };
   const sets: Offer[][] = [[], [], []];
   const at = Math.min(3, Math.max(1, r.choice)) - 1;
   sets[at] = cards;
@@ -1541,6 +1611,7 @@ function call058(input: BrawlInput, grades: Map<number, string>, r: Reads, extra
   let gain: number | null = !unsure && cons ? cons.gain : null;
   let hold: number | null = !unsure && cons ? cons.holdValue : null;
   let chance: number | null = null;
+  let expected: number | null = null;
   if (rules >= 7) {
     reroll = false;
     gain = null;
@@ -1562,6 +1633,7 @@ function call058(input: BrawlInput, grades: Map<number, string>, r: Reads, extra
         gain = odds.expected - poolBest;
         hold = odds.hold;
         chance = odds.chance;
+        expected = odds.expected;
         reroll = chance > REROLL_CHANCE && gain > hold;
         const row = `Better card on a re-roll: ${Math.round(chance * 100)}%`;
         // before the other notes (after a close call): the hover box shows 15 lines and cuts the last ones
@@ -1597,6 +1669,9 @@ function call058(input: BrawlInput, grades: Map<number, string>, r: Reads, extra
     gain: round2(gain),
     hold: round2(hold),
     chance: round2(chance),
+    // 0.5.13: the two numbers behind the gain, for the re-roll plate's hover box
+    best: expected === null ? null : round2(poolBest),
+    expected: round2(expected),
   };
 }
 
@@ -1762,6 +1837,52 @@ export function pipPlan(
   return plan;
 }
 
+/** The points Street Brawl has handed out by the end of each round (6, 12, 17, 22, 32). */
+export const AP_SUMS = AP_PER_ROUND.map((_, i) => AP_PER_ROUND.slice(0, i + 1).reduce((a, x) => a + x, 0));
+/**
+ * 0.5.13: a full ability order as five sets. `pills` are the 12 pills in the order bought (ability * 3 + tier - 1); a
+ * pill belongs to the first round whose summed points (AP_SUMS) cover the summed cost up to and including it. The
+ * answer is the round (1 to 5) per pill, the form `SlimData.orders` carries; null unless every pill is there once and
+ * the points cover them.
+ */
+export function roundsOfOrder(pills: number[], sums: readonly number[] = AP_SUMS): number[] | null {
+  if (pills.length !== 12 || new Set(pills).size !== 12 || pills.some((i) => !(i >= 0 && i < 12))) return null;
+  const out = new Array<number>(12).fill(0);
+  let spent = 0;
+  for (const i of pills) {
+    spent += PILL_COST[i % 3];
+    const r = sums.findIndex((s) => s >= spent);
+    if (r < 0) return null;
+    out[i] = r + 1;
+  }
+  return out;
+}
+/**
+ * 0.5.13: the marks from a hero's most common high-elo order (`rounds`: the round per pill, as `roundsOfOrder` gives).
+ * The order is walked round by round, inside a round by cost and then by slot; pills already bought are skipped; each
+ * pill is marked while the points on hand cover it (and its lower tier is bought or marked), and the walk stops at the
+ * first pill that does not fit. The points on hand are `pipPlan`'s budget.
+ */
+export function orderPlan(rounds: number[], round: number, state: PipState[] | null, ap: readonly number[] = AP_PER_ROUND): PipPlan {
+  if (!state || state.length !== 12 || rounds.length !== 12) return { owed: 0, spent: 0, budget: 0, marks: [] };
+  const cost = (i: number): number => PILL_COST[i % 3];
+  const owed = ap.slice(0, Math.max(0, round)).reduce((a, x) => a + x, 0);
+  const spent = state.reduce((a, s, i) => a + (s.bought ? cost(i) : 0), 0);
+  const shown = state.reduce((a, s, i) => (s.buyable && !s.bought ? Math.max(a, cost(i)) : a), 0);
+  let budget = Math.max(owed - spent, shown);
+  const plan: PipPlan = { owed, spent, budget, marks: [] };
+  const walk = rounds.map((r, i) => ({ r, i })).sort((a, b) => a.r - b.r || cost(a.i) - cost(b.i) || a.i - b.i);
+  const have = state.map((s) => s.bought);
+  for (const { i } of walk) {
+    if (have[i]) continue;
+    if (cost(i) > budget || (i % 3 > 0 && !have[i - 1])) break;
+    have[i] = true;
+    budget -= cost(i);
+    plan.marks.push({ ability: Math.floor(i / 3), tier: (i % 3) + 1, cost: cost(i) });
+  }
+  return plan;
+}
+
 /**
  * The bonus item a tooltip names. The bonus picture gives a script nothing, but the game's own item tooltip names
  * the bonus item while the cursor is on the picture (0.5.1 match, draft 20: "Healing Booster" shown over the Spirit
@@ -1863,6 +1984,8 @@ export function draftLog(call: Call | null):
       gain?: number;
       hold?: number;
       chance?: number;
+      best?: number;
+      expected?: number;
     }
   | Record<string, never> {
   if (!call) return {};
@@ -1880,6 +2003,9 @@ export function draftLog(call: Call | null):
     gain: call.gain ?? undefined,
     hold: call.hold ?? undefined,
     chance: call.chance ?? undefined,
+    // 0.5.13: the best card now and a re-roll's expected best card, the two numbers of `gain`
+    best: call.best ?? undefined,
+    expected: call.expected ?? undefined,
   };
 }
 /** What the `SBH pips` line says of the marks: the points handed out by this round, the points spent, the budget the marks share and each mark's cost. */

@@ -58,6 +58,11 @@ export interface SlimData {
   model: ModelFile | null;
   /** The fitted table, packed (0.5.10: data/fit-0510.json; 0.5.9: data/fit-059.json); null: the cards are ordered as 0.5.8 did. */
   fitted: PackedFit | null;
+  /**
+   * 0.5.13: hero id -> the round (1 to 5) that buys each pill in the hero's most common high-elo order (4 abilities in
+   * bar order x tier 1, 2, 3), from data/ability-orders.json; a hero without an entry keeps the model's marking.
+   */
+  orders?: Record<string, number[]>;
 }
 
 export function unpack(ids: number[], p: Packed): { item_id: number; wins: number; matches: number }[] {

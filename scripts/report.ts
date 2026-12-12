@@ -23,7 +23,7 @@ import {
   type Rules,
 } from '../src/draft/core.ts';
 import type { ModelFile } from '../src/draft/model.ts';
-import { MAX_HIGH_ELO_SCREENS, PLAN_DRAFTS, highEloScreens, screensMd, type Call059, type Screen } from './report-drafts.ts';
+import { MAX_HIGH_ELO_SCREENS, PLAN_DRAFTS, highEloScreens, screensMd, type AbilityOrdersFile, type Call059, type Screen } from './report-drafts.ts';
 import { readYardstick } from './train/yardstick.ts';
 import { softmax, utilities, xCards } from './train/fit0510.ts';
 import { infoOf } from './train/fit059.ts';
@@ -99,9 +99,12 @@ export const appEngine: AppCall = (reads, version) => {
     const minor = v5 ? Number(v5[1]) : 99;
     const call = () => callFor(input, grades, reads, { model, images: slim!.images, fitted: minor < 9 ? null : shipped(minor === 9 ? 9 : 10) });
     // 0.5.11 shows the same call as signs and model rows (rules 11): a 0.5.10 log is replayed under rules 10; 0.5.12 shows
-    // the hero's letter and other hover rows (rules 12): a 0.5.11 log is replayed under rules 11
+    // the hero's letter and other hover rows (rules 12): a 0.5.11 log is replayed under rules 11; 0.5.13 shows three hover
+    // rows (rules 13): a 0.5.12 log is replayed under rules 12
     const run = () =>
-      minor < 12 ? withRules(minor < 6 ? 5 : minor < 7 ? 6 : minor < 8 ? 7 : minor < 9 ? 8 : minor < 10 ? 9 : minor < 11 ? 10 : 11, call) : call();
+      minor < 13
+        ? withRules(minor < 6 ? 5 : minor < 7 ? 6 : minor < 8 ? 7 : minor < 9 ? 8 : minor < 10 ? 9 : minor < 11 ? 10 : minor < 12 ? 11 : 12, call)
+        : call();
     // 0.5.0 halved the popularity weight; the unbacked-popularity rule came with 0.5.1; 0.5.2 has popularity 0.2, build fit 0.25
     const v = String(version);
     c = /^0\.5\.0\b/.test(v) ? withPopularity(0.5, run, 0, 0.5) : /^0\.5\.1\b/.test(v) ? withPopularity(0.5, run, 0.75, 0.5) : run();
@@ -118,7 +121,7 @@ let fitNow: Fitted | null | undefined;
  * The fitted table a build carries: under rules 9 the 0.5.9 table (data/fit-059.json), from rules 10 the one this
  * checkout's mod carries (the slimmed data: data/fit-0510.json when it exists); null when there is none.
  */
-function shipped(rules: Rules = 12): Fitted | null {
+function shipped(rules: Rules = 13): Fitted | null {
   if (rules === 9) {
     if (fit059 === undefined) fit059 = existsSync(FITTED_059) ? unpackFit(JSON.parse(readFileSync(FITTED_059, 'utf8')).table) : null;
     return fit059;
@@ -129,7 +132,7 @@ function shipped(rules: Rules = 12): Fitted | null {
   }
   return fitNow;
 }
-/** A draft under the rules of 0.5.6 to 0.5.12 (6 to 12), with this checkout's data, model, pictures and fitted table. */
+/** A draft under the rules of 0.5.6 to 0.5.13 (6 to 13), with this checkout's data, model, pictures and fitted table. */
 export const callAs: CallAs = (reads: Reads, rules: Rules): Call | null => {
   full ??= fullData();
   const input = fullInput(full, reads.hero);
@@ -566,7 +569,9 @@ export function highElo(
       ? saved
       : withNamedLog(saved, choicesOf(parseLog(readFileSync(planLog, 'utf8')), PLAN_DRAFTS.log));
   const y = readYardstick();
-  const screens = highEloScreens(y, withPlan, as, as059, names, callAs0510());
+  const ordersFile = join(ROOT, 'data', 'ability-orders.json');
+  const orders = existsSync(ordersFile) ? (JSON.parse(readFileSync(ordersFile, 'utf8')) as AbilityOrdersFile) : null;
+  const screens = highEloScreens(y, withPlan, as, as059, names, callAs0510(), orders);
   if (screens.length > MAX_HIGH_ELO_SCREENS) throw new Error(`${screens.length} high-elo screens`);
   return { screens, date: (y?.made ?? etStamp(new Date())).slice(0, 10) };
 }

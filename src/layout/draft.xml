@@ -33,8 +33,8 @@
 			<Label id="SbhImb3" class="SbhEnh SbhImb" hittest="false" text="" />
 		</Panel>
 	</Panel>
-	<Panel id="SbhRerollSlot" class="SbhSlot" hittest="false" hittestchildren="false">
-		<Panel id="SbhRerollPlate" class="SbhPlate SbhTake" hittest="false">
+	<Panel id="SbhRerollSlot" class="SbhSlot" hittest="false">
+		<Panel id="SbhRerollPlate" class="SbhPlate SbhTake" hittest="true">
 			<Label class="SbhTier" hittest="false" text="RE-ROLL THIS SET" />
 		</Panel>
 	</Panel>

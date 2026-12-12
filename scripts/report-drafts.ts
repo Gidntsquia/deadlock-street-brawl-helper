@@ -89,8 +89,56 @@ const gapOf = (s: Sample, name: string): string => {
   return g?.y1 === null || !g ? 'not measurable' : `${versus(g.y1)} 0.5.9 (SE ${f1(g.y1se)})`;
 };
 
-/** The screens; the first is the title screen. */
-export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs, as059: Call059, names: Names, asNew: Call059 = () => null): Screen[] {
+/** What the Ability order screen reads of data/ability-orders.json (npm run abilities). */
+export interface AbilityOrdersFile {
+  rows: number;
+  min: number;
+  heroes: Record<string, { name: string; matches: number; full: number }>;
+  /** Heroes with no order of `min` matches: they keep the model's marking. */
+  model: string[];
+  agreement: {
+    firstTest: number;
+    matches: number;
+    rounds: number;
+    model: { hits: number; share: number };
+    order: { hits: number; share: number };
+    byRound: { round: number; rounds: number; model: number; order: number }[];
+    onModel: string[];
+  };
+}
+/** 0.5.13's screen: how often the marks on the ability pills were the pills bought, the model's marks against the order's. */
+export function abilityScreen(o: AbilityOrdersFile): Screen {
+  const a = o.agreement;
+  const pct = (x: number): string => `${f1(x * 100)}%`;
+  const counts = Object.values(o.heroes).map((h) => h.matches);
+  const open = a.byRound.filter((r) => r.round < 5);
+  const last = a.byRound.find((r) => r.round === 5);
+  return {
+    title: 'Ability order',
+    answer: `0.5.13's marks from each hero's most common high-elo order were the pills bought in ${pct(a.order.share)} of later player-rounds, against ${pct(a.model.share)} for the model's marks.`,
+    lines: [
+      `Orders came from matches before ${a.firstTest} and were scored on ${big(a.rounds)} player-rounds of ${big(a.matches)} later matches. <!-- hits: model ${big(a.model.hits)}, order ${big(a.order.hits)} -->`,
+      'A hit is a round whose marks at its first point are the pills its points bought.',
+      `Model and order by round: ${open.map((r) => `${pct(r.model)} and ${pct(r.order)}`).join(', ')}${last ? `, and ${pct(last.model)} and ${pct(last.order)} in round 5` : ''}. <!-- rounds ${a.byRound.map((r) => big(r.rounds)).join(', ')}; round 5 has only the unbought pills left -->`,
+      `The mod carries orders counted from all ${big(o.rows)} player-matches; a hero's leading order has ${big(Math.min(...counts))} to ${big(Math.max(...counts))} matches. <!-- ships at ${o.min} -->`,
+      `Heroes on the model's marking: ${o.model.join(', ') || 'none'}. <!-- in the scored split: ${a.onModel.join(', ') || 'none'} -->`,
+    ],
+  };
+}
+
+/**
+ * The screens; the first is the title screen. With `orders` (0.5.13) the last screen is the Ability order screen in
+ * place of the plate's letter or sign screen, and the Checks screen gains the hover rows' sum.
+ */
+export function highEloScreens(
+  y: Yardstick | null,
+  saved: Choice[],
+  as: CallAs,
+  as059: Call059,
+  names: Names,
+  asNew: Call059 = () => null,
+  orders: AbilityOrdersFile | null = null,
+): Screen[] {
   if (!y)
     return [
       {
@@ -193,6 +241,11 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
         ? `A second copy of 0.5.8's scorer agreed on ${big(y.port.sets - y.port.mismatches)} of ${big(y.port.sets)} sets.`
         : "0.5.8's second copy was not checked in this run.",
       `${big(y.unread)} sets with an unread card are left out of every row.`,
+      ...(orders && y.display
+        ? [
+            `The three hover rows sum to the model score on ${big(y.display.rows.cards - y.display.rows.mismatches)} of ${big(y.display.rows.cards)} Test cards.`,
+          ]
+        : []),
     ],
   });
   const up = y.perHero.filter((h) => h.d !== null && h.d > 0 && f1(h.d) !== '0.0').length;
@@ -239,7 +292,8 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
     ],
   });
   const d = y.display;
-  if (d) {
+  if (orders) out.push(abilityScreen(orders));
+  else if (d) {
     const pct = (sh: SignShare, sign: string): string => (sh.cards ? f1((100 * (sh.counts[sign] ?? 0)) / sh.cards) : 'none');
     const both = (sign: string): string => `${pct(d.frozen, sign)}% frozen and ${pct(d.fresh, sign)}% fresh`;
     const at = SIGN_CUTS.map((x) => x.toFixed(1).replace('-', 'minus '));

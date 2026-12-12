@@ -269,7 +269,7 @@ test(
     for (const { input, reads } of drafts) {
       const grades = gradesOf(full.tiers, input.items);
       const was = withRules(11, () => callFor(input, grades, reads, { fitted: m }));
-      const c = callFor(input, grades, reads, { fitted: m });
+      const c = withRules(12, () => callFor(input, grades, reads, { fitted: m }));
       const tiers = heroTiersOf(input, m);
       assert.deepEqual([c.take, c.tie, c.reroll, c.call, c.gain, c.hold, c.chance], [was.take, was.tie, was.reroll, was.call, was.gain, was.hold, was.chance]);
       assert.deepEqual(
@@ -373,7 +373,7 @@ test('the letter of an enhanced card, an item the table does not hold, an unmatc
     card: Object.fromEntries(Object.entries(m.card).filter(([k]) => !k.startsWith(`${gone}:`))),
     heroCard: Object.fromEntries(Object.entries(m.heroCard).filter(([k]) => !k.includes(`|${gone}:`))),
   };
-  const c = callFor(input, grades, reads(false), { fitted: without });
+  const c = withRules(12, () => callFor(input, grades, reads(false), { fitted: without }));
   assert.equal(c.plates[0].grade, '-');
   assert.match(
     tipLines(c.plates[0]).find((l) => l.includes(' tier '))!,
@@ -401,7 +401,7 @@ test('the letter of an enhanced card, an item the table does not hold, an unmatc
   assert.deepEqual([none.take, none.tie, none.reroll, none.call], [c058.take, c058.tie, c058.reroll, c058.call]);
   // a hero the table has no row for: letters from the item's own terms (a missing hero entry counts 0)
   const made = madeUp(() => null);
-  const mc = callFor(made.input, gradesOf(full.tiers, made.input.items), draftOf(made.names), { fitted: m });
+  const mc = withRules(12, () => callFor(made.input, gradesOf(full.tiers, made.input.items), draftOf(made.names), { fitted: m }));
   for (const p of mc.plates) assert.ok((HERO_GRADES as readonly string[]).includes(p.grade), p.grade);
   assert.match(
     tipLines(mc.plates[0]).find((l) => l.includes(' tier '))!,

@@ -547,7 +547,8 @@ export function yardstick(ds: DraftMatch[], fresh: DraftMatch[], g: GameFacts, b
       if (!pl.model || pl.score === null) continue;
       display.rows.cards++;
       if (pl.model.reduce((a, row) => a + row.cents, 0) !== Math.round(pl.score * 100)) display.rows.mismatches++;
-      const enh = pl.model.find((row) => row.label === 'Enhanced');
+      // rules 13 folds the Enhanced row into `Extra`, which every card carries: a plain card's must be 0.00
+      const enh = pl.model.find((row) => row.label === 'Enhanced' || (row.label === 'Extra' && (pl.enhanced || row.cents !== 0)));
       if (!pl.enhanced) {
         if (enh) display.enhanced.plainWithRow++;
         continue;
@@ -816,9 +817,9 @@ async function main(): Promise<void> {
             return input ? withRules(8, () => callPort(input, reads, (id) => movesOf(input, id, reads.owned).map((m) => m.value), { model, images })) : null;
           },
     shipped: (reads) => callAs(reads, 9),
-    // rules 12: 0.5.12 shows the logit's call as the hero's letter, a sign and hover rows, and its take, tie, re-roll and
-    // scores are rules 10's
-    shippedNew: (reads) => callAs(reads, 12),
+    // rules 13: 0.5.13 shows the logit's call as the hero's letter, a sign and three hover rows, and its take, tie, re-roll
+    // and scores are rules 10's
+    shippedNew: (reads) => callAs(reads, 13),
     // the tier row against the hero part worked out again from the inputs 0.5.8's call handed the table in this draft
     tierRowOff: (reads, c) => {
       const m = (tableNow ??= unpackFit(JSON.parse(readFileSync(FIT_DATA_0510, 'utf8')).table));
