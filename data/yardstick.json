@@ -1,5 +1,5 @@
 {
- "made": "2026-12-11 15:28 ET",
+ "made": "2026-12-11 23:19 ET",
  "firstTest": 149643942,
  "matches": 1844,
  "fitMatches": 1476,
@@ -573,6 +573,38 @@
  "port": {
   "sets": 18219,
   "mismatches": 0
+ },
+ "display": {
+  "frozen": {
+   "cards": 35157,
+   "counts": {
+    "+": 7504,
+    "−": 8627,
+    "++": 4863,
+    "~": 12414,
+    "+++": 1749
+   }
+  },
+  "fresh": {
+   "cards": 18025,
+   "counts": {
+    "~": 6254,
+    "+": 3884,
+    "++": 2521,
+    "−": 4457,
+    "+++": 909
+   }
+  },
+  "rows": {
+   "cards": 53182,
+   "mismatches": 0
+  },
+  "enhanced": {
+   "cards": 3495,
+   "min": 0,
+   "over1": 3010,
+   "plainWithRow": 0
+  }
  },
  "ship": {
   "sets": 18219,
