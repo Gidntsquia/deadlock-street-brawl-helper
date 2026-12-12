@@ -1,5 +1,5 @@
 {
- "made": "2026-12-11 23:19 ET",
+ "made": "2026-12-12 10:49 ET",
  "firstTest": 149643942,
  "matches": 1844,
  "fitMatches": 1476,
@@ -601,9 +601,36 @@
   },
   "enhanced": {
    "cards": 3495,
-   "min": 0,
-   "over1": 3010,
+   "min": -0.59,
+   "over1": 3385,
    "plainWithRow": 0
+  },
+  "letters": {
+   "frozen": {
+    "sets": 12038,
+    "general": 4201,
+    "general2": 1386,
+    "hero": 1714,
+    "hero2": 491
+   },
+   "fresh": {
+    "sets": 6181,
+    "general": 2097,
+    "general2": 729,
+    "hero": 853,
+    "hero2": 225
+   },
+   "rows": {
+    "cards": 53182,
+    "tierRowOff": 0
+   },
+   "counts": {
+    "A": 15069,
+    "D": 6213,
+    "C": 10164,
+    "B": 15379,
+    "S": 6357
+   }
   }
  },
  "ship": {

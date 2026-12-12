@@ -98,8 +98,10 @@ export const appEngine: AppCall = (reads, version) => {
     // the rows weighed by the merged setting with 0.5.8; the cards ordered by the fitted table with 0.5.9, by 0.5.10's table from 0.5.10
     const minor = v5 ? Number(v5[1]) : 99;
     const call = () => callFor(input, grades, reads, { model, images: slim!.images, fitted: minor < 9 ? null : shipped(minor === 9 ? 9 : 10) });
-    // 0.5.11 shows the same call as signs and model rows (rules 11): a 0.5.10 log is replayed under rules 10
-    const run = () => (minor < 11 ? withRules(minor < 6 ? 5 : minor < 7 ? 6 : minor < 8 ? 7 : minor < 9 ? 8 : minor < 10 ? 9 : 10, call) : call());
+    // 0.5.11 shows the same call as signs and model rows (rules 11): a 0.5.10 log is replayed under rules 10; 0.5.12 shows
+    // the hero's letter and other hover rows (rules 12): a 0.5.11 log is replayed under rules 11
+    const run = () =>
+      minor < 12 ? withRules(minor < 6 ? 5 : minor < 7 ? 6 : minor < 8 ? 7 : minor < 9 ? 8 : minor < 10 ? 9 : minor < 11 ? 10 : 11, call) : call();
     // 0.5.0 halved the popularity weight; the unbacked-popularity rule came with 0.5.1; 0.5.2 has popularity 0.2, build fit 0.25
     const v = String(version);
     c = /^0\.5\.0\b/.test(v) ? withPopularity(0.5, run, 0, 0.5) : /^0\.5\.1\b/.test(v) ? withPopularity(0.5, run, 0.75, 0.5) : run();
@@ -116,7 +118,7 @@ let fitNow: Fitted | null | undefined;
  * The fitted table a build carries: under rules 9 the 0.5.9 table (data/fit-059.json), from rules 10 the one this
  * checkout's mod carries (the slimmed data: data/fit-0510.json when it exists); null when there is none.
  */
-function shipped(rules: Rules = 11): Fitted | null {
+function shipped(rules: Rules = 12): Fitted | null {
   if (rules === 9) {
     if (fit059 === undefined) fit059 = existsSync(FITTED_059) ? unpackFit(JSON.parse(readFileSync(FITTED_059, 'utf8')).table) : null;
     return fit059;
@@ -127,7 +129,7 @@ function shipped(rules: Rules = 11): Fitted | null {
   }
   return fitNow;
 }
-/** A draft under the rules of 0.5.6 to 0.5.11 (6 to 11), with this checkout's data, model, pictures and fitted table. */
+/** A draft under the rules of 0.5.6 to 0.5.12 (6 to 12), with this checkout's data, model, pictures and fitted table. */
 export const callAs: CallAs = (reads: Reads, rules: Rules): Call | null => {
   full ??= fullData();
   const input = fullInput(full, reads.hero);

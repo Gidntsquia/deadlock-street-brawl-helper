@@ -322,6 +322,8 @@ export interface Builds {
   shipped?: Scorer;
   /** The mod's own call with 0.5.10's table: checked against the logit's; the report's check when 0.5.10 ships. */
   shippedNew?: Scorer;
+  /** 0.5.12: the cards of the mod's call whose tier row is not the hero part of the call's own inputs. */
+  tierRowOff?: (reads: Reads, c: Call) => number;
   /** R12: the bytes the vpk cap leaves a table; trees packed larger are not the candidate. */
   room?: number;
   heroName: (id: number) => string;
@@ -397,6 +399,40 @@ export interface Display {
   rows: { cards: number; mismatches: number };
   /** Enhanced cards, their lowest `Enhanced` row, and how many are above 1.00; plain cards that carry an `Enhanced` row. */
   enhanced: { cards: number; min: number | null; over1: number; plainWithRow: number };
+  /** 0.5.12: the suggested card's letter against the other cards', and the tier row checked on every card. */
+  letters?: Letters;
+}
+/**
+ * Sets, and those where the suggested card (the highest model score, the first of equals) holds a letter below another
+ * offered card's: by the all-hero letter 0.5.11 showed (`general`) and by the hero's letter (`hero`); `general2` and
+ * `hero2` count the sets where it is two or more letters below. A card with no letter (`-`, `?`) is left out.
+ */
+export interface LetterShare {
+  sets: number;
+  general: number;
+  general2: number;
+  hero: number;
+  hero2: number;
+}
+export interface Letters {
+  frozen: LetterShare;
+  fresh: LetterShare;
+  /** Cards with a tier row, and those whose tier row is not the hero part of this draft's own inputs (to the cent). */
+  rows: { cards: number; tierRowOff: number };
+  /** Cards at each hero letter over both lists. */
+  counts: Record<string, number>;
+}
+const LETTER_ORDER = 'SABCD';
+/** How many letters the suggested card sits below the best other card (0: not below), by `of`. */
+export function lettersBelow(c: Call, of: (p: Call['plates'][number]) => string | undefined): number {
+  const scored = c.plates.filter((p) => p.score !== null);
+  if (!scored.length) return 0;
+  const top = scored.reduce((a, p) => ((p.score as number) > (a.score as number) ? p : a));
+  const rank = (p: Call['plates'][number]): number => LETTER_ORDER.indexOf(of(p) ?? '?');
+  const mine = rank(top);
+  if (mine < 0) return 0;
+  const best = Math.min(...scored.filter((p) => p !== top && rank(p) >= 0).map(rank), mine);
+  return mine - best;
 }
 
 /** Heroes with this many covered Test sets get a line. */
@@ -485,6 +521,24 @@ export function yardstick(ds: DraftMatch[], fresh: DraftMatch[], g: GameFacts, b
     rows: { cards: 0, mismatches: 0 },
     enhanced: { cards: 0, min: null, over1: 0, plainWithRow: 0 },
   };
+  const blank = (): LetterShare => ({ sets: 0, general: 0, general2: 0, hero: 0, hero2: 0 });
+  const letters: Letters = { frozen: blank(), fresh: blank(), rows: { cards: 0, tierRowOff: 0 }, counts: {} };
+  const lettered = (c: Call, reads: Reads, into: LetterShare): void => {
+    if (!c.plates.some((p) => p.general !== undefined)) return;
+    into.sets++;
+    const g = lettersBelow(c, (p) => p.general);
+    const h = lettersBelow(c, (p) => p.grade);
+    if (g > 0) into.general++;
+    if (g > 1) into.general2++;
+    if (h > 0) into.hero++;
+    if (h > 1) into.hero2++;
+    for (const p of c.plates) {
+      if (p.heroTier === undefined) continue;
+      letters.rows.cards++;
+      letters.counts[p.grade] = (letters.counts[p.grade] ?? 0) + 1;
+    }
+    letters.rows.tierRowOff += builds.tierRowOff ? builds.tierRowOff(reads, c) : 0;
+  };
   const shown = (c: Call, into: SignShare): void => {
     for (const pl of c.plates) {
       if (pl.sign === undefined) continue;
@@ -538,6 +592,7 @@ export function yardstick(ds: DraftMatch[], fresh: DraftMatch[], g: GameFacts, b
         shipNew.sets++;
         if (!p || !sameCall(want, p) || p.call !== want.call) shipNew.mismatches++;
         if (p) shown(p, signs);
+        if (p) lettered(p, reads, signs === display.frozen ? letters.frozen : letters.fresh);
       }
     }
     return out;
@@ -656,7 +711,7 @@ export function yardstick(ds: DraftMatch[], fresh: DraftMatch[], g: GameFacts, b
     perHero,
     facts: builds.facts,
     port,
-    display: display.frozen.cards + display.fresh.cards ? display : null,
+    display: display.frozen.cards + display.fresh.cards ? { ...display, ...(letters.frozen.sets + letters.fresh.sets ? { letters } : {}) } : null,
     ship: better && candidate === 'logit' && builds.shippedNew ? { ...shipNew, as: 'logit' } : builds.shipped ? { ...ship, as: '0.5.9' } : null,
   };
 }
@@ -705,7 +760,7 @@ async function main(): Promise<void> {
   const { callFitted, infoOf } = await import('./fit059.ts');
   const { setKey, utilities, xSetOf, CURVE_SHARES } = await import('./fit0510.ts');
   const { callPort } = await import('./port.ts');
-  const { movesOf, withRules, unpackFit } = await import('../../src/draft/core.ts');
+  const { movesOf, withRules, unpackFit, HERO_INPUTS, ROW_KEYS } = await import('../../src/draft/core.ts');
   const full = fullData();
   const g = gameFactsOf(full);
   const ds = readDrafts();
@@ -737,6 +792,7 @@ async function main(): Promise<void> {
       const s = x(r, c);
       return s ? utilities(m, s) : null;
     };
+  let tableNow: ReturnType<typeof unpackFit> | null = null;
   const t = Date.now();
   const y = yardstick(ds, fresh, g, {
     s058: (reads) => callAs(reads, 8),
@@ -760,8 +816,22 @@ async function main(): Promise<void> {
             return input ? withRules(8, () => callPort(input, reads, (id) => movesOf(input, id, reads.owned).map((m) => m.value), { model, images })) : null;
           },
     shipped: (reads) => callAs(reads, 9),
-    // rules 11: 0.5.11 shows the logit's call as signs and model rows, and its take, tie, re-roll and scores are rules 10's
-    shippedNew: (reads) => callAs(reads, 11),
+    // rules 12: 0.5.12 shows the logit's call as the hero's letter, a sign and hover rows, and its take, tie, re-roll and
+    // scores are rules 10's
+    shippedNew: (reads) => callAs(reads, 12),
+    // the tier row against the hero part worked out again from the inputs 0.5.8's call handed the table in this draft
+    tierRowOff: (reads, c) => {
+      const m = (tableNow ??= unpackFit(JSON.parse(readFileSync(FIT_DATA_0510, 'utf8')).table));
+      let off = 0;
+      for (const p of c.plates) {
+        if (p.heroTier === undefined || !p.nums || p.itemId === null) continue;
+        const key = `${p.itemId}:0`;
+        let h = (m.heroCard[`${reads.hero}|${key}`] ?? 0) + (m.card[key] ?? 0);
+        for (const j of HERO_INPUTS) if (m.sd[j] > 0) h += (m.w[j] * (p.nums[ROW_KEYS[j]] - m.mean[j])) / m.sd[j];
+        if (Math.round(h * 100) / 100 !== p.heroTier) off++;
+      }
+      return off;
+    },
     room: VPK_CAP - (VPK_059 - statSync(FITTED_059).size),
     heroName: (id) => full.heroes.find((h: any) => h.id === id)?.name ?? `hero ${id}`,
     facts: f10.facts,
@@ -799,6 +869,21 @@ async function main(): Promise<void> {
     console.log(`model rows: ${d.rows.mismatches} of ${d.rows.cards} cards do not sum to the plate score`);
     console.log(
       `enhanced: ${d.enhanced.cards} cards, lowest Enhanced row ${f(d.enhanced.min)}, ${d.enhanced.over1} above 1.00; ${d.enhanced.plainWithRow} plain cards with an Enhanced row`,
+    );
+  }
+  const l = d?.letters;
+  if (l) {
+    for (const [name, sh] of [
+      ['frozen', l.frozen],
+      ['fresh', l.fresh],
+    ] as const)
+      console.log(
+        `letters ${name}: ${sh.sets} sets; suggested card below another card's letter: all-hero letter ${sh.general} (${f((100 * sh.general) / sh.sets)}%), two or more ${sh.general2}; hero letter ${sh.hero} (${f((100 * sh.hero) / sh.sets)}%), two or more ${sh.hero2}`,
+      );
+    console.log(
+      `tier rows: ${l.rows.tierRowOff} of ${l.rows.cards} cards off the hero part of their own inputs; cards per letter ${Object.entries(l.counts)
+        .map(([k, n]) => `${k} ${n}`)
+        .join(', ')}`,
     );
   }
   if (y.shuffled)

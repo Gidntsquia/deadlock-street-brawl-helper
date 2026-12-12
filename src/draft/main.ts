@@ -7,6 +7,7 @@ import {
   unpackFit,
   choiceOf,
   gradesOf,
+  heroTiersOf,
   imbueStats,
   imbueText,
   itemByName,
@@ -1569,6 +1570,8 @@ function step(): void {
     warmHero = hero;
     const input = inputFor(data, hero);
     if (input) gradesOf(tierData(data), input.items);
+    // 0.5.12: the hero's letters, worked out once from the fitted table (no letter table is shipped)
+    if (input && fitted) tryGet(() => heroTiersOf(input, fitted));
     publishImbue(hero);
   }
   const cards = cardPanels();
@@ -1861,7 +1864,7 @@ function step(): void {
     call: call ? call.call : `none (${line})`,
     note: call && line ? line : undefined,
     scores: call ? call.plates.map((p) => (p.score === null ? null : Math.round(p.score * 100) / 100)) : [],
-    grades: call ? call.plates.map((p) => p.grade) : [],
+    grades: call ? call.plates.map((p) => p.general ?? p.grade) : [],
     // per card every hover row with its value, the close call's other card, the re-roll's gain and what holding it is worth
     ...draftLog(call),
     // per card with a bonus item: its net points and the tooltip rows that explain them

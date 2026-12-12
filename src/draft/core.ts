@@ -86,14 +86,16 @@ export const ENHANCED_WINS_MIN = 200;
  * the fitted table when `callFor` is handed one (0.5.9, `callFitted`; with no table it is 8), 10 is 9 handed 0.5.10's
  * table, which adds two inputs and the pair terms (the caller hands rules 9 the 0.5.9 table), 11 is 10 with another
  * display (0.5.11, `explained`): a sign on the plate for the number, and hover rows that sum to the model score; the take,
- * the close call, the re-roll call and `plate.score` are those of rules 10. `withRules` runs `fn` as an
+ * the close call, the re-roll call and `plate.score` are those of rules 10; 12 is 11 with the plate's letter graded on the
+ * hero played (0.5.12, `heroTiersOf`) and hover rows that open with that grade's number (`heroRows`), the call again
+ * rules 10's. `withRules` runs `fn` as an
  * earlier build did, to replay its log or to set two builds side by side (true: this build, false: before 0.5.6).
  */
-export type Rules = 5 | 6 | 7 | 8 | 9 | 10 | 11;
-let rules: Rules = 11;
+export type Rules = 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
+let rules: Rules = 12;
 export function withRules<T>(on: boolean | Rules, fn: () => T): T {
   const was = rules;
-  rules = on === true ? 11 : on === false ? 5 : on;
+  rules = on === true ? 12 : on === false ? 5 : on;
   try {
     return fn();
   } finally {
@@ -550,7 +552,16 @@ export interface Plate {
   name: string;
   /** null: the name matched no item (grey `?` plate). */
   itemId: number | null;
+  /**
+   * The plate's letter. To 0.5.11 the app's all-hero tier list grade (`gradesOf`); from 0.5.12 (rules 12) the item's grade
+   * on the hero played, S to D (`heroTiersOf`), `-` for an item the fitted table does not hold, `?` for an unmatched card
+   * or with no fitted table.
+   */
   grade: string;
+  /** 0.5.12: the all-hero letter that `grade` held before (the `grades` field of the `SBH draft` line). */
+  general?: string;
+  /** 0.5.12: the number behind the letter, the hero and item part of the model score (the hover box's tier row). */
+  heroTier?: number;
   score: number | null;
   enhanced: boolean;
   enhancedBonus: number;
@@ -1001,6 +1012,128 @@ export function modelRows(m: Fitted, hero: number, c: FitCard, heroName: string,
   if (gap) rows.reduce((a, r) => (Math.abs(r.cents) > Math.abs(a.cents) ? r : a)).cents += gap;
   return rows.filter((r) => r.cents !== 0);
 }
+
+// ---- 0.5.12: the item's grade on the hero played, and rows that open with it -----------------------------------------
+
+/** The plate's letters under rules 12, best first. */
+export const HERO_GRADES = ['S', 'A', 'B', 'C', 'D'] as const;
+/** Tenths of a hero's ranked items at which each letter ends: S the top 10%, A the next 20%, B 40%, C 20%, D the rest. */
+export const HERO_GRADE_TENTHS = [1, 3, 7, 9];
+/** The letter of rank `r` (1 is the best) among `n` ranked items: S up to round(0.1 n), A to round(0.3 n), B to round(0.7 n), C to round(0.9 n), else D. */
+export function heroGradeAt(r: number, n: number): string {
+  let k = 0;
+  while (k < HERO_GRADE_TENTHS.length && r > Math.round((HERO_GRADE_TENTHS[k] * n) / 10)) k++;
+  return HERO_GRADES[k];
+}
+/** The context inputs that are the same for a hero and item in every draft: win rate, pick rate, hero fit, tier, unbacked popularity. */
+export const HERO_INPUTS = (['winLift', 'pop', 'kit', 'tier', 'unbacked'] as RowKey[]).map((k) => ROW_KEYS.indexOf(k));
+/** Those inputs for a plain card with nothing owned, as `call058` hands them to the table (the engine's parts plus the setting's moves). */
+function heroInputs(input: BrawlInput, item: AnyItem): number[] {
+  const b = basesOf(input).get(item.id);
+  const v: Partial<Record<RowKey, number>> = {
+    winLift: b ? BRAWL_WEIGHTS.winLift * b.winLift : 0,
+    pop: b ? BRAWL_WEIGHTS.popularity * Math.sqrt(b.pop) : 0,
+    kit: b ? BRAWL_WEIGHTS.kit * b.kit : 0,
+    tier: BRAWL_WEIGHTS.tier * (item.item_tier - 1),
+    unbacked: 0,
+  };
+  for (const mv of movesOf(input, item.id, [])) {
+    const k = mv.row ? MOVE_KEY[mv.row] : 'unbacked';
+    v[k] = (v[k] ?? 0) + mv.value;
+  }
+  return HERO_INPUTS.map((j) => v[ROW_KEYS[j]] ?? 0);
+}
+const termOf = (m: Fitted, j: number, x: number): number => (m.sd[j] > 0 ? (m.w[j] * (x - m.mean[j])) / m.sd[j] : 0);
+/** An item's letter on a hero and the number behind it. */
+export interface HeroTier {
+  grade: string;
+  /** H: the hero and item part of the model score, the same in every draft. */
+  h: number;
+}
+const heroTierMaps = new WeakMap<BrawlInput, WeakMap<Fitted, Map<number, HeroTier>>>();
+/**
+ * 0.5.12. Every draftable item's grade on the hero of `input`, from the fitted table: H is the plain card's two
+ * intercepts (hero with item, item alone; a missing one counts 0) plus the terms of HERO_INPUTS for a plain card with
+ * nothing owned. The items the table holds are ranked by H, highest first, ties by item id, and cut by `heroGradeAt`.
+ * An item the table does not hold gets `-` (its H is still given). Worked out once per hero and table.
+ */
+export function heroTiersOf(input: BrawlInput, m: Fitted): Map<number, HeroTier> {
+  let by = heroTierMaps.get(input);
+  if (!by) heroTierMaps.set(input, (by = new WeakMap()));
+  let out = by.get(m);
+  if (out) return out;
+  out = new Map();
+  const hero = input.hero.id;
+  const ranked: { id: number; h: number }[] = [];
+  for (const it of input.items) {
+    if (!draftable(it) || out.has(it.id)) continue;
+    const key = `${it.id}:0`;
+    const x = heroInputs(input, it);
+    let h = (m.heroCard[`${hero}|${key}`] ?? 0) + (m.card[key] ?? 0);
+    HERO_INPUTS.forEach((j, k) => (h += termOf(m, j, x[k])));
+    out.set(it.id, { grade: '-', h });
+    if (key in m.card || `${it.id}:1` in m.card || `${hero}|${key}` in m.heroCard) ranked.push({ id: it.id, h });
+  }
+  ranked.sort((a, b) => b.h - a.h || a.id - b.id);
+  ranked.forEach((row, i) => out!.set(row.id, { grade: heroGradeAt(i + 1, ranked.length), h: row.h }));
+  by.set(m, out);
+  return out;
+}
+type DraftGroup = 'enh' | 'enemy' | 'items' | 'fit' | 'round' | 'other';
+/** The draft row a context input belongs to under rules 12 (plans/PLAN.md R7); HERO_INPUTS are the tier row's. */
+function draftGroupOf(j: number): DraftGroup {
+  if (j < ROW_KEYS.length) {
+    const k = ROW_KEYS[j];
+    return k === 'enhanced' || k === 'beats' ? 'enh' : k === 'counter' ? 'enemy' : k === 'synergy' ? 'items' : k === 'fit' ? 'fit' : 'other';
+  }
+  if (j < TIER_INPUTS_END) return 'round';
+  if (j === TIER_INPUTS_END) return 'items';
+  return j === TIER_INPUTS_END + 1 ? 'round' : 'other';
+}
+/**
+ * Rules 12's rows of a card's model score, in hundredths, summing to it exactly. First `<Hero> tier <letter>` at the
+ * item's H (`t.h`, the plain item's, so the same number in every draft; kept at 0.00 too), then only what this draft
+ * adds: `Enhanced` (its two inputs counted from 0, plus the enhanced copy's intercepts minus the plain item's), `Vs enemy
+ * team`, `With your items`, `Build fit`, `Round and cost` (tier by round, tier by re-rolls left, tier above the other
+ * cards) and `Other` (the rest, with the centring constant of the enhanced inputs). The rounding gap goes onto the
+ * largest draft row, so the tier row stays the item's own number; a draft row at 0.00 is dropped.
+ */
+export function heroRows(m: Fitted, hero: number, c: FitCard, heroName: string, t: HeroTier, u = utility(m, hero, c)): ModelRow[] {
+  const sum: Record<DraftGroup, number> = { enh: 0, enemy: 0, items: 0, fit: 0, round: 0, other: 0 };
+  const plain = c.key.replace(/:1$/, ':0');
+  const at = (key: string): number => (m.heroCard[`${hero}|${key}`] ?? 0) + (m.card[key] ?? 0);
+  sum.enh = at(c.key) - at(plain);
+  // the hero part as this draft's inputs give it, less the item's own number: 0 unless an input moved with the draft
+  let here = at(plain);
+  if (m.pair && c.pairs) for (const k of c.pairs) sum[k.startsWith('e') ? 'enemy' : 'items'] += m.pair[k] ?? 0;
+  for (let j = 0; j < m.w.length; j++) {
+    if (!(m.sd[j] > 0)) continue;
+    if (HERO_INPUTS.includes(j)) {
+      here += termOf(m, j, c.x[j]);
+      continue;
+    }
+    const g = draftGroupOf(j);
+    if (g === 'enh') {
+      sum.enh += (m.w[j] * c.x[j]) / m.sd[j];
+      sum.other -= (m.w[j] * m.mean[j]) / m.sd[j];
+    } else sum[g] += termOf(m, j, c.x[j]);
+  }
+  sum.other += here - t.h;
+  const first: ModelRow = { label: `${heroName} tier ${t.grade}`, cents: Math.round(t.h * 100) + 0 };
+  const rows: ModelRow[] = (
+    [
+      ['enh', 'Enhanced'],
+      ['enemy', 'Vs enemy team'],
+      ['items', 'With your items'],
+      ['fit', 'Build fit'],
+      ['round', 'Round and cost'],
+      ['other', 'Other'],
+    ] as [DraftGroup, string][]
+  ).map(([g, label]) => ({ label, cents: Math.round(sum[g] * 100) }));
+  const gap = Math.round(u * 100) - first.cents - rows.reduce((a, r) => a + r.cents, 0);
+  if (gap) rows.reduce((a, r) => (Math.abs(r.cents) > Math.abs(a.cents) ? r : a)).cents += gap;
+  return [first, ...rows.filter((r) => r.cents !== 0)];
+}
 /** 1240 as `1,240`. */
 const grouped3 = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ',');
 /** The hover box's win-rate line: the item's shrunk win rate on the hero against the hero's average item; '' with no matches. */
@@ -1019,21 +1152,25 @@ export function winLine(input: BrawlInput, itemId: number): string {
  * (`With <item> x.xx`). The take, tie, re-roll and scores are not touched.
  */
 function explained(input: BrawlInput, m: Fitted, r: Reads, call: Call, cards: FitCard[], u: number[], p: number[]): Call {
+  // 0.5.12 (rules 12): the letter is the hero's, and the rows open with its number
+  const tiers = rules >= 12 ? heroTiersOf(input, m) : null;
   return {
     ...call,
     plates: call.plates.map((pl, i) => {
-      const model = modelRows(m, r.hero, cards[i], input.hero.name, u[i]);
+      const t = tiers ? (tiers.get(pl.itemId as number) ?? { grade: '-', h: 0 }) : null;
+      const model = t ? heroRows(m, r.hero, cards[i], input.hero.name, t, u[i]) : modelRows(m, r.hero, cards[i], input.hero.name, u[i]);
       const cents = Math.round(u[i] * 100);
       const win = pl.itemId === null ? '' : winLine(input, pl.itemId);
       return {
         ...pl,
+        ...(t ? { grade: t.grade, general: pl.grade, heroTier: model[0].cents / 100 } : {}),
         sign: signOf(pl.score as number),
         model,
         rows: [
           ...(win ? [win] : []),
           `Kept by high-elo players: ${Math.round(p[i] * 100)}%`,
           `Model score: ${formatSigned(cents)}, from the rows below`,
-          ...model.map((row) => `${row.label} ${formatSigned(row.cents)}`),
+          ...model.map((row, k) => `${row.label}${t && k === 0 ? ':' : ''} ${formatSigned(row.cents)}`),
         ],
         notes: pl.notes.filter((n) => !n.startsWith('With ')),
       };
@@ -1041,11 +1178,20 @@ function explained(input: BrawlInput, m: Fitted, r: Reads, call: Call, cards: Fi
   };
 }
 /** Rules 11 with no model score (no fitted table, or a card it cannot read): 0.5.8's call, each scored plate at `?` over 0.5.8's rows. */
-function unexplained(c058: Call): Call {
+function unexplained(c058: Call, input: BrawlInput, m: Fitted | null | undefined): Call {
+  // 0.5.12: a matched card keeps its letter on the hero when there is a table; `?` with none (the letter comes from it)
+  const tiers = rules >= 12 && m ? heroTiersOf(input, m) : null;
+  const letter = (pl: Plate): Partial<Plate> => {
+    if (rules < 12) return {};
+    const t = pl.itemId === null ? null : (tiers?.get(pl.itemId) ?? null);
+    return { grade: pl.itemId === null || !tiers ? '?' : (t?.grade ?? '-'), general: pl.grade };
+  };
   return {
     ...c058,
     plates: c058.plates.map((pl) =>
-      pl.score === null ? { ...pl, sign: '?' } : { ...pl, sign: '?', rows: [`0.5.8 score: ${pl.score.toFixed(2)}, from the rows below`, ...pl.rows] },
+      pl.score === null
+        ? { ...pl, ...letter(pl), sign: '?' }
+        : { ...pl, ...letter(pl), sign: '?', rows: [`0.5.8 score: ${pl.score.toFixed(2)}, from the rows below`, ...pl.rows] },
     ),
   };
 }
@@ -1183,7 +1329,7 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
   // 0.5.11 (rules 11): the same call, shown as signs and model rows
   const m = extras.fitted;
   const cards = m ? (m.pair ? cardsOf10(r, c058, infoFor(input)) : cardsOf(r, c058, infoFor(input))) : null;
-  if (!m || !cards) return unexplained(c058);
+  if (!m || !cards) return unexplained(c058, input, m);
   const { u, p } = scoreSet(m, r.hero, cards);
   return explained(input, m, r, rankCall(c058, u, p), cards, u, p);
 }
@@ -1706,14 +1852,26 @@ export function bonusTarget(cards: { bonus: number[]; got: string[]; tries: numb
 }
 
 /** What the `SBH draft` line says of a call beyond its scores: per card every hover row with its value, the card marked beside the one to take, and the two numbers of the re-roll rule. */
-export function draftLog(
-  call: Call | null,
-):
-  | { rows: string[][]; signs?: string[]; model?: Record<string, number>[]; tie?: string; gain?: number; hold?: number; chance?: number }
+export function draftLog(call: Call | null):
+  | {
+      rows: string[][];
+      signs?: string[];
+      model?: Record<string, number>[];
+      heroGrades?: string[];
+      heroTier?: (number | null)[];
+      tie?: string;
+      gain?: number;
+      hold?: number;
+      chance?: number;
+    }
   | Record<string, never> {
   if (!call) return {};
   const signed = call.plates.some((p) => p.sign !== undefined);
+  const lettered = call.plates.some((p) => p.general !== undefined);
   return {
+    // 0.5.12: each plate's letter on the hero played and the tier row's number (`grades` stays the all-hero letters)
+    heroGrades: lettered ? call.plates.map((p) => p.grade) : undefined,
+    heroTier: lettered ? call.plates.map((p) => p.heroTier ?? null) : undefined,
     rows: call.plates.map((p) => [...p.rows, ...p.notes]),
     // 0.5.11: what each plate shows for its score, and its model rows as numbers
     signs: signed ? call.plates.map((p) => (p.score === null ? '?' : (p.sign ?? '?'))) : undefined,

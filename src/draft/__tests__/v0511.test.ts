@@ -1,4 +1,5 @@
 // 0.5.11 (rules 11): the plate shows a sign for the model score, the hover box rows that sum to it, and the call is 0.5.10's.
+// The yardstick's tally of every Test card is asserted in v0512.test.ts (it runs the mod under rules 12 from 0.5.12).
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -178,7 +179,7 @@ test(
     for (const { input, reads } of drafts) {
       const grades = gradesOf(full.tiers, input.items);
       const was = withRules(10, () => callFor(input, grades, reads, { fitted: m }));
-      const c = callFor(input, grades, reads, { fitted: m });
+      const c = withRules(11, () => callFor(input, grades, reads, { fitted: m }));
       assert.deepEqual([c.take, c.tie, c.reroll, c.call, c.gain, c.hold, c.chance], [was.take, was.tie, was.reroll, was.call, was.gain, was.hold, was.chance]);
       assert.deepEqual(
         c.plates.map((p) => [p.score, p.look, p.grade]),
@@ -258,7 +259,7 @@ test('the win-rate line: the shrunk rate against the average item, one decimal, 
     pair: {},
   };
   const { input, ids, names } = madeUp((k, mu) => mu + [0.06, 0.0001, -0.06][k], 1240);
-  const c = callFor(input, gradesOf(full.tiers, input.items), draftOf(names), { fitted: m });
+  const c = withRules(11, () => callFor(input, gradesOf(full.tiers, input.items), draftOf(names), { fitted: m }));
   const t = winTable(input);
   const lines = c.plates.map((p) => p.rows[0]);
   ids.forEach((id, k) => {
@@ -280,7 +281,7 @@ test('rules 11 with no fitted table, or a card that does not read: `?` on the pl
   const { input, names } = madeUp((k, mean) => mean + [0.06, 0, -0.06][k]);
   const grades = gradesOf(full.tiers, input.items);
   const c058 = withRules(8, () => callFor(input, grades, draftOf(names)));
-  const c = callFor(input, grades, draftOf(names));
+  const c = withRules(11, () => callFor(input, grades, draftOf(names)));
   assert.deepEqual([c.take, c.tie, c.reroll, c.call], [c058.take, c058.tie, c058.reroll, c058.call]);
   c.plates.forEach((p, i) => {
     assert.deepEqual([p.score, p.sign, p.look], [c058.plates[i].score, '?', c058.plates[i].look]);
@@ -288,28 +289,11 @@ test('rules 11 with no fitted table, or a card that does not read: `?` on the pl
     assert.equal(tipLines(p)[0], `${p.name}  ?`);
     assert.deepEqual(p.rows.slice(1), c058.plates[i].rows);
   });
-  const odd = callFor(input, grades, { ...draftOf(names), cards: [{ name: 'No such item', enhanced: true }, ...draftOf(names).cards.slice(1)] });
+  const odd = withRules(11, () =>
+    callFor(input, grades, { ...draftOf(names), cards: [{ name: 'No such item', enhanced: true }, ...draftOf(names).cards.slice(1)] }),
+  );
   assert.deepEqual(plateCells(odd.plates[0]), { score: '?', enh: '', bon: '' });
   assert.deepEqual(tipLines(odd.plates[0]), ['Name not matched to an item']);
   // before 0.5.11 the plate carried the number
   assert.match(plateCells(c058.plates[0]).score, /^Score: \d+\.\d\d$/);
-});
-
-test("the yardstick ran the mod under rules 11 on every Test card: its call is the logit's on 18,219 of 18,219 sets and every card's rows sum to its score (R9, R11, R12)", () => {
-  const y = JSON.parse(readFileSync(join(ROOT, 'data', 'yardstick.json'), 'utf8'));
-  assert.deepEqual(y.ship, { sets: 18219, mismatches: 0, as: 'logit' });
-  const logit = (s: { rows: { name: string; y1: number }[] }): string => s.rows.find((r) => r.name === 'logit')!.y1.toFixed(2);
-  assert.deepEqual([logit(y.frozen), logit(y.fresh)], ['70.34', '71.43']);
-  const d = y.display;
-  assert.equal(d.rows.mismatches, 0);
-  assert.equal(d.rows.cards, d.frozen.cards + d.fresh.cards);
-  assert.equal(d.rows.cards, 35157 + 18025);
-  for (const s of [d.frozen, d.fresh]) {
-    assert.deepEqual(Object.keys(s.counts).sort(), [...SIGNS].sort());
-    assert.equal(
-      (Object.values(s.counts) as number[]).reduce((a, b) => a + b, 0),
-      s.cards,
-    );
-  }
-  assert.equal(d.enhanced.plainWithRow, 0);
 });

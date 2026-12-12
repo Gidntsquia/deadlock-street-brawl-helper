@@ -32,7 +32,7 @@ npm run check      # Typecheck, lint, formatting and tests
 
 ## Features 🔬
 
-- Draws a plate above each card with a tier letter and a sign for the card's model score (`−`, `~`, `+`, `++` or `+++`, low to high; `?` with no score), fading in as that card lands, in the game's own fonts and colours. The card to take gets a ring and a filled plate in its category's colour (orange, green or purple), and the others dim.
+- Draws a plate above each card with a tier letter for how good the item is on your hero (`S`, `A`, `B`, `C` or `D`: the top 10% of your hero's items get S, the next 20% A, the next 40% B, the next 20% C and the last 10% D; `-` for an item the high-elo data does not hold) and a sign for the card's model score in this draft (`−`, `~`, `+`, `++` or `+++`, low to high; `?` with no score), fading in as that card lands, in the game's own fonts and colours. The card to take gets a ring and a filled plate in its category's colour (orange, green or purple), and the others dim.
 - Weighs an item's pick rate at a fifth of what the app does, and less again when neither wins nor your hero's kit back it, so a popular item does not beat a better one on popularity alone.
 - Takes off popularity that neither a better win rate nor the hero's kit backs, so Ricochet no longer rates high on Infernus just for being picked a lot.
 - Adds a Build fit score: a small model, trained on the order winners picked their items in, rates how well each card follows your picks so far.
@@ -41,7 +41,7 @@ npm run check      # Typecheck, lint, formatting and tests
 - Reads your hero, the enemy heroes, the card names, the round and your owned items from the game's own HUD.
 - Marks two cards when the second is within 0.10 of the first and no re-roll is called: both get the ring and the filled plate, and each hover box says `Close call with` the other card.
 - Weighs a card's win rate on your hero against your hero's average item, on both sides: 0.3 on the plate per point of win rate over or under that average, shown as `Wins above <hero> average` or `Wins below <hero> average`. Rates from few matches are pulled toward the average first. Three ways of scoring were tried on matches the scores were not built from, and this one was kept. Builds are now measured against the drafts high-elo players made in replays (wiki: Mod How It Works).
-- Shows how the model score adds up when you hover a plate: the card's win rate on your hero against your hero's average item and the matches it rests on, the share of high-elo players expected to keep the card, the model score, and rows that sum to it to the cent (`Item tier`, `Enhanced`, `Popularity`, `Win rate`, `Vs enemy team`, `With your items`, `Hero and build fit`, `High-elo picks on <hero>`, `Other`). An enhanced card's plate reads `Enhanced`, and its weight is in the `Enhanced` row.
+- Shows how the model score adds up when you hover a plate: the card's win rate on your hero against your hero's average item and the matches it rests on, the share of high-elo players expected to keep the card, the model score, and rows that sum to it to the cent. The first row is `<Hero> tier <letter>` with the number behind the letter, which is the same for that item on that hero in every draft. The rows after it hold only what this draft adds (`Enhanced`, `Vs enemy team`, `With your items`, `Build fit`, `Round and cost`, `Other`), so when the card to take has a lower letter than the card beside it, the rows show what made up the gap. An enhanced card's plate reads `Enhanced` and keeps its plain item's letter, and its weight is in the `Enhanced` row.
 - Adds an `Enhanced +n` cell to an enhanced card's plate.
 - Scores an enhanced card above the card beside it when the enhanced copy wins more matches on your hero, even a card one tier up. A copy with few matches counts for little.
 - Names the ability to put an imbue item on, and fills that option in the ability picker.
@@ -60,7 +60,7 @@ More details in the
 - [Mod What A Script Can Read](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Mod-What-A-Script-Can-Read): the HUD reads that work and the ones that don't
 - [Mod Confirmed In Game](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Mod-Confirmed-In-Game): what has been seen in a real match
 - [Street Brawl Advisor](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Street-Brawl-Advisor): the mode's rules, card scoring, re-roll maths
-- [Tier List](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Tier-List): how the S/A/B/C grades are worked out
+- [Tier List](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Tier-List): how the app's all-hero S/A/B/C grades are worked out (the mod's plate letter is per hero from 0.5.12, see Mod How It Works)
 
 ## License 📄
 

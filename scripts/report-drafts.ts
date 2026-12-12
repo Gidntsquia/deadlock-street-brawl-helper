@@ -244,21 +244,38 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
     const both = (sign: string): string => `${pct(d.frozen, sign)}% frozen and ${pct(d.fresh, sign)}% fresh`;
     const at = SIGN_CUTS.map((x) => x.toFixed(1).replace('-', 'minus '));
     const e = d.enhanced;
-    out.push({
-      title: 'Signs on the plate',
-      answer: `0.5.11 shows a sign in place of the number, a minus on ${pct(d.frozen, SIGNS[0])}% of the frozen Test cards, with 0.5.10's picks.`,
-      lines: [
-        `Minus, under ${at[0]}: ${both(SIGNS[0])}. <!-- ${big(d.frozen.cards)} frozen cards, ${big(d.fresh.cards)} fresh -->`,
-        `Tilde, ${at[0]} to under ${at[1]}: ${both(SIGNS[1])}.`,
-        `One plus, ${at[1]} to under ${at[2]}: ${both(SIGNS[2])}.`,
-        `Two plus, ${at[2]} to under ${at[3]}: ${both(SIGNS[3])}.`,
-        `Three plus, ${at[3]} or more: ${both(SIGNS[4])}.`,
-        `The hover rows sum to the model score to the cent on ${big(d.rows.cards - d.rows.mismatches)} of ${big(d.rows.cards)} Test cards.`,
-        e.cards
-          ? `Of ${big(e.cards)} enhanced Test cards, ${big(e.over1)} have an Enhanced row above 1.00 (lowest ${f2(e.min)}), and ${big(e.plainWithRow)} plain cards have one.`
-          : 'No Test card was enhanced.',
-      ],
-    });
+    const l = d.letters;
+    const share = (n: number, of: number): string => (of ? f1((100 * n) / of) : 'none');
+    const signs = `Signs, minus to three plus: ${SIGNS.map((x) => pct(d.frozen, x)).join(', ')}% of frozen cards. <!-- fresh ${SIGNS.map((x) => pct(d.fresh, x)).join(', ')}%; cuts ${at.join(', ')}; ${big(d.frozen.cards)} frozen cards, ${big(d.fresh.cards)} fresh -->`;
+    const rowsLine = `The hover rows sum to the model score to the cent on ${big(d.rows.cards - d.rows.mismatches)} of ${big(d.rows.cards)} Test cards.`;
+    if (l)
+      out.push({
+        title: 'Letter on the plate',
+        answer: `0.5.12's hero letter puts the suggested card below another card's letter in ${share(l.frozen.hero, l.frozen.sets)}% of frozen sets, down from ${share(l.frozen.general, l.frozen.sets)}%, with 0.5.10's picks.`,
+        lines: [
+          `Frozen sets: ${share(l.frozen.general, l.frozen.sets)}% with 0.5.11's all-hero letter, ${share(l.frozen.hero, l.frozen.sets)}% with the hero letter. <!-- ${big(l.frozen.general)} and ${big(l.frozen.hero)} of ${big(l.frozen.sets)} sets -->`,
+          `Fresh sets: ${share(l.fresh.general, l.fresh.sets)}% with the all-hero letter, ${share(l.fresh.hero, l.fresh.sets)}% with the hero letter. <!-- ${big(l.fresh.general)} and ${big(l.fresh.hero)} of ${big(l.fresh.sets)} sets -->`,
+          `Two or more letters below: ${share(l.frozen.general2, l.frozen.sets)}% before and ${share(l.frozen.hero2, l.frozen.sets)}% now on frozen sets, ${share(l.fresh.general2, l.fresh.sets)}% and ${share(l.fresh.hero2, l.fresh.sets)}% on fresh.`,
+          `On ${big(l.rows.cards - l.rows.tierRowOff - d.rows.mismatches)} of ${big(l.rows.cards)} Test cards the tier row is the hero part of the card's inputs and the rows sum to the model score. <!-- tier row off ${l.rows.tierRowOff}, sums off ${d.rows.mismatches} of ${big(d.rows.cards)} -->`,
+          signs,
+        ],
+      });
+    else
+      out.push({
+        title: 'Signs on the plate',
+        answer: `0.5.11 shows a sign in place of the number, a minus on ${pct(d.frozen, SIGNS[0])}% of the frozen Test cards, with 0.5.10's picks.`,
+        lines: [
+          `Minus, under ${at[0]}: ${both(SIGNS[0])}. <!-- ${big(d.frozen.cards)} frozen cards, ${big(d.fresh.cards)} fresh -->`,
+          `Tilde, ${at[0]} to under ${at[1]}: ${both(SIGNS[1])}.`,
+          `One plus, ${at[1]} to under ${at[2]}: ${both(SIGNS[2])}.`,
+          `Two plus, ${at[2]} to under ${at[3]}: ${both(SIGNS[3])}.`,
+          `Three plus, ${at[3]} or more: ${both(SIGNS[4])}.`,
+          rowsLine,
+          e.cards
+            ? `Of ${big(e.cards)} enhanced Test cards, ${big(e.over1)} have an Enhanced row above 1.00 (lowest ${f2(e.min)}), and ${big(e.plainWithRow)} plain cards have one.`
+            : 'No Test card was enhanced.',
+        ],
+      });
   }
   return out;
 }
