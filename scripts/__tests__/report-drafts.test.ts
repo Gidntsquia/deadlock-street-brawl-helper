@@ -164,14 +164,11 @@ test('the signs screen (0.5.11 R12): the share of Test cards at each of the five
   const at = text.indexOf('## Signs on the plate');
   assert.ok(at > 0);
   const screen = text.slice(at);
-  assert.match(
-    screen,
-    /\*\*Answer:\*\* 0\.5\.11 shows a sign for the model score in place of the number, and 12\.5% of the frozen Test cards get the minus sign; the picks are 0\.5\.10's\./,
-  );
-  assert.match(screen, /Minus, a model score under minus 1\.5: 12\.5% of the frozen Test cards and 10\.0% of the fresh ones\./);
-  assert.match(screen, /Tilde, from minus 1\.5 to under 0\.0: 25\.0% of the frozen Test cards and 30\.0% of the fresh ones\./);
-  assert.match(screen, /One plus, from 0\.0 to under 1\.0: 30\.0% .* 30\.0%/);
-  assert.match(screen, /Two plus, from 1\.0 to under 2\.5: 22\.5% .* 20\.0%/);
+  assert.match(screen, /\*\*Answer:\*\* 0\.5\.11 shows a sign in place of the number, a minus on 12\.5% of the frozen Test cards, with 0\.5\.10's picks\./);
+  assert.match(screen, /Minus, under minus 1\.5: 12\.5% frozen and 10\.0% fresh\./);
+  assert.match(screen, /Tilde, minus 1\.5 to under 0\.0: 25\.0% frozen and 30\.0% fresh\./);
+  assert.match(screen, /One plus, 0\.0 to under 1\.0: 30\.0% .* 30\.0%/);
+  assert.match(screen, /Two plus, 1\.0 to under 2\.5: 22\.5% .* 20\.0%/);
   assert.match(screen, /Three plus, 2\.5 or more: 10\.0% .* 10\.0%/);
   assert.match(screen, /sum to the model score to the cent on 1,500 of 1,500 Test cards/);
   assert.match(screen, /Of 120 enhanced Test cards, 110 have an Enhanced row above 1\.00 \(lowest 0\.41\), and 0 plain cards have one\./);

@@ -241,17 +241,17 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
   const d = y.display;
   if (d) {
     const pct = (sh: SignShare, sign: string): string => (sh.cards ? f1((100 * (sh.counts[sign] ?? 0)) / sh.cards) : 'none');
-    const both = (sign: string): string => `${pct(d.frozen, sign)}% of the frozen Test cards and ${pct(d.fresh, sign)}% of the fresh ones`;
+    const both = (sign: string): string => `${pct(d.frozen, sign)}% frozen and ${pct(d.fresh, sign)}% fresh`;
     const at = SIGN_CUTS.map((x) => x.toFixed(1).replace('-', 'minus '));
     const e = d.enhanced;
     out.push({
       title: 'Signs on the plate',
-      answer: `0.5.11 shows a sign for the model score in place of the number, and ${pct(d.frozen, SIGNS[0])}% of the frozen Test cards get the minus sign; the picks are 0.5.10's.`,
+      answer: `0.5.11 shows a sign in place of the number, a minus on ${pct(d.frozen, SIGNS[0])}% of the frozen Test cards, with 0.5.10's picks.`,
       lines: [
-        `Minus, a model score under ${at[0]}: ${both(SIGNS[0])}. <!-- ${big(d.frozen.cards)} frozen cards, ${big(d.fresh.cards)} fresh -->`,
-        `Tilde, from ${at[0]} to under ${at[1]}: ${both(SIGNS[1])}.`,
-        `One plus, from ${at[1]} to under ${at[2]}: ${both(SIGNS[2])}.`,
-        `Two plus, from ${at[2]} to under ${at[3]}: ${both(SIGNS[3])}.`,
+        `Minus, under ${at[0]}: ${both(SIGNS[0])}. <!-- ${big(d.frozen.cards)} frozen cards, ${big(d.fresh.cards)} fresh -->`,
+        `Tilde, ${at[0]} to under ${at[1]}: ${both(SIGNS[1])}.`,
+        `One plus, ${at[1]} to under ${at[2]}: ${both(SIGNS[2])}.`,
+        `Two plus, ${at[2]} to under ${at[3]}: ${both(SIGNS[3])}.`,
         `Three plus, ${at[3]} or more: ${both(SIGNS[4])}.`,
         `The hover rows sum to the model score to the cent on ${big(d.rows.cards - d.rows.mismatches)} of ${big(d.rows.cards)} Test cards.`,
         e.cards
