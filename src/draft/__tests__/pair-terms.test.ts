@@ -1,4 +1,4 @@
-// 0.5.10: the table with two more inputs and pair terms in the mod (rules 10), checked on a hero the data does not have.
+// The table with two more inputs and pair terms in the mod, checked on a hero the data does not have.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PAIRED_FIT_INPUTS, callFor, gradesOf, packFit, unpackFit, withRules, type Fitted } from '../core.ts';
@@ -13,10 +13,10 @@ const empty = (): Fitted => ({
   pair: {},
 });
 
-/** As 0.5.10 showed the call: rules 10. */
+/** The call as the pair-term table shows it. */
 const pairedCall: typeof callFor = (...a) => withRules(10, () => callFor(...a));
 
-test("rules 10 on a made-up hero: an enemy hero and an owned item move their cards, the 0.5.8 score above the best other card counts, 0.5.8's rows stay", () => {
+test("the pair-term table on a made-up hero: an enemy hero and an owned item move their cards, the rule score above the best other card counts, the rule score's rows stay", () => {
   const { input, ids, names } = madeUp((k, mean) => mean + [0.06, 0, -0.06][k]);
   const grades = gradesOf(full.tiers, input.items);
   const reads = { ...draftOf(names), enemies: [7], owned: [ids[0]] };
@@ -40,7 +40,7 @@ test("rules 10 on a made-up hero: an enemy hero and an owned item move their car
   c.plates.forEach((p, i) => assert.deepEqual(p.rows.slice(2), ruled.plates[i].rows));
   // another enemy team: the pair term is gone and the owned-item term decides
   assert.equal(pairedCall(input, grades, { ...reads, enemies: [9] }, { fitted: carried }).take, 2);
-  // the last input is 0.5.8's score above the best other card: with a weight on it alone, 0.5.8's order comes back
+  // the last input is the rule score above the best other card: with a weight on it alone, the rule score's order comes back
   const w = empty();
   w.w[PAIRED_FIT_INPUTS - 1] = 1;
   const s = ruled.plates.map((p) => p.score as number);

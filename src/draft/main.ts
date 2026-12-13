@@ -46,7 +46,7 @@ declare const SBH_STAMP: string;
 declare const GameUI: any;
 
 const data = slim as unknown as SlimData;
-/** The fitted table (0.5.10's, with pair terms), read once. */
+/** The fitted table (with pair terms), read once. */
 const fitted = data.fitted ? unpackFit(data.fitted) : null;
 /** The game's ability point colour (apCurrencyColor) and its off-black, for a marked pill. */
 const AP = '#d8b8ff';
@@ -70,7 +70,7 @@ const CARD_BOX = [
 /** The card's circle inside its 400 px box: 350 px across, centred (measured on the recording). */
 const CIRCLE = 0.875;
 const PLATE_H = 40;
-/** The re-roll plate is taller than a card's (0.5.2: the call was easy to miss). */
+/** The re-roll plate is taller than a card's (the call was easy to miss). */
 const REROLL_H = 48;
 const NAMES_ATTR = 'sbh_names';
 /** Names of the cards picked this match, kept on the topmost panel like the seen names (it outlives a script reload). */
@@ -230,7 +230,6 @@ function place(p: Panel, b: Box): void {
   }
 }
 
-// ---- reads ----------------------------------------------------------------------------------------------------
 function heroIdOf(entry: Panel): number {
   const badge = find(entry, 'HeroBadge');
   if (!badge) return 0;
@@ -471,7 +470,7 @@ function watchBonusTip(cards: Panel[], names: string[], key: string, owned: numb
 }
 
 /**
- * 0.5.5: reading the bonus item with no mouse. The game's code (client.dll, the function that fills a card) keeps the
+ * Reading the bonus item with no mouse. The game's code (client.dll, the function that fills a card) keeps the
  * bonus item's id in the card and gives the script nothing but the picture; when the card's tooltips are switched on
  * it stores an `onmouseover` action with that id on each bonus picture, which opens the item tooltip. The UI library
  * has an event, `DispatchPanelEvent`, that runs a panel's stored action by name. So the script sends that event to the
@@ -572,7 +571,7 @@ function bonusRead(card: Panel, key: string, slot: number): BonusRead[] | undefi
     const img = find(card, `BonusItem${n}`);
     const loc = tryGet(() => $.Localize(`{s:bonus_mod_name_${n}}`, card));
     const own = typeof loc === 'string' && !/[{}#]/.test(loc) && itemByName(data.items as any, loc.trim()) ? loc.trim() : '';
-    // 0.5.3: else the name the game's tooltip showed while the cursor was on this card's bonus picture
+    // else the name the game's tooltip showed while the cursor was on this card's bonus picture
     const name = own || (bonusTips.get(`${key}:${slot}`) ?? [])[out.length] || '';
     const src = imageSrcOf(img).src;
     out.push({ name, active: has(img, 'isActiveItem'), src: src || undefined });
@@ -587,8 +586,8 @@ function bonusRead(card: Panel, key: string, slot: number): BonusRead[] | undefi
 }
 
 /**
- * 0.5.2: the 0.5.1 match's probe read nothing off the picture (no source, no attribute, size 0). One more line per
- * bonus card with everything else a script can list: the members the picture and the card answer to, every value
+ * The picture gives a script no source, attribute or size, so one more line per
+ * bonus card lists everything else a script can read: the members the picture and the card answer to, every value
  * among them that is not a function, their `Data()`, and a few attribute names from the game's own code.
  */
 function bonusWide(card: any, img: any, slot: number, n: number): void {
@@ -671,7 +670,6 @@ const BONUS_CLS = [
   'IconEnhanced',
 ];
 
-// ---- this match's picks, for the build-fit model -------------------------------------------------------------
 function seqOf(): Token[] {
   const raw = tryGet(() => hud().GetAttributeString(SEQ_ATTR, ''));
   return typeof raw === 'string' && raw
@@ -685,7 +683,6 @@ function pushSeq(t: Token): void {
   tryGet(() => hud().SetAttributeString(SEQ_ATTR, [...seqOf(), t].slice(-80).join(',')));
 }
 
-// ---- the mod's own panels -------------------------------------------------------------------------------------
 const ui = {
   root: find(ctx, 'SbhRoot'),
   slot: [1, 2, 3].map((i) => find(ctx, `SbhSlot${i}`)),
@@ -789,7 +786,7 @@ function layout(cards: Panel[]): void {
     const cy = b.y + (b.h - d) / 2 - o.y;
     // the slot is wider than the card so a plate with an imbue cell is not cut; the plate sits centred in it
     // The slot is as wide as the distance between cards: wider than the card, so an imbue cell fits, and never over
-    // a neighbour's slot. The 800 px slots of the first 0.4.0 build lay over each other and no plate got a hover.
+    // a neighbour's slot. Slots as wide as 800 px lay over each other and no plate got a hover.
     const sw = Math.max(b.w, Math.min(SLOT_W, pitch));
     place(ui.slot[i], { x: b.x - o.x - Math.round((sw - b.w) / 2), y: Math.round(cy - PLATE_H - 6), w: sw, h: PLATE_H });
     place(ui.veil[i], { x: Math.round(cx), y: Math.round(cy), w: d, h: d });
@@ -808,7 +805,7 @@ function layout(cards: Panel[]): void {
     place(ui.rerollSlot, { x: Math.round(btn.x + btn.w / 2 - 200 - o.x), y: btn.y - REROLL_H - 12 - o.y, w: 400, h: REROLL_H });
     place(ui.rerollGlow, { x: btn.x - o.x, y: btn.y - o.y, w: btn.w, h: btn.h });
     bottom = Math.max(bottom, btn.y + btn.h - o.y);
-    // 0.5.13: the re-roll plate's box sits beside the plate, to its right, its foot level with the plate's
+    // the re-roll plate's box sits beside the plate, to its right, its foot level with the plate's
     if (hovered === REROLL_SLOT) {
       const pl = relPos(ui.rerollPlate);
       const h = 26 * Math.min(ui.tipRows.length, rerollLines(shown.call).length) + 12;
@@ -967,14 +964,13 @@ function logPlates(cards: Panel[]): void {
     })),
   });
 }
-// the mod's own plates only (the cards' three and, from 0.5.13, the re-roll plate): no listener on a panel of the game
+// the mod's own plates only (the cards' three and the re-roll plate): no listener on a panel of the game
 [...ui.plate, ui.rerollPlate].forEach((p, i) => {
   if (!p) return;
   tryGet(() => p.SetPanelEvent('onmouseover', () => showTip(i + 1)));
   tryGet(() => p.SetPanelEvent('onmouseout', () => hideTip(i + 1)));
 });
 
-// ---- pips -----------------------------------------------------------------------------------------------------
 // A mark is the game's own pill restyled inline (ability point fill, off-black cost). When the pill is not found or the style
 // call throws, one of the mod's own panels (SbhPip0..11, in SbhRoot) is drawn over the pill's place instead.
 interface PipMark {
@@ -1005,7 +1001,7 @@ let pipWalk = { walked: 0, roots: 0, slots: 0, outside: 0, ms: 0 };
  * `slot_signature_N` with an `AbilityUpgradePips` child counts (the bar has a second set with these ids and no pips).
  */
 let slotKeep: Panel[] = [];
-/** The HUD walk runs once per match (0.5.0): set on the walk, cleared at round 1 choice 1. Its ability-panel census is kept for pipDump. */
+/** The HUD walk runs once per match: set on the walk, cleared at round 1 choice 1. Its ability-panel census is kept for pipDump. */
 let walkedThisMatch = false;
 let walkHits = new Map<string, number>();
 function newMatchWalk(): void {
@@ -1093,7 +1089,7 @@ function census(p: Panel, id: string): void {
   path += ` k${kids(p).length}${tryGet(() => p.visible) === false ? ' hidden' : ''}`;
   walkHits.set(path, (walkHits.get(path) ?? 0) + 1);
 }
-/** Logs the census the match's one HUD walk took (0.5.0: no walk of its own), once per match. */
+/** Logs the census the match's one HUD walk took, once per match. */
 function pipDump(n: number): void {
   if (pipDumps >= 1) return;
   pipDumps++;
@@ -1226,7 +1222,7 @@ function pipStates(slots: Panel[]): PipState[] | null {
     for (let t = 1; t <= 3; t++) {
       const box = find(find(slots[a], 'AbilityUpgradePips'), `AbilityUnlock${t}`);
       if (!box) return null;
-      // `canUnlock` is not "buyable": the 0.5.1 match had it on 2:2 while 2:1 was not bought
+      // `canUnlock` is not "buyable": it was seen on 2:2 while 2:1 was not bought
       out.push({ bought: pipBought(box), buyable: has(box, 'canAffordUpgrade') || kids(box).some((k) => has(k, 'canAffordUpgrade')) });
     }
   return out;
@@ -1252,7 +1248,7 @@ function pointRate(hero: number): ((ability: number, tier: number, planned: { ab
 let lastPipStates: PipState[] | null = null;
 /**
  * The draft whose points are still owed. Its marks stay after the draft panel closes, and the 12 pills are read 4
- * times a second until the points are bought: at a draft the game shows no pill as buyable yet (0.5.1 match), so the
+ * times a second until the points are bought: at a draft the game shows no pill as buyable yet, so the
  * marks have to follow the pills as points arrive and are spent.
  */
 let pipJob: { hero: number; round: number; n: number } | null = null;
@@ -1278,7 +1274,7 @@ function markPips(hero: number, round: number, n: number, retry = 0, why = ''): 
   const states = readPips(why && slotKeep.length === 4 ? slotKeep : pipSlots());
   pipSig = sigOf(states);
   pipJob = { hero, round, n };
-  // 0.5.13: the hero's most common high-elo order where the data carries one, else the model's marking as before
+  // the hero's most common high-elo order where the data carries one, else the model's marking
   const order = data.orders?.[String(hero)] ?? null;
   const plan = order ? orderPlan(order, round, states) : pipPlan(data.stats[String(hero)]?.pills ?? null, round, states, pointRate(hero));
   // no marks without the mod's panels: the plan is still logged
@@ -1457,7 +1453,6 @@ function watchPips(rt: string): void {
   pipMarks = keep;
 }
 
-// ---- the draft ------------------------------------------------------------------------------------------------
 let draftN = 0;
 let lastKey = '';
 let keyAt = 0;
@@ -1600,7 +1595,7 @@ function step(): void {
     warmHero = hero;
     const input = inputFor(data, hero);
     if (input) gradesOf(tierData(data), input.items);
-    // 0.5.12: the hero's letters, worked out once from the fitted table (no letter table is shipped)
+    // the hero's letters, worked out once from the fitted table (no letter table is shipped)
     if (input && fitted) tryGet(() => heroTiersOf(input, fitted));
     publishImbue(hero);
   }
@@ -1697,7 +1692,7 @@ function step(): void {
   if (keyTicks < 1) return;
   // Plates come the moment the third card lands (the user's ask after the 15:00 match). Only a set whose cards were
   // never seen away (names swapped under cards that stay up) still waits 400 ms, so no plate sits on an old card.
-  // Each card's plate fades in when that card lands (0.5.0): the advice is worked out at the first landing.
+  // Each card's plate fades in when that card lands: the advice is worked out at the first landing.
   const landed = revealOn.some(Boolean);
   if (!shown && (!landed || (!sawAway && (!revealAt || Date.now() - revealAt < REVEAL_WAIT_MS)))) return;
   const countText = text(find(ctx, 'CountLabel'));
@@ -1917,7 +1912,7 @@ let wasHidden = false;
 function tick(): void {
   const s = Date.now();
   // While no draft is showing the tick reads the panel's visibility, 4 times a second, and the 12 pills while ability
-  // points are owed (0.5.0: the 0.4.0 idle tick read the round, the hero, the cards and the pips 10 times a second).
+  // points are owed.
   if (tryGet(() => ctx.visible) === false) {
     if (!wasHidden) {
       wasHidden = true;
@@ -1927,7 +1922,7 @@ function tick(): void {
         hideAll();
       }
     }
-    // 0.5.2: the marks stay after the draft closes, and while points are owed the 12 pills are read here
+    // the marks stay after the draft closes, and while points are owed the 12 pills are read here
     if (pipJob)
       try {
         pipTrack(true);

@@ -1,4 +1,4 @@
-// 0.5.8: the game's item draw (data/draw-rules.json), the re-roll odds and the re-roll call.
+// The game's item draw (data/draw-rules.json), the re-roll odds and the re-roll call.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -30,7 +30,7 @@ const DRAFT_15: Reads = {
 };
 const LOG = 'logs/console-2026-12-08-2328.log';
 
-test('draft 15 of the Solomon match: on the 0.5.7 scores and the game draw the call is take Prism Blast, with the re-roll chance on every card', () => {
+test('draft 15 of the Solomon match: on the earlier scores and the game draw the call is take Prism Blast, with the re-roll chance on every card', () => {
   let reads = DRAFT_15;
   if (existsSync(LOG)) {
     // the saved log itself, where it is kept (logs/ is not committed): the same reads
@@ -51,7 +51,7 @@ test('draft 15 of the Solomon match: on the 0.5.7 scores and the game draw the c
   for (const p of c.plates) assert.ok(p.notes.includes(`Better card on a re-roll: ${Math.round((c.chance as number) * 100)}%`), p.notes.join(' / '));
 });
 
-test('the report sets 0.5.7 against 0.5.8: calls as played, by the first card too, and draft 15 under both', () => {
+test('the report sets the earlier rules against the later: calls as played, by the first card too, and draft 15 under both', () => {
   const line = (kind: string, v: object): string => `12/08 23:40:01 [PanoramaScript] SBH ${kind} 1/1: ${JSON.stringify(v)}`;
   const log = [line('start', { version: '0.5.7' }), line('draft', { draft: 15, ...DRAFT_15 }), line('pick', { draft: 15, name: 'Prism Blast', slot: 1 })].join(
     '\n',

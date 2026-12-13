@@ -1,4 +1,4 @@
-// 0.5.10's candidates (plans/PLAN.md R1 to R6): the conditional logit of fit.ts with a wider L2 grid and more inputs,
+// Candidate scorers: the conditional logit of fit.ts with a wider L2 grid and more inputs,
 // and the data the LightGBM trees (scripts/train/trees.py) read. Sets come from the caller, Fit matches only for a fit.
 import {
   PAIRED_FIT_INPUTS,
@@ -16,15 +16,15 @@ import { minimize } from '../lbfgs.ts';
 import { HOLD_SHARE, MAX_ITER, shuffled, tiedTop } from './fit.ts';
 import { cardKey, readsOf, type GameFacts, type Scorer, type SetRow } from './yardstick.ts';
 
-/** R2. */
+/** L2 penalties tried. */
 export const WIDE_L2 = [0.1, 0.5, 2, 4, 8, 16];
-/** R3: Fit sets a pair term needs. */
+/** Fit sets a pair term needs. */
 export const MIN_PAIR_SETS = 200;
-/** x = 0.5.9's inputs, then the two new inputs the mod could read, then game time and the rare flag, which it does not. */
+/** x = the shipped fit's inputs, then the two new inputs the mod could read, then game time and the rare flag, which it does not. */
 export const MOD_INPUTS = PAIRED_FIT_INPUTS;
 export const ALL_INPUTS = MOD_INPUTS + 2;
 export const NEW_INPUT_NAMES = ["the card's tier above the best other card", "0.5.8's score above the best other card", 'game time in minutes', 'a rare card'];
-/** R14: the oldest shares of the Fit matches the curve's logits are fitted on. */
+/** The oldest shares of the Fit matches the curve's logits are fitted on. */
 export const CURVE_SHARES = [0.25, 0.5, 1];
 
 export interface XCard {
@@ -49,7 +49,7 @@ export interface XModel extends Fitted {
 }
 
 /**
- * The cards of a draft as the candidates read them, from what the mod read and 0.5.8's call on it; null when a card is
+ * The cards of a draft as the candidates read them, from what the mod read and the rule call on it; null when a card is
  * unread or unscored. `min` and `rare` are the replay's game time and rare flags, which the mod does not read.
  */
 export function xCards(reads: Reads, c: Call, info: ItemInfo, min = 0, rare: boolean[] = []): XCard[] | null {
@@ -58,7 +58,7 @@ export function xCards(reads: Reads, c: Call, info: ItemInfo, min = 0, rare: boo
   return base ? base.map((card, i) => ({ key: card.key, x: [...card.x, min, rare[i] ? 1 : 0], pairs: card.pairs as string[] })) : null;
 }
 
-/** What the mod carries of 0.5.10's logit (data/fit-0510.json): the table packed, and where it came from. */
+/** What the mod carries of the logit (data/fit-0510.json): the table packed, and where it came from. */
 export interface PairedFitData {
   made: string;
   sets: number;
@@ -224,7 +224,7 @@ export interface Chosen {
   tried: { l2: number; y1: number }[];
   holdSets: number;
 }
-/** R2: the penalty with the highest Y1 on the newest 20% (the larger on a tie), then the fit on every set. */
+/** The penalty with the highest Y1 on the newest 20% (the larger on a tie), then the fit on every set. */
 export function chooseFit(sets: XSet[], grid: number[], o: Omit<Options, 'l2'>, name: string, log: (s: string) => void = () => {}): Chosen {
   const { old, hold } = holdOut(sets);
   const tried = grid.map((l2) => {

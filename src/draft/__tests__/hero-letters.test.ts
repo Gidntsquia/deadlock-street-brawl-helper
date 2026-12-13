@@ -1,5 +1,5 @@
-// 0.5.12 (rules 12): the plate's letter is the item's grade on the hero played, the hover rows open with that grade's
-// number and then hold only what the draft adds, and the call is 0.5.11's.
+// The plate's letter is the item's grade on the hero played, the hover rows open with that grade's
+// number and then hold only what the draft adds, and the call is unchanged.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -46,7 +46,7 @@ const zero = (): Fitted => ({
 });
 const heroId = (name: string): number => (full.heroes as { id: number; name: string }[]).find((h) => h.name === name)!.id;
 
-test('the letter of a rank: S, A, B, C, D at 10/20/40/20/10%, each cut at its edge (R3)', () => {
+test('the letter of a rank: S, A, B, C, D at 10/20/40/20/10%, each cut at its edge', () => {
   assert.deepEqual([...HERO_GRADES], ['S', 'A', 'B', 'C', 'D']);
   // 10 items: 1 S, 2 A, 4 B, 2 C, 1 D
   assert.equal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((r) => heroGradeAt(r, 10)).join(''), 'SAABBBBCCD');
@@ -84,7 +84,7 @@ test('the letter of a rank: S, A, B, C, D at 10/20/40/20/10%, each cut at its ed
   }
 });
 
-test("a hero's letters from the mod's table: every held item ranked by H, ties by id, cut 10/20/40/20/10 (R1, R2, R3)", { skip: !existsSync(FIT) }, () => {
+test("a hero's letters from the mod's table: every held item ranked by H, ties by id, cut 10/20/40/20/10", { skip: !existsSync(FIT) }, () => {
   const m = table();
   const per: Record<string, string> = {};
   for (const name of ['Solomon', 'Infernus', 'Shiv', 'Kelvin']) {
@@ -106,7 +106,7 @@ test("a hero's letters from the mod's table: every held item ranked by H, ties b
       .map((r) => r.id)
       .join(',');
     // H is the table's own number: the model score of the plain card alone in a draft, less every term that is not the
-    // hero's and item's (checked on 25 items through 0.5.8's call, which builds the inputs the table reads)
+    // hero's and item's (checked on 25 items through the rule score's call, which builds the inputs the table reads)
     const grades = gradesOf(full.tiers, input.items);
     for (const row of sorted.filter((_, i) => i % Math.ceil(n / 25) === 0)) {
       const item = input.items.find((i) => i.id === row.id)!;
@@ -135,7 +135,7 @@ test("a hero's letters from the mod's table: every held item ranked by H, ties b
   );
 });
 
-test('the tier row, then draft rows only, summing to the model score on 20,000 random cards (R6, R7, R8)', () => {
+test('the tier row, then draft rows only, summing to the model score on 20,000 random cards', () => {
   const next = rng(12);
   const around = (size: number): number => (next() - 0.5) * 2 * size;
   for (let n = 0; n < 20000; n++) {
@@ -161,7 +161,7 @@ test('the tier row, then draft rows only, summing to the model score on 20,000 r
   }
 });
 
-test('each input lands in the row the plan names (R7): one weight at a time', () => {
+test('each input lands in the row the rows name: one weight at a time', () => {
   const want = (j: number): string =>
     j === 8 || j === 14
       ? 'Enhanced'
@@ -256,7 +256,7 @@ function realDrafts(): { input: NonNullable<ReturnType<typeof fullInput>>; reads
 }
 
 test(
-  "rules 12 with the mod's table: 0.5.11's take, close call, re-roll, scores and signs; the hero's letter on the plate; the tier row first (R1, R4, R5, R6, R8, R9, R13, R14)",
+  "the mod's table: the unchanged take, close call, re-roll, scores and signs; the hero's letter on the plate; the tier row first",
   { skip: !existsSync(FIT) },
   () => {
     const m = table();
@@ -279,7 +279,7 @@ test(
       c.plates.forEach((p, i) => {
         const score = p.score as number;
         const t = tiers.get(p.itemId as number)!;
-        // the plate: the letter of the plain item on this hero, 0.5.11's letter kept for the log, no digit
+        // the plate: the letter of the plain item on this hero, the all-hero letter kept for the log, no digit
         assert.equal(p.grade, t.grade);
         assert.ok((HERO_GRADES as readonly string[]).includes(p.grade), p.grade);
         assert.equal(p.general, was.plates[i].grade);
@@ -302,7 +302,7 @@ test(
         if (p.enhanced) enhanced += enh ? 1 : 0;
         else assert.equal(enh, undefined, p.name);
         assert.ok(!rows.some((r) => /Item tier|Popularity|Win rate|High-elo picks|Hero and build fit/.test(r.label)));
-        // the hover box: 0.5.11's lines to the model score, then `<Hero> tier <letter>: <number>`, then the draft rows
+        // the hover box: the earlier lines to the model score, then `<Hero> tier <letter>: <number>`, then the draft rows
         const lines = tipLines(p);
         const before = tipLines(was.plates[i]);
         assert.ok(lines.length <= 15, `${lines.length} lines`);
@@ -317,7 +317,7 @@ test(
           shown.reduce((a, b) => a + b, 0),
           Math.round(score * 100),
         );
-        // no sentence is added: the lines after the rows are 0.5.11's own notes
+        // no sentence is added: the lines after the rows are the earlier notes
         assert.deepEqual(lines.slice(at + 1 + rows.length), before.slice(at + 1 + was.plates[i].model!.length));
         for (const l of lines) assert.deepEqual(badUiStrings(`x = '${l.replace(/'/g, '')}'`), [], l);
       });
@@ -343,7 +343,7 @@ test(
   },
 );
 
-test('the letter of an enhanced card, an item the table does not hold, an unmatched card and no table (R4)', { skip: !existsSync(FIT) }, () => {
+test('the letter of an enhanced card, an item the table does not hold, an unmatched card and no table', { skip: !existsSync(FIT) }, () => {
   const m = table();
   const input = fullInput(full, heroId('Solomon'))!;
   const grades = gradesOf(full.tiers, input.items);
@@ -391,7 +391,7 @@ test('the letter of an enhanced card, an item the table does not hold, an unmatc
     odd.plates.slice(1).map((p) => p.grade),
     plain.plates.slice(1).map((p) => p.grade),
   );
-  // no fitted table: `?` on every plate, 0.5.8's call under it, the all-hero letter still logged
+  // no fitted table: `?` on every plate, the rule score's call under it, the all-hero letter still logged
   const none = callFor(input, grades, reads(false));
   const ruled = withRules(8, () => callFor(input, grades, reads(false)));
   assert.deepEqual(
@@ -409,7 +409,7 @@ test('the letter of an enhanced card, an item the table does not hold, an unmatc
   );
 });
 
-test("the yardstick ran the mod under rules 12 on every Test set: the new logit's call on 18,219 of 18,219, rows that sum, and the pick below another card's letter far less often (R10, R13)", () => {
+test("the yardstick ran the mod on every Test set: the new logit's call on 18,219 of 18,219, rows that sum, and the pick below another card's letter far less often", () => {
   const y = JSON.parse(readFileSync(join(ROOT, 'data', 'yardstick.json'), 'utf8'));
   assert.deepEqual(y.ship, { sets: 18219, mismatches: 0, as: 'logit' });
   const logit = (s: { rows: { name: string; y1: number }[] }): string => s.rows.find((r) => r.name === 'logit')!.y1.toFixed(2);

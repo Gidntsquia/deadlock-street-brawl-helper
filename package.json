@@ -24,8 +24,11 @@
     "qualifying:meta": "tsx scripts/train/qual-meta.ts",
     "qualifying": "tsx scripts/train/qualifying.ts",
     "yardstick": "tsx scripts/train/yardstick.ts",
+    "yardstick:sample": "tsx scripts/train/yardstick-sample.ts",
     "abilities": "tsx scripts/train/abilities.ts",
-    "train": "uv run --with torch --with numpy --index https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match python scripts/train/train.py"
+    "train": "uv run --with torch --with numpy --index https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match python scripts/train/train.py",
+    "tells": "tsx scripts/tells.ts",
+    "golden": "tsx scripts/golden.ts"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

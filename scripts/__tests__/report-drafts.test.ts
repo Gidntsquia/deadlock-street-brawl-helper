@@ -103,12 +103,12 @@ const callOf = (r: Reads, scores: number[], rer = false): Call => {
     chance: null,
   };
 };
-// 0.5.7 and 0.5.8 score 3, 2, 1 and take the first slot; 0.5.7 calls a re-roll on the rerolled draft
+// the early rule scores 3, 2, 1 and takes the first slot; the oldest rule calls a re-roll on the rerolled draft
 const call = (r: Reads, rules: number): Call => callOf(r, [3, 2, 1], rules === 7 && r.cards[0].name === 'Spirit Snatch' && r.cards[1].name === 'Mystic Burst');
-// 0.5.9: the last two cards tie for first at 2 decimals
+// the last two cards tie for first at 2 decimals
 const call059 = (r: Reads): Call => callOf(r, [1.5, 2.304, 2.3]);
 
-// 0.5.11: the cards at each sign, the row sums and the enhanced rows
+// the cards at each sign, the row sums and the enhanced rows
 const shown: Yardstick = {
   ...y,
   display: {
@@ -120,7 +120,7 @@ const shown: Yardstick = {
 };
 const md = (yy: Yardstick | null = shown) => screensMd(highEloScreens(yy, saved, call as any, call059, names, call059), '2026-12-11');
 
-test('the screens: 10, each heading opening with one Answer, no table, the text rules kept (R16)', () => {
+test('the screens: 10, each heading opening with one Answer, no table, the text rules kept', () => {
   const lines = md();
   const heads = lines.filter((l) => /^#{1,6} /.test(l));
   assert.equal(heads.length, 10);
@@ -135,7 +135,7 @@ test('the screens: 10, each heading opening with one Answer, no table, the text 
   assert.doesNotMatch(body, /!|—|→|·/);
 });
 
-test('the first screen: frozen and fresh rows, the verdict words, covered sets; the trees and curve screens (R13 to R15)', () => {
+test('the first screen: frozen and fresh rows, the verdict words, covered sets; the trees and curve screens', () => {
   const text = md().join('\n');
   const first = text.slice(0, text.indexOf('\n## '));
   assert.match(first, /better on both/);
@@ -160,7 +160,7 @@ test('words for differences, ties and hero groups', () => {
   ]);
 });
 
-test('the signs screen (0.5.11 R12): the share of Test cards at each of the five signs, the row sums, the enhanced rows; none without the tally', () => {
+test('the signs screen (signs): the share of Test cards at each of the five signs, the row sums, the enhanced rows; none without the tally', () => {
   const text = md().join('\n');
   const at = text.indexOf('## Signs on the plate');
   assert.ok(at > 0);
@@ -179,7 +179,7 @@ test('the signs screen (0.5.11 R12): the share of Test cards at each of the five
   assert.match(text, /Of your \d+ logged takes, the new logit puts your card first on/);
 });
 
-test('the ability order screen (0.5.13 R16): both shares, the heroes on the model marking by name or none, still 10 screens', () => {
+test('the ability order screen (ability order): both shares, the heroes on the model marking by name or none, still 10 screens', () => {
   const orders = JSON.parse(readFileSync(new URL('../../data/ability-orders.json', import.meta.url), 'utf8'));
   const lines = screensMd(highEloScreens(shown, saved, call as any, call059, names, call059, orders), '2026-12-12');
   assert.equal(lines.filter((l) => /^#{1,6} /.test(l)).length, 10);

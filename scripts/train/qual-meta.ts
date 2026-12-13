@@ -1,5 +1,5 @@
 // npm run qualifying:meta: every qualifying player of the drafts window (2026-11-29 to 12-06 ET, 484k Street Brawl
-// matches) with his picks, for the tables 0.5.9 counts from picks rather than offers (win rate, enhanced and plain copy,
+// matches) with his picks, for the tables that count picks rather than offers (win rate, enhanced and plain copy,
 // enemy, pair) and for the build-fit model. A player qualifies as in the replays (`readMatch`): badge 70+, or a 55%+
 // Street Brawl win rate over 100+ games, and 10+ earlier games on the hero. Accounts from the window cache, games and
 // earlier games from the hero-stats cache, badges from ranks.json and, for the players the replays never needed,
@@ -52,7 +52,7 @@ export interface AccountStats {
 }
 type Marked = Map<number, { win: number; heroes: Map<number, { team: number; q: boolean }>; dup: Set<number> }>;
 
-/** Per window match, each hero's team and whether its player qualifies (R1); a hero twice in one match cannot be joined. */
+/** Per window match, each hero's team and whether its player qualifies; a hero twice in one match cannot be joined. */
 export function markWindow(win: WindowMatch[], hs: Record<string, AccountStats>, badge: (a: number) => number | undefined): Marked {
   const qualifies = (a: number, h: number, m: number): boolean =>
     a > 0 && earlierFrom(hs[a]?.heroes[h], m) >= HERO_GAMES_MIN && isHigh(marksOf(badge(a) ?? 0, hs[a]?.games ?? 0, hs[a]?.wins ?? 0));

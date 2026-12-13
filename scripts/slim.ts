@@ -99,7 +99,7 @@ export function imbueData(full: FullData, vdata: string, file: ImbueFile): Pick<
 }
 
 export const MODEL = join(ROOT, 'data', 'model.json');
-/** The fitted table the mod carries, packed: 0.5.10's (npm run qualifying writes it), else 0.5.9's. */
+/** The fitted table the mod carries, packed: the new logit's (npm run qualifying writes it), else the older table. */
 export const PLAIN_FIT_FILE = join(ROOT, 'data', 'fit-059.json');
 export const PAIRED_FIT_FILE = join(ROOT, 'data', 'fit-0510.json');
 export const fittedFile = (): string => (existsSync(PAIRED_FIT_FILE) ? PAIRED_FIT_FILE : PLAIN_FIT_FILE);
@@ -145,7 +145,7 @@ export function fullInput(full: FullData, heroId: number): BrawlInput | null {
 }
 
 const ORDERS = join(ROOT, 'data', 'ability-orders.json');
-/** 0.5.13: hero id -> the round per pill of the hero's most common high-elo order (data/ability-orders.json, npm run abilities); {} before it is made. */
+/** Hero id -> the round per pill of the hero's most common high-elo order (data/ability-orders.json, npm run abilities); {} before it is made. */
 export function abilityOrders(): Record<string, number[]> {
   if (!existsSync(ORDERS)) return {};
   const heroes = JSON.parse(readFileSync(ORDERS, 'utf8')).heroes as Record<string, { rounds: number[] }>;

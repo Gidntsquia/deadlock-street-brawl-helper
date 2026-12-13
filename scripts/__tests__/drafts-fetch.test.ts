@@ -1,4 +1,4 @@
-// R8: a demo query is sent once. A job in flight when the fetch stops is polled after the restart, never sent again.
+// A demo query is sent once. A job in flight when the fetch stops is polled after the restart, never sent again.
 // Runs demo() against a stubbed fetch in a temporary folder; no network.
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

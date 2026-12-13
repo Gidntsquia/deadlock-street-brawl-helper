@@ -42,7 +42,7 @@ const draft = only(
   'draft',
   layouts().filter((f) => /reroll/i.test(read(f)) && /<CitadelItemDraftPanel>/.test(read(f))),
 );
-// R9: the layouts that print an item's name beside its icon.
+// The layouts that print an item's name beside its icon.
 const nameLayouts = ['tooltips/citadel_tooltip_mod_details.xml', 'popups/popup_sell_max_items.xml', 'hud_quickbuy_entry.xml'];
 for (const n of nameLayouts) if (!/id="(ModName|modNameToPurchase)"/.test(read(n))) throw new Error(`${n}: no item name label`);
 // The imbue picker: the popup with the four ability options.
@@ -128,12 +128,12 @@ const listed = s2v(['-i', vpk, '-l'])
   .filter((l) => l.startsWith('panorama/') || l.startsWith('resource/'))
   .sort();
 if (JSON.stringify(listed) !== JSON.stringify([...want].sort())) throw new Error(`vpk holds ${listed.join(', ')}`);
-// 0.5.0 (R9): the build model may add at most 1 MB to the 0.4.0 vpk (6,508,610 bytes).
+// The build model may add at most 1 MB to the first release's vpk (6,508,610 bytes).
 const VPK_040_BYTES = 6508610;
 const grew = statSync(vpk).size - VPK_040_BYTES;
 if (grew > 1024 * 1024) throw new Error(`the vpk grew ${grew} bytes over 0.4.0, more than 1 MB`);
 console.log(`vpk ${statSync(vpk).size} bytes, ${grew >= 0 ? '+' : ''}${grew} over 0.4.0`);
-// 0.5.0 (R15): the game's colours only; the 0.4.0 teal nowhere.
+// The game's colours only; the old teal nowhere.
 for (const [name, text] of [['stylesheet', css], ...Object.entries(scripts)] as [string, string][])
   if (/2ec4b6/i.test(text)) throw new Error(`${name} still holds the 0.4.0 teal #2ec4b6`);
 {

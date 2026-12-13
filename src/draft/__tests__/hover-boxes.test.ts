@@ -1,5 +1,5 @@
-// 0.5.13 (rules 13): a hover box on the re-roll plate, a card box of three rows, and the marks on the ability pills from
-// the hero's most common high-elo order. The call is 0.5.12's.
+// A hover box on the re-roll plate, a card box of three rows, and the marks on the ability pills from
+// the hero's most common high-elo order. The call is unchanged.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -48,7 +48,7 @@ const centsOf = (line: string): number => {
 const heroId = (name: string): number => (full.heroes as { id: number; name: string }[]).find((h) => h.name === name)!.id;
 const callOf = (over: Partial<Call>): Call => ({ plates: [], take: 0, reroll: true, call: 're-roll', tie: 0, gain: 0, hold: 0, chance: 0, ...over });
 
-test('the re-roll box: six lines in order, and best card now plus gain is the expected best as shown (R2, R3)', () => {
+test('the re-roll box: six lines in order, and best card now plus gain is the expected best as shown', () => {
   const next = rng(3);
   for (let n = 0; n < 20000; n++) {
     const best = (next() - 0.3) * 6;
@@ -113,7 +113,7 @@ function realDrafts(): { input: NonNullable<ReturnType<typeof fullInput>>; reads
 }
 
 test(
-  "rules 13 with the mod's table: 0.5.12's call, letters and signs; the box is three lines that sum to the score; the re-roll's two numbers in the call and the log (R4, R5, R6, R9, R10)",
+  "the mod's table: the unchanged call, letters and signs; the box is three lines that sum to the score; the re-roll's two numbers in the call and the log",
   { skip: !existsSync(FIT) },
   () => {
     const m = table();
@@ -125,7 +125,7 @@ test(
       const grades = gradesOf(full.tiers, input.items);
       const was = withRules(12, () => callFor(input, grades, reads, { fitted: m }));
       const c = withRules(13, () => callFor(input, grades, reads, { fitted: m }));
-      // the pick, the close call, the re-roll rule and its numbers are 0.5.12's
+      // the pick, the close call, the re-roll rule and its numbers are unchanged
       assert.deepEqual([c.take, c.tie, c.reroll, c.call, c.gain, c.hold, c.chance], [was.take, was.tie, was.reroll, was.call, was.gain, was.hold, was.chance]);
       assert.deepEqual(
         c.plates.map((p) => [p.score, p.look, p.sign, p.grade, p.general, p.heroTier, p.notes, plateCells(p), p.enhanced, p.bonus]),
@@ -144,7 +144,7 @@ test(
           p.model!.map((r) => r.label),
           [...BUCKETS],
         );
-        // against rules 12's rows: Context is its three draft rows, Extra its Enhanced row, Base the rest (a cent of rounding a row)
+        // against the earlier letter-and-draft rows: Context is its three draft rows, Extra its Enhanced row, Base the rest (a cent of rounding a row)
         const old = Object.fromEntries(was.plates[i].model!.map((r) => [r.label, r.cents]));
         const of = (...labels: string[]): number => labels.reduce((a, l) => a + (old[l] ?? 0), 0);
         const tier = was.plates[i].model![0].cents;
@@ -183,7 +183,7 @@ test(
   },
 );
 
-test('an unmatched card and a draft with no table keep the box of 0.5.12 (R10)', { skip: !existsSync(FIT) }, () => {
+test('an unmatched card and a draft with no table keep the box of the letter-and-draft rows', { skip: !existsSync(FIT) }, () => {
   const m = table();
   const { input, reads } = realDrafts()[0];
   const grades = gradesOf(full.tiers, input.items);
@@ -195,7 +195,7 @@ test('an unmatched card and a draft with no table keep the box of 0.5.12 (R10)',
   assert.ok(none.plates.every((p) => p.box === undefined));
 });
 
-test('three rows, always all three, that sum to the model score on 20,000 random cards; each input lands in the row the plan names (R7, R8, R9)', () => {
+test('three rows, always all three, that sum to the model score on 20,000 random cards; each input lands in the row the rows name', () => {
   const next = rng(13);
   const around = (size: number): number => (next() - 0.5) * 2 * size;
   for (let n = 0; n < 20000; n++) {
@@ -219,7 +219,7 @@ test('three rows, always all three, that sum to the model score on 20,000 random
       Math.round(utility(m, 7, c) * 100) + 0,
     );
   }
-  // one weight at a time, against rules 12's rows: which of the three rows the input moves
+  // one weight at a time, against the earlier rows: which of the three rows the input moves
   const zero = (): Fitted => ({
     mean: new Array<number>(PAIRED_FIT_INPUTS).fill(0),
     sd: new Array<number>(PAIRED_FIT_INPUTS).fill(1),
@@ -272,7 +272,7 @@ const setsOf = (rounds: number[]): string[] =>
       .join(' '),
   );
 
-test('an order as five sets: a point belongs to the first round whose summed points cover the summed cost (R12)', () => {
+test('an order as five sets: a point belongs to the first round whose summed points cover the summed cost', () => {
   assert.deepEqual([...AP_SUMS], [6, 12, 17, 22, 32]);
   assert.deepEqual(setsOf(roundsOfOrder(order(SOLOMON))!), ['1.1 1.2 4.1 4.2', '1.3 2.1', '4.3', '2.2 3.1 3.2', '2.3 3.3']);
   // the same sets bought in another order inside each round are the same order
@@ -286,7 +286,7 @@ test('an order as five sets: a point belongs to the first round whose summed poi
   assert.equal(roundsOfOrder([...order(SOLOMON).slice(0, 11), 12]), null);
 });
 
-test('the walk: rounds in turn, by cost and slot inside a round, owned pills skipped, marked while the points cover it, stop at the first that does not fit (R14)', () => {
+test('the walk: rounds in turn, by cost and slot inside a round, owned pills skipped, marked while the points cover it, stop at the first that does not fit', () => {
   const rounds = roundsOfOrder(order(SOLOMON))!;
   const state = (bought: string): PipState[] => {
     const have = new Set(bought ? order(bought) : []);
@@ -331,7 +331,7 @@ test('the walk: rounds in turn, by cost and slot inside a round, owned pills ski
   assert.deepEqual(orderPlan([1, 2], 1, state('')).marks, []);
 });
 
-test("the yardstick ran the mod under rules 13 on every Test set: the new logit's call on 18,219 of 18,219, three rows that sum on every card, no plain card with an Extra", () => {
+test("the yardstick ran the mod on every Test set: the new logit's call on 18,219 of 18,219, three rows that sum on every card, no plain card with an Extra", () => {
   const y = JSON.parse(readFileSync(join(ROOT, 'data', 'yardstick.json'), 'utf8'));
   assert.deepEqual(y.ship, { sets: 18219, mismatches: 0, as: 'logit' });
   assert.equal(y.display.rows.mismatches, 0);

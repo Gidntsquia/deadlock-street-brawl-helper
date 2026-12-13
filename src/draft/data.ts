@@ -56,10 +56,10 @@ export interface SlimData {
   images: Record<string, number[]>;
   /** The build-fit model (data/model.json), null before it is trained. */
   model: ModelFile | null;
-  /** The fitted table, packed (0.5.10: data/fit-0510.json; 0.5.9: data/fit-059.json); null: the cards are ordered as 0.5.8 did. */
+  /** The fitted table, packed (data/fit-0510.json when it exists, else data/fit-059.json); null: the rule call stands. */
   fitted: PackedFit | null;
   /**
-   * 0.5.13: hero id -> the round (1 to 5) that buys each pill in the hero's most common high-elo order (4 abilities in
+   * Hero id -> the round (1 to 5) that buys each pill in the hero's most common high-elo order (4 abilities in
    * bar order x tier 1, 2, 3), from data/ability-orders.json; a hero without an entry keeps the model's marking.
    */
   orders?: Record<string, number[]>;

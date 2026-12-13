@@ -8,6 +8,167 @@
       {
         "caughtErrors": "none"
       }
-    ]
-  }
+    ],
+    "no-empty": "error",
+    "no-useless-catch": "error",
+    "max-depth": ["error", 4],
+    "max-params": ["error", 5],
+    "max-lines-per-function": [
+      "error",
+      {
+        "max": 80,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
+    ],
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error"
+  },
+  "overrides": [
+    {
+      "files": ["src/**/*.ts"],
+      "rules": {
+        "max-lines": [
+          "error",
+          {
+            "max": 400
+          }
+        ]
+      }
+    },
+    {
+      "files": ["scripts/**/*.ts"],
+      "rules": {
+        "max-lines": [
+          "error",
+          {
+            "max": 500
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/__tests__/**"],
+      "rules": {
+        "max-lines": "off",
+        "max-lines-per-function": "off"
+      }
+    },
+    {
+      "files": [
+        "scripts/__tests__/abilities.test.ts",
+        "scripts/__tests__/report-drafts.test.ts",
+        "scripts/golden.ts",
+        "scripts/pictures.ts",
+        "scripts/report-choices.ts",
+        "scripts/report-marks.ts",
+        "scripts/report.ts",
+        "scripts/slim.ts",
+        "scripts/train/abilities.ts",
+        "scripts/train/drafts-fetch.ts",
+        "scripts/train/fetch.ts",
+        "scripts/train/qual-meta.ts",
+        "scripts/train/yardstick.ts",
+        "src/draft/__tests__/reads-and-pills.test.ts",
+        "src/draft/core.ts",
+        "src/draft/main.ts"
+      ],
+      "rules": {
+        "typescript/no-explicit-any": "off"
+      }
+    },
+    {
+      "files": [
+        "scripts/__tests__/abilities.test.ts",
+        "scripts/__tests__/drafts-fetch.test.ts",
+        "scripts/__tests__/drafts.test.ts",
+        "scripts/__tests__/fit.test.ts",
+        "scripts/__tests__/patch.test.ts",
+        "scripts/__tests__/yardstick.test.ts",
+        "scripts/boxes-page.ts",
+        "scripts/compile.ts",
+        "scripts/kv3.ts",
+        "scripts/patch.ts",
+        "scripts/pictures.ts",
+        "scripts/report-drafts.ts",
+        "scripts/report.ts",
+        "scripts/train/abilities.ts",
+        "scripts/train/drafts-fetch.ts",
+        "scripts/train/qualifying.ts",
+        "scripts/train/yardstick.ts",
+        "src/draft/__tests__/core.test.ts",
+        "src/draft/__tests__/fitted-table.test.ts",
+        "src/draft/__tests__/hero-letters.test.ts",
+        "src/draft/__tests__/hover-boxes.test.ts",
+        "src/draft/__tests__/madeup.ts",
+        "src/draft/__tests__/reads-and-pills.test.ts",
+        "src/draft/__tests__/reroll-box.test.ts",
+        "src/draft/__tests__/reroll.test.ts",
+        "src/draft/__tests__/rule-call.test.ts",
+        "src/draft/__tests__/scoring.test.ts",
+        "src/draft/__tests__/signs-and-rows.test.ts",
+        "src/draft/core.ts",
+        "src/draft/draw.ts",
+        "src/draft/main.ts"
+      ],
+      "rules": {
+        "typescript/no-non-null-assertion": "off"
+      }
+    },
+    {
+      "files": [
+        "scripts/__tests__/drafts.test.ts",
+        "scripts/kv3.ts",
+        "scripts/report-drafts.ts",
+        "scripts/report.ts",
+        "scripts/train/port.ts",
+        "src/draft/core.ts",
+        "src/draft/draw.ts"
+      ],
+      "rules": {
+        "max-params": "off"
+      }
+    },
+    {
+      "files": [
+        "scripts/boxes-page.ts",
+        "scripts/compile.ts",
+        "scripts/draw-rules.ts",
+        "scripts/kv3.ts",
+        "scripts/kv3text.ts",
+        "scripts/lbfgs.ts",
+        "scripts/report-drafts.ts",
+        "scripts/report.ts",
+        "scripts/slim.ts",
+        "scripts/train/abilities.ts",
+        "scripts/train/fit-pairs.ts",
+        "scripts/train/port.ts",
+        "scripts/train/yardstick.ts",
+        "src/draft/core.ts",
+        "src/draft/main.ts"
+      ],
+      "rules": {
+        "max-lines-per-function": "off"
+      }
+    },
+    {
+      "files": ["scripts/kv3.ts", "scripts/report.ts", "scripts/train/drafts.ts", "scripts/train/yardstick.ts", "src/draft/core.ts", "src/draft/main.ts"],
+      "rules": {
+        "max-lines": "off"
+      }
+    },
+    {
+      "files": [
+        "scripts/report-marks.ts",
+        "scripts/train/abilities.ts",
+        "scripts/train/drafts.ts",
+        "scripts/train/qualifying.ts",
+        "scripts/train/yardstick.ts",
+        "src/draft/main.ts"
+      ],
+      "rules": {
+        "max-depth": "off"
+      }
+    }
+  ]
 }

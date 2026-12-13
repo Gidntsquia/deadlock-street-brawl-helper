@@ -13,7 +13,7 @@ export interface HeroModel {
   q: string;
   /** One scale per tensor: weight = int8 * scale. */
   s: number[];
-  /** Whether the hero's training rows held ability points (R8). */
+  /** Whether the hero's training rows held ability points. */
   abilities: boolean;
 }
 export interface ModelFile {

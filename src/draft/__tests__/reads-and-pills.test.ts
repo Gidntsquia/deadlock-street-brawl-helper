@@ -1,4 +1,4 @@
-// 0.5.0: the bonus picture, the points to mark, the build-fit model and the popularity weight.
+// The bonus picture, the points to mark, the build-fit model and the popularity weight.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -85,7 +85,7 @@ test('a bonus picture that reads gives two rows, the bonus by name and the item 
   assert.equal(rows.length, 2, read.rows.join(' | '));
   assert.match(rows[0], /^Bonus Enduring Speed [+−-]\d/);
   assert.match(rows[1], /^Uses up Spirit Lifesteal [−-]\d/);
-  // no picture read: the 0.4.0 score (the average of the items it can be)
+  // no picture read: the plain score (the average of the items it can be)
   const old = callFor(input, grades, card(undefined), { images }).plates[1];
   const unmatched = callFor(input, grades, card(undefined)).plates[1];
   assert.equal(old.score, unmatched.score);
@@ -106,7 +106,7 @@ const AP = [2, 3];
 
 test('the marks are everything the points of the round buy, not only the next purchase', () => {
   // by round 2 the game has handed out 5 points: 1:1, 2:1, 1:2 and 3:1. The game shows only the tier 1 pills as affordable now: 1:2 is
-  // marked all the same, since it opens once 1:1 is bought (0.5.2 left it out until then)
+  // marked all the same, since it opens once 1:1 is bought (it was once left out until then)
   assert.deepEqual(keys(pipsToMark(ORDER, 2, state([], ['1:1', '2:1', '3:1', '4:1']), null, AP)), ['1:1', '2:1', '1:2', '3:1']);
   // the same at the draft, before the game shows any pill as affordable
   assert.deepEqual(keys(pipsToMark(ORDER, 2, state([], []), null, AP)), ['1:1', '2:1', '1:2', '3:1']);
@@ -200,7 +200,7 @@ test('Build fit: shares of the three cards times 0.25, and it moves with the ord
       p.rows.some((r) => /^Build fit [+−-]?\d/.test(r)),
       p.rows.join(' | '),
     );
-  // no model: no row and the 0.4.0 rows
+  // no model: no row and the plain rows
   const none = callFor(input, grades, LEECH);
   assert.ok(none.plates.every((p) => p.fit === 0 && !p.rows.some((r) => /^Build fit/.test(r))));
   assert.deepEqual(tokenAbility(abilityToken(2, 3)), { ability: 2, tier: 3 });
@@ -228,11 +228,11 @@ test('popularity that neither wins nor the kit back is taken off: Ricochet falls
   const rank = (ranks: { name: string }[]) => ranks.findIndex((x) => x.name === 'Ricochet') + 1;
   const was = rank(advisedRanks(full, INFERNUS, 4, 1.0));
   const now = rank(currentRanks(full, INFERNUS, 4));
-  assert.ok(was > 0 && now > was, `0.4.0 rank ${was}, now ${now}`);
+  assert.ok(was > 0 && now > was, `old rank ${was}, now ${now}`);
   const input = inputFor(slim, INFERNUS)!;
   const grades = gradesOf(tierData(slim), input.items);
   const id = itemByName(input.items, 'Ricochet')!.id;
-  assert.ok(unbackedPopularity(input, id) > 0.04); // at weight 0.2 (0.1 at the 0.5 of 0.5.1)
+  assert.ok(unbackedPopularity(input, id) > 0.04); // at weight 0.2 (a tenth at the old weight of a half)
   const reads: Reads = { hero: INFERNUS, enemies: [], cards: [{ name: 'Ricochet', enhanced: false }], round: 4, choice: 1, rerolls: 0, owned: [] };
   const p = callFor(input, grades, reads).plates[0];
   const row = p.rows.find((x) => /^Popularity not backed by wins or kit \D0\.\d\d$/.test(x));
@@ -281,11 +281,11 @@ test('an enhanced card that wins more on the hero than the card beside it scores
   assert.ok(er > pr);
   const was = withRules(false, () => callFor(input, grades, reads));
   assert.equal(was.call, 're-roll');
-  // 0.5.6 read the raw rates and wanted 200 matches of each
+  // the raw rates were once read and wanted 200 matches of each
   const v56 = withRules(6, () => callFor(input, grades, reads));
   assert.equal(v56.call, 'take Radiant Regeneration');
   assert.ok(v56.plates[1].rows.some((r) => r.startsWith('Enhanced beats Indomitable')) && v56.tie === 0);
-  // 0.5.7's rules (0.5.8 weighs the win row on both sides of the average, so the plain cards move too)
+  // the earlier rules (the later ones weigh the win row on both sides of the average, so the plain cards move too)
   const now = withRules(7, () => callFor(input, grades, reads));
   assert.equal(now.call, 'take Radiant Regeneration');
   assert.equal(callFor(input, grades, reads).call, 'take Radiant Regeneration');
@@ -300,7 +300,7 @@ test('an enhanced card that wins more on the hero than the card beside it scores
     .reduce((a, r) => a + Number((/([+−-]\d+\.\d+)(?: \([^)]*\))?$/.exec(r)?.[1] ?? '0').replace('−', '-')), 0);
   assert.ok(Math.abs(sum - (now.plates[1].score as number)) <= 0.03, `${sum} ${now.plates[1].score}`);
   // a plain card is never lifted: the card above the hero's average keeps its score, and the third card moves only by
-  // the 0.5.7 win term under that average
+  // the earlier win term under that average
   assert.equal(now.plates[0].score, was.plates[0].score);
   assert.equal(v56.plates[2].score, was.plates[2].score);
   assert.ok((now.plates[2].score as number) < (was.plates[2].score as number) && now.plates[2].rows.some((r) => r.startsWith('Wins below Victor average')));

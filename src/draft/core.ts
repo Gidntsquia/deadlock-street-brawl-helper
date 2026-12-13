@@ -12,26 +12,24 @@ import { redraws, rerollOdds, seeded, type DrawCtx, type DrawRules, type RerollO
 import { nextChances, type ModelFile, type Token } from './model.ts';
 
 /**
- * The popularity weight of the mod's scores (the app's engine has 1.0). 0.5 after the 0.4.0 matches; 0.2 from 0.5.2,
- * after the 0.5.1 match: the user took another card than the advised one in 3 of 12 picks, each time over a more
- * picked item. Of that match's 16 calls (12 picks, 4 re-rolls he followed), 0.5 gives 13 as he played and 0.2 gives
- * 14, with a second pick within 0.01; 0.15 and below lose re-roll calls he followed.
+ * The popularity weight of the mod's scores (the app's engine has 1.0). On one real match's 16 calls, 0.2 gives 14 as
+ * the user played and one half gives 13, with a second pick within 0.01; 0.15 and below lose re-roll calls he followed.
  */
 export const POPULARITY_WEIGHT = 0.2;
 BRAWL_WEIGHTS.popularity = POPULARITY_WEIGHT;
 /**
- * The share of an item's popularity points that has to be backed, by wins or by the hero's kit (0.5.1). Halving the
- * weight alone left Ricochet 7th of Infernus's tier-4 items: nearly everyone picks it, it wins at the hero's average
- * and the kit term rates it a poor fit, and every item below it is picked far less. So popularity now counts in full
- * only for an item that wins a point or more above the hero's average or fits the kit; with neither, a quarter counts.
+ * The share of an item's popularity points that has to be backed, by wins or by the hero's kit. Halving the weight
+ * alone left a nearly universal pick (Ricochet on Infernus) high in its tier although it wins only at the hero's
+ * average and fits the kit poorly. So popularity counts in full only for an item that wins a point or more above the
+ * hero's average or fits the kit; with neither, a quarter counts.
  */
 export const UNBACKED_SHARE = 0.75;
 let unbackedShare = UNBACKED_SHARE;
-/** The build-fit weight in force (BUILD_FIT_WEIGHT; 0.5 in builds before 0.5.2). */
+/** The build-fit weight in force (BUILD_FIT_WEIGHT). */
 let buildFit = 0.5;
 /**
- * Runs `fn` with another popularity weight (the report's side by side, and logs of earlier builds). `share` is the
- * unbacked-popularity share: 0 for builds before 0.5.1, which had no such rule.
+ * Runs `fn` with another popularity weight, unbacked share and build-fit weight (the report's side by side). A
+ * `share` of 0 means no unbacked-popularity rule.
  */
 export function withPopularity<T>(w: number, fn: () => T, share = 0, fit = 0.5): T {
   const was = BRAWL_WEIGHTS.popularity;
@@ -51,7 +49,7 @@ export function withPopularity<T>(w: number, fn: () => T, share = 0, fit = 0.5):
 const lackCache = new WeakMap<BrawlInput, Map<number, number>>();
 /**
  * Per item, sqrt(popularity) times the part of it nothing backs, 0 to 1. Backing is the larger of the kit fit (0 to 1)
- * and the win backing: 0.5 at the hero's average win rate, 1 at one point above it, 0 at one point below (the engine's
+ * and the win backing: one half at the hero's average win rate, 1 at one point above it, 0 at one point below (the engine's
  * shrunk rate, so a handful of matches backs nothing).
  */
 function popularityLack(input: BrawlInput): Map<number, number> {
@@ -71,28 +69,22 @@ function popularityLack(input: BrawlInput): Map<number, number> {
 export function unbackedPopularity(input: BrawlInput, itemId: number): number {
   return BRAWL_WEIGHTS.popularity * unbackedShare * (popularityLack(input).get(itemId) ?? 0);
 }
-/** What the build-fit ratings of the three cards add in all: shares summing to 1, times this (0.5 before 0.5.2: the model learns what players pick, so it pulled the same way as popularity). */
+/** What the build-fit ratings of the three cards add in all: shares summing to 1, times this. The model already learns what players pick, so a larger weight counts popularity twice. */
 export const BUILD_FIT_WEIGHT = 0.25;
 buildFit = BUILD_FIT_WEIGHT;
 
 /**
- * Enhanced picks (and plain picks of the card it is compared with) a hero's row needs before the 0.5.6 rule in
- * `callFor` reads its win rate; the engine's own minimum for an enhanced-only row.
+/**
+ * Enhanced picks (and plain picks of the card it is compared with) a hero's row needs before the enhanced win-rate rule
+ * in `callFor` reads its win rate; the engine's own minimum for an enhanced-only row.
  */
 export const ENHANCED_WINS_MIN = 200;
 /**
- * The scoring rules in force, by the 0.5.x build that brought them: 5 is everything before the enhanced win-rate rule,
- * 6 adds that rule (0.5.6), 7 adds the 0.5.7 rules below, 8 weighs the rows by `Scoring` (0.5.8), 9 orders the cards by
- * the fitted table when `callFor` is handed one (0.5.9, `callFitted`; with no table it is 8), 10 is 9 handed 0.5.10's
- * table, which adds two inputs and the pair terms (the caller hands rules 9 the 0.5.9 table), 11 is 10 with another
- * display (0.5.11, `explained`): a sign on the plate for the number, and hover rows that sum to the model score; the take,
- * the close call, the re-roll call and `plate.score` are those of rules 10; 12 is 11 with the plate's letter graded on the
- * hero played (0.5.12, `heroTiersOf`) and hover rows that open with that grade's number (`heroRows`), the call again
- * rules 10's; 13 is 12 with a hover box of exactly three rows (0.5.13, `bucketRows`: `Base item value`, `Context`, `Extra`),
- * the call again rules 10's; 14 is 13 with the re-roll plate's box on the cards' scale (0.5.14, `rerollOnModel`): the best
- * card now is the suggested card's model score and the expected best is the mean over dealt re-rolls of each set's
- * highest model score, the call again rules 10's. `withRules` runs `fn` as an
- * earlier build did, to replay its log or to set two builds side by side (true: this build, false: before 0.5.6).
+ * The scoring rule sets, so a log can be replayed under the set it was played with. 5 is the engine's own rows, 6 adds
+ * the enhanced win-rate rule, 7 the shrunk win rates and the second-card mark, 8 weighs the rows by `Scoring`, 9 orders
+ * the cards by the fitted table (`callFitted`), 10 hands it the table with pair terms. 11 to 14 change only the display
+ * (`explained`): signs and model rows, the letter on the hero played, a three-row hover box, the re-roll box on the
+ * cards' scale; their calls are those of set 10. `withRules` runs `fn` under one (true: the current set, false: 5).
  */
 export type Rules = 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
 let rules: Rules = 14;
@@ -107,7 +99,7 @@ export function withRules<T>(on: boolean | Rules, fn: () => T): T {
 }
 
 /**
- * 0.5.7. Matches of prior belief behind an item's win rate on a hero: the rate the score reads is
+ * Matches of prior belief behind an item's win rate on a hero: the rate the score reads is
  * (wins + 500 x prior) / (matches + 500). The prior is the hero's item mean plus what the item wins over all heroes
  * above the all-hero item mean, so an item with few matches on the hero reads as it does everywhere else.
  */
@@ -178,25 +170,24 @@ export function winTable(input: BrawlInput): { mean: number; rows: Map<number, W
   return t;
 }
 /**
- * What the rules in force move an item's score by before the cards beside it count: before 0.5.8 the 0.5.7 win term
- * less the unbacked popularity; from 0.5.8 every row's change in `movesOf`, with the owned items for the pair row.
+ * What the rules in force move an item's score by before the cards beside it count: every row's change in `movesOf`,
+ * with the owned items for the pair row (the older sets use the shrunk win term less the unbacked popularity).
  */
 export function scoreMove(input: BrawlInput, itemId: number, owned: number[] = []): number {
   if (rules >= 8) return movesOf(input, itemId, owned).reduce((a, m) => a + m.value, 0);
   return (rules >= 7 ? (winTable(input).rows.get(itemId)?.delta ?? 0) : 0) - unbackedPopularity(input, itemId);
 }
 
-// ---- 0.5.8: the rows' weights as a setting -------------------------------------------------------------------
 /**
- * How rules 8 weighs a card's rows (scripts/approaches.ts measures each setting on held-out matches).
- * `win`: 'below' is the 0.5.7 win row (the engine's term above the hero's item mean, (rate - mean) x 10 under it);
+ * How a card's rows are weighed.
+ * `win`: 'below' is the plain win row (the engine's term above the hero's item mean, (rate - mean) x 10 under it);
  * 'flat' one term on both sides, `perPoint` per win-rate point of the rate shrunk with `k` matches of prior belief
- * over the mean (approach A); 'model' `perPoint` per win-rate point of the item-value table (approach B), what the
- * item adds to the hero's chance of winning with every other item held taken into account.
+ * over the mean; 'model' `perPoint` per win-rate point of the item-value table, what the item adds to the hero's
+ * chance of winning with every other item held taken into account.
  * `popularity`: weight of the square root of the pick share (the Pick rate row; the unbacked-popularity row scales
- * with it). `rows`: what each row as 0.5.7 has it is multiplied by (approach C's weights, fitted to match results; 1
- * keeps it). `pair`: weight of the pair row, per owned item the win-rate lift of holding both items over holding the
- * card (shrunk with PAIR_PRIOR_MATCHES), 10 per win-rate point in ten (approach C); 0 for none.
+ * with it). `rows`: what each plain row is multiplied by (1 keeps it). `pair`: weight of the pair row, per owned item
+ * the win-rate lift of holding both items over holding the card (shrunk with PAIR_PRIOR_MATCHES), 10 per win-rate
+ * point in ten; 0 for none.
  */
 export interface Scoring {
   win: 'below' | 'flat' | 'model';
@@ -206,7 +197,7 @@ export interface Scoring {
   rows: { above: number; below: number; pick: number; kit: number; unbacked: number };
   pair: number;
 }
-/** 0.5.7's rows as a setting: rules 8 with it scores as rules 7. */
+/** The plain rows as a setting: no reweighting and no pair row. */
 export const UNIT_SCORING: Scoring = {
   win: 'below',
   perPoint: 0.1,
@@ -216,9 +207,9 @@ export const UNIT_SCORING: Scoring = {
   pair: 0,
 };
 /**
- * 0.5.8: the setting the merge kept (data/merge.json; a test checks the two agree). Approach A's win row: 0.3 score
- * points per win-rate point of the shrunk rate (500 matches of prior) over or under the hero's average item, with no
- * pick-share multiplier. C's row weights and pair row were left out.
+ * The shipped setting (data/merge.json; a test checks the two agree): the win row is 0.3 score points per win-rate
+ * point of the shrunk rate (500 matches of prior) over or under the hero's average item, with no pick-share
+ * multiplier. The row weights and the pair row are off.
  */
 export const SHIPPED_SCORING: Scoring = {
   win: 'flat',
@@ -229,7 +220,7 @@ export const SHIPPED_SCORING: Scoring = {
   pair: 0,
 };
 let scoring: Scoring = SHIPPED_SCORING;
-/** Runs `fn` under rules 8 with this setting (the held-out measure, the approaches' grids). */
+/** Runs `fn` with the rows weighed by this setting (the report and the training scripts). */
 export function withScoring<T>(s: Scoring, fn: () => T): T {
   const was = scoring;
   scoring = s;
@@ -239,7 +230,7 @@ export function withScoring<T>(s: Scoring, fn: () => T): T {
     scoring = was;
   }
 }
-/** The item-value table of approach B: hero id -> item id -> win-rate points. */
+/** The item-value table: hero id -> item id -> win-rate points. */
 export type ItemValues = Record<string, Record<string, number>>;
 /** data/item-value.json: item ids, and per hero one value per id in hundredths of a win-rate point (null: no value). */
 export interface ItemValueFile {
@@ -257,7 +248,7 @@ export function itemValuesFrom(f: ItemValueFile): ItemValues {
   }
   return out;
 }
-/** The shipped item-value table (data/item-value.json, written by approach B; empty when the merge left B's row out). */
+/** The shipped item-value table (data/item-value.json; empty when the shipped setting does not use it). */
 export const ITEM_VALUES: ItemValueFile = ITEM_VALUE_FILE as ItemValueFile;
 let itemValues: ItemValues | null = itemValuesFrom(ITEM_VALUES);
 /** Runs `fn` with this item-value table (the held-out measure fits its own on the training days). */
@@ -304,7 +295,7 @@ const basesOf = (input: BrawlInput): ReturnType<typeof baseScores> => {
   if (!b) basesCache.set(input, (b = baseScores(input)));
   return b;
 };
-/** One row a 0.5.8 setting changes: the engine's row it replaces (null: a row of its own), its label and what it adds to the score. */
+/** One row a setting changes: the engine's row it replaces (null: a row of its own), its label and what it adds to the score. */
 export interface Move {
   row: 'Win rate' | 'Pick rate' | 'Hero fit' | null;
   label: string;
@@ -312,8 +303,8 @@ export interface Move {
 }
 /**
  * The win row of a setting for one item, before the multipliers, split into the part `rows.above` scales and the part
- * `rows.below` scales: 0.5.7's row by its two branches (the engine's term at or above the hero's item mean, the gap x 10
- * under it), the other rows by sign. Null with no rows for the item on the hero.
+ * `rows.below` scales: the plain row by its two branches (the engine's term at or above the hero's item mean, the gap
+ * x 10 under it), the other rows by sign. Null with no rows for the item on the hero.
  */
 export function winParts(input: BrawlInput, itemId: number, s: Scoring = scoring): { above: number; below: number } | null {
   const t = winTable(input);
@@ -330,9 +321,9 @@ export function winParts(input: BrawlInput, itemId: number, s: Scoring = scoring
     : { above: BRAWL_WEIGHTS.winLift * (basesOf(input).get(itemId)?.winLift ?? 0), below: 0 };
 }
 /**
- * A card's rows other than tier under a setting's win row and popularity, each at multiplier 1 (approach C fits a
- * multiplier per row): with nothing owned, a card scores tier + the sum of each row times its multiplier in
- * `Scoring.rows`. 0.5.7's setting by default. Null for an item the engine has no row for.
+ * A card's rows other than tier under a setting's win row and popularity, each at multiplier 1: with nothing owned, a
+ * card scores tier + the sum of each row times its multiplier in `Scoring.rows`. The plain setting by default. Null
+ * for an item the engine has no row for.
  */
 export function rowValues(input: BrawlInput, itemId: number, s: Scoring = UNIT_SCORING): Scoring['rows'] | null {
   const b = basesOf(input).get(itemId);
@@ -346,7 +337,7 @@ export function rowValues(input: BrawlInput, itemId: number, s: Scoring = UNIT_S
     unbacked: -s.popularity * UNBACKED_SHARE * (popularityLack(input).get(itemId) ?? 0),
   };
 }
-/** Under rules 8, each row the setting in force changes on a card, with what it adds against the engine's own row. */
+/** Each row the setting in force changes on a card, with what it adds against the engine's own row. */
 export function movesOf(input: BrawlInput, itemId: number, owned: number[] = [], s: Scoring = scoring): Move[] {
   const b = basesOf(input).get(itemId);
   if (!b) return [];
@@ -372,10 +363,9 @@ export function movesOf(input: BrawlInput, itemId: number, owned: number[] = [],
   return out;
 }
 
-// ---- the re-roll, on the game's own draw ---------------------------------------------------------------------
-// 0.5.8: a re-roll's odds come from the game's draw (data/draw-rules.json, read from the game's files by
-// `npm run extract`; see draw.ts), not from guessed chances. Its cards are scored as this set's are: base, the rules'
-// move, the enhanced bonus of an enhanced slot, and the penalty for a fifth active.
+// A re-roll's odds come from the game's draw (data/draw-rules.json, read from the game's files by `npm run extract`;
+// see draw.ts), not from guessed chances. Its cards are scored as this set's are: base, the rules' move, the enhanced
+// bonus of an enhanced slot, and the penalty for a fifth active.
 const MAX_ACTIVES = 4;
 /** What a draw needs to know of this hero's match: the draftable items, the hero and the enemy heroes. */
 export function drawCtx(input: BrawlInput, enemies: number[], rules: DrawRules = DRAW_RULES as DrawRules, bases = baseScores(input)): DrawCtx {
@@ -425,7 +415,7 @@ export function freshDraw(
     best,
   );
 }
-/** A re-roll is called when over half of re-rolls bring a better best card and the expected gain beats keeping it (R17). */
+/** A re-roll is called when over half of re-rolls bring a better best card and the expected gain beats keeping it. */
 export const REROLL_CHANCE = 0.5;
 
 /** One bonus item pictured on a card (the game gives it with the pick, in place of an owned item the card is built from). */
@@ -556,14 +546,14 @@ export interface Plate {
   /** null: the name matched no item (grey `?` plate). */
   itemId: number | null;
   /**
-   * The plate's letter. To 0.5.11 the app's all-hero tier list grade (`gradesOf`); from 0.5.12 (rules 12) the item's grade
-   * on the hero played, S to D (`heroTiersOf`), `-` for an item the fitted table does not hold, `?` for an unmatched card
-   * or with no fitted table.
+   * The plate's letter: the item's grade on the hero played, S to D (`heroTiersOf`), `-` for an item the fitted table
+   * does not hold, `?` for an unmatched card or with no fitted table. The older display shows the app's all-hero tier
+   * list grade (`gradesOf`) instead.
    */
   grade: string;
-  /** 0.5.12: the all-hero letter that `grade` held before (the `grades` field of the `SBH draft` line). */
+  /** The all-hero letter (the `grades` field of the `SBH draft` line). */
   general?: string;
-  /** 0.5.12: the number behind the letter, the hero and item part of the model score (the hover box's tier row). */
+  /** The number behind the letter, the hero and item part of the model score (the hover box's tier row). */
   heroTier?: number;
   score: number | null;
   enhanced: boolean;
@@ -577,21 +567,21 @@ export interface Plate {
   /** Tooltip lines, summing to the score. */
   rows: string[];
   /**
-   * 0.5.11 (rules 11): what the plate shows for the score, one of SIGNS from the model score, `?` on a scored card with
-   * no model score. Absent under earlier rules, whose plates show the number.
+   * What the plate shows for the score, one of SIGNS from the model score, `?` on a scored card with no model score.
+   * Absent on the older display, whose plates show the number.
    */
   sign?: string;
-  /** 0.5.11: the model rows of the hover box in hundredths; they sum to `Math.round(score * 100)`. */
+  /** The model rows of the hover box in hundredths; they sum to `Math.round(score * 100)`. */
   model?: ModelRow[];
   /**
-   * The rows as numbers, in points (ROW_KEYS; 0.5.9's fitted scorer reads them): the engine's parts with each row a 0.5.8
+   * The rows as numbers, in points (ROW_KEYS; the fitted scorer reads them): the engine's parts with each row the
    * setting changes at its changed value, then `unbacked`, `pair`, `bonus`, `fit` and `beats` (the enhanced rule's lift).
    * Unrounded, so they sum to the score only within the tooltip's rounding. Absent on an unscored card.
    */
   nums?: Record<RowKey, number>;
   /** Rows under the sum that are not part of it: the card's score for each item an unread bonus can be. */
   notes: string[];
-  /** 0.5.13 (rules 13): the hover box's lines, these and nothing else (`Base item value`, `Context`, `Extra`). */
+  /** The hover box's lines, these and nothing else (`Base item value`, `Context`, `Extra`). */
   box?: string[];
   /** take: plate in the card's colour and a glow; other: dimmed; plain: grey, no veil (nothing to take and no re-roll). */
   look: 'take' | 'other' | 'plain';
@@ -629,25 +619,24 @@ export interface Call {
   tie: number;
   /**
    * The re-roll's numbers, null with no re-roll left or an unread card: the gain (a re-roll's expected best card
-   * minus this set's best) and the worth of holding the re-roll for the sets to come. From 0.5.8 a re-roll is called
-   * when `chance` (the share of re-rolls whose best card beats this set's best, on the game's draw) is over half and
-   * the gain is above the hold value; before, when the gain was above 0 and above the hold value.
+   * minus this set's best) and the worth of holding the re-roll for the sets to come. A re-roll is called when
+   * `chance` (the share of re-rolls whose best card beats this set's best, on the game's draw) is over half and the
+   * gain is above the hold value.
    */
   gain: number | null;
   hold: number | null;
   chance: number | null;
   /**
-   * The two numbers of the re-roll plate's box. 0.5.13 (rules 13): in the gain's own re-roll points, this set's best card
-   * on the re-roll scale and a re-roll's expected best card. 0.5.14 (rules 14): on the cards' scale, the suggested card's
-   * model score (its `plate.score`) and the mean over `deals` dealt re-rolls of each set's highest model score; null with
-   * no fitted table, no re-roll numbers or no deal.
+   * The two numbers of the re-roll plate's box, on the cards' scale: the suggested card's model score (its
+   * `plate.score`) and the mean over `deals` dealt re-rolls of each set's highest model score; null with no fitted
+   * table, no re-roll numbers or no deal.
    */
   best?: number | null;
   expected?: number | null;
-  /** 0.5.14: what `best` and `expected` held in 0.5.13, the two numbers `gain` is made of, in re-roll points. */
+  /** The two numbers `gain` is made of, in re-roll points: this set's best card and a re-roll's expected best card. */
   poolBest?: number | null;
   poolExpected?: number | null;
-  /** 0.5.14: the dealt re-rolls behind `expected`. */
+  /** The dealt re-rolls behind `expected`. */
   deals?: number;
 }
 
@@ -687,7 +676,7 @@ export function gradesOf(tiers: unknown, items: AnyItem[]): Map<number, string> 
 export const scoreText = (score: number | null): string => (score === null ? '?' : `Score: ${score.toFixed(2)}`);
 export const enhancedText = (bonus: number): string => `Enhanced +${(Math.round(bonus * 100) / 100).toFixed(2)}`;
 
-/** 0.5.11: the plate's signs, lowest first. The minus is U+2212, as `formatSigned` writes it. */
+/** The plate's signs, lowest first. The minus is U+2212, as `formatSigned` writes it. */
 export const SIGNS = ['−', '~', '+', '++', '+++'] as const;
 /** The model score at which each sign after the first starts. */
 export const SIGN_CUTS = [-1.5, 0, 1, 2.5];
@@ -698,8 +687,8 @@ export function signOf(score: number): string {
   return SIGNS[k];
 }
 /**
- * The plate's cells after the tier letter: the score cell, the enhanced cell and the bonus cell ('' for none). Under
- * rules 11 (a plate with `sign`) no cell carries a number: the sign, `Enhanced`, `Bonus`. Before, 0.5.10's texts.
+ * The plate's cells after the tier letter: the score cell, the enhanced cell and the bonus cell ('' for none). A plate
+ * with `sign` shows no number in any cell: the sign, `Enhanced`, `Bonus`. Without `sign` the cells carry the numbers.
  */
 export function plateCells(p: Plate): { score: string; enh: string; bon: string } {
   const scored = p.score !== null;
@@ -717,8 +706,9 @@ export function plateCells(p: Plate): { score: string; enh: string; bon: string 
 }
 const LEAD_NOTE = /^(Close call with |Better card on a re-roll: )/;
 /**
- * The hover box's lines for a plate. Rules 11: the name with its sign, the close-call and re-roll notes, the plate's rows
- * (win rate, kept chance, model score, model rows), then any other note. Before: the name with its score, rows, notes.
+ * The hover box's lines for a plate. With the model display: the name with its sign, the close-call and re-roll notes,
+ * the plate's rows (win rate, kept chance, model score, model rows), then any other note. Without: the name with its
+ * score, rows, notes.
  */
 export function tipLines(p: Plate): string[] {
   if (p.score === null) return ['Name not matched to an item'];
@@ -728,15 +718,15 @@ export function tipLines(p: Plate): string[] {
 }
 /** A number at 2 decimals from its hundredths, the minus as `formatSigned` writes it (U+2212). */
 const points = (cents: number): string => `${cents < 0 ? '−' : ''}${(Math.abs(cents) / 100).toFixed(2)}`;
-/** The first line of the re-roll plate's box when its numbers are model scores (rules 14). */
+/** The first line of the re-roll plate's box when its numbers are model scores. */
 export const REROLL_HEADING = 'Model score, as on the cards';
 /**
- * The hover box of the RE-ROLL THIS SET plate, or [] when the call has no re-roll numbers. Rules 14, with a fitted table:
- * six lines, the first three numbers on the cards' scale. `Best card now` is the suggested card's model score, the total
+ * The hover box of the RE-ROLL THIS SET plate, or [] when the call has no re-roll numbers. With a fitted table: six
+ * lines, the first three numbers on the cards' scale. `Best card now` is the suggested card's model score, the total
  * of that card's own box; `Expected best after a re-roll` is the mean best model score of the dealt re-rolls; `Gain` is
  * the second less the first as the box shows them, with its sign. The last two lines are the re-roll rule's own: what
- * the re-roll is worth kept for the round's later sets, and the share of re-rolls with a better best card. Rules 14 with
- * no model numbers: the rule's gain and those two lines. Rules 13: its six lines in re-roll points.
+ * the re-roll is worth kept for the round's later sets, and the share of re-rolls with a better best card. With no
+ * model numbers: the rule's gain and those two lines. With `poolBest` unset the six lines are in re-roll points.
  */
 export function rerollLines(call: Call | null): string[] {
   if (!call || call.hold === null || call.chance === null) return [];
@@ -770,7 +760,7 @@ export function componentsOf(items: AnyItem[], item: AnyItem): Set<string> {
   return out;
 }
 
-/** The bonus picture cannot be read by a script (0.5.1 match), but the player sees it: with this many items or fewer it can be, the tooltip lists the card's score for each. */
+/** The bonus picture cannot be read by a script, but the player sees it: with this many items or fewer it can be, the tooltip lists the card's score for each. */
 export const BONUS_NAMED_MAX = 6;
 interface BonusAdjust {
   /** Tooltip rows, in hundredths of a point. */
@@ -804,7 +794,7 @@ function bonusAdjust(input: BrawlInput, r: Reads, at: number, item: AnyItem, bon
   }
   const owned = r.owned.filter((id) => !lost.some((l) => l.id === id));
   // named by the picture's file where it read (never has), else by the name the game's tooltip showed for the
-  // picture (0.5.3): a name counts for the used-up item of its own tier, once
+  // picture: a name counts for the used-up item of its own tier, once
   const tips = bonus.map((b) => (b.name ? itemByName(input.items, b.name) : null)).filter((i): i is AnyItem => !!i);
   const named = bonus.map((b, k) => {
     if (!lost[k]) return null;
@@ -847,15 +837,11 @@ function bonusAdjust(input: BrawlInput, r: Reads, at: number, item: AnyItem, bon
   return { rows, cents: rows.reduce((a, x) => a + x.cents, 0), cands };
 }
 
-/** The app's call for one draft, as BrawlView makes it: the cards go in as the set of this choice. */
-/** What the mod carries besides the engine's data: the build-fit model and the item pictures (image key -> item ids). */
-// ---- 0.5.9: the fitted scorer -----------------------------------------------------------------------------------
-
 /**
- * 0.5.9. A table fitted on high-elo players' replay drafts to predict the card they kept (scripts/train/fit.ts, a
+ * A table fitted on high-elo players' replay drafts to predict the card they kept (scripts/train/fit.ts, a
  * conditional logit over a set's cards). A card's utility is `heroCard[<hero>|<key>] + card[<key>]` plus, for each
  * context input j, `w[j] * (x[j] - mean[j]) / sd[j]`; the key is `<item id>:1` for an enhanced copy and `<item id>:0`
- * for a plain one. The context inputs are 0.5.8's rows as numbers (ROW_KEYS), the card's tier by the round, its tier by
+ * for a plain one. The context inputs are the rule rows as numbers (ROW_KEYS), the card's tier by the round, its tier by
  * the re-rolls left, and how many owned items share its category.
  */
 export interface Fitted {
@@ -865,7 +851,7 @@ export interface Fitted {
   card: Record<string, number>;
   heroCard: Record<string, number>;
   /**
-   * 0.5.10: pair terms, `e<enemy hero>|<key>` and `o<owned item id>|<key>`, added to the utility of the card `key` when
+   * Pair terms, `e<enemy hero>|<key>` and `o<owned item id>|<key>`, added to the utility of the card `key` when
    * that hero is on the enemy team or that item is owned. A table with `pair` reads PAIRED_FIT_INPUTS inputs (`pairedCardsOf`).
    */
   pair?: Record<string, number>;
@@ -879,7 +865,7 @@ const FIT_REROLLS = 3;
 /** The count of context inputs: the rows, tier by round, tier by re-rolls left, owned items in the category. */
 export const FIT_INPUTS = ROW_KEYS.length + FIT_TIERS.length * FIT_ROUNDS.length + FIT_TIERS.length * FIT_REROLLS + 1;
 
-/** 0.5.10 adds two inputs: the card's tier and its 0.5.8 score, each minus the best among the other offered cards. */
+/** A table with pair terms reads two more inputs: the card's tier and its rule score, each minus the best among the other offered cards. */
 export const PAIRED_FIT_INPUTS = /* @__PURE__ */ (() => FIT_INPUTS + 2)();
 
 /** What the context reads of an item: its tier and its category (weapon, vitality, spirit). */
@@ -888,13 +874,13 @@ export type ItemInfo = (id: number) => { tier: number; slot: string } | null;
 export interface FitCard {
   key: string;
   x: number[];
-  /** 0.5.10: the names of the pair terms this card could carry in this draft. */
+  /** The names of the pair terms this card could carry in this draft. */
   pairs?: string[];
 }
 
 /**
- * The cards of a draft as the fitted table reads them, from what the mod read and 0.5.8's call on it; null when a card
- * is unread or 0.5.8 could not score it.
+ * The cards of a draft as the fitted table reads them, from what the mod read and the rule call on it; null when a card
+ * is unread or the rule could not score it.
  */
 export function cardsOf(r: Reads, ruled: Call, info: ItemInfo): FitCard[] | null {
   const out: FitCard[] = [];
@@ -917,7 +903,7 @@ export function cardsOf(r: Reads, ruled: Call, info: ItemInfo): FitCard[] | null
 }
 
 /**
- * 0.5.10. The cards as a table with pair terms reads them: 0.5.9's inputs, then the card's tier and its 0.5.8 score above
+ * The cards as a table with pair terms reads them: the plain inputs, then the card's tier and its rule score above
  * the best other card on offer (0 for a lone card), and the pair names of the enemy heroes and the owned items. Null
  * when a card is unread or unscored.
  */
@@ -952,10 +938,10 @@ export function scoreSet(m: Fitted, hero: number, cards: FitCard[]): { u: number
 
 const CLOSE_NOTE = 'Close call with ';
 /**
- * 0.5.9's call on a draft, given 0.5.8's call on it: the card with the highest fitted utility, a second card when its
- * fitted probability is within CLOSE_PROB of the first's, the plates' scores the utilities at 2 decimals. 0.5.8's rows
- * stay under two new ones (the share of high-elo players the table expects to keep the card, and 0.5.8's score), and
- * 0.5.8's re-roll call stands. Null when a card is unread or unscored: 0.5.8's call then stands whole.
+ * The fitted call on a draft, given the rule call on it: the card with the highest fitted utility, a second card when its
+ * fitted probability is within CLOSE_PROB of the first's, the plates' scores the utilities at 2 decimals. The rule's rows
+ * stay under two new ones (the share of high-elo players the table expects to keep the card, and the rule score), and
+ * the rule's re-roll call stands. Null when a card is unread or unscored: the rule call then stands whole.
  */
 export function callFitted(m: Fitted, r: Reads, ruled: Call, info: ItemInfo): Call | null {
   const cards = m.pair ? pairedCardsOf(r, ruled, info) : cardsOf(r, ruled, info);
@@ -964,7 +950,7 @@ export function callFitted(m: Fitted, r: Reads, ruled: Call, info: ItemInfo): Ca
   return rankCall(ruled, u, p);
 }
 
-/** 0.5.8's call with its cards ordered by the utilities `u`, `p` their fitted probabilities (what `callFitted` returns). */
+/** The rule call with its cards ordered by the utilities `u`, `p` their fitted probabilities (what `callFitted` returns). */
 export function rankCall(ruled: Call, u: number[], p: number[]): Call {
   const order = u.map((_, i) => i).sort((a, b) => u[b] - u[a] || a - b);
   const [first, second] = order;
@@ -990,8 +976,6 @@ export function rankCall(ruled: Call, u: number[], p: number[]): Call {
   };
 }
 
-// ---- 0.5.11: signs and model rows ---------------------------------------------------------------------------------
-
 export interface ModelRow {
   label: string;
   /** Hundredths of the model score. */
@@ -999,7 +983,7 @@ export interface ModelRow {
 }
 type ModelGroup = 'tier' | 'enh' | 'pop' | 'win' | 'enemy' | 'items' | 'fit' | 'picks' | 'other';
 const TIER_INPUTS_END = ROW_KEYS.length + FIT_TIERS.length * FIT_ROUNDS.length + FIT_TIERS.length * FIT_REROLLS;
-/** The row a context input belongs to (plans/PLAN.md R7, R8): the 0.5.8 rows by name, the tier inputs, owned in category, tier above. */
+/** The row a context input belongs to: the engine's rows by name, the tier inputs, owned in category, tier above. */
 function groupOf(j: number): ModelGroup {
   if (j < ROW_KEYS.length) {
     const k = ROW_KEYS[j];
@@ -1059,9 +1043,7 @@ export function modelRows(m: Fitted, hero: number, c: FitCard, heroName: string,
   return rows.filter((r) => r.cents !== 0);
 }
 
-// ---- 0.5.12: the item's grade on the hero played, and rows that open with it -----------------------------------------
-
-/** The plate's letters under rules 12, best first. */
+/** The plate's letters, best first. */
 export const HERO_GRADES = ['S', 'A', 'B', 'C', 'D'] as const;
 /** Tenths of a hero's ranked items at which each letter ends: S the top 10%, A the next 20%, B 40%, C 20%, D the rest. */
 export const HERO_GRADE_TENTHS = [1, 3, 7, 9];
@@ -1098,7 +1080,7 @@ export interface HeroTier {
 }
 const heroTierMaps = new WeakMap<BrawlInput, WeakMap<Fitted, Map<number, HeroTier>>>();
 /**
- * 0.5.12. Every draftable item's grade on the hero of `input`, from the fitted table: H is the plain card's two
+ * Every draftable item's grade on the hero of `input`, from the fitted table: H is the plain card's two
  * intercepts (hero with item, item alone; a missing one counts 0) plus the terms of HERO_INPUTS for a plain card with
  * nothing owned. The items the table holds are ranked by H, highest first, ties by item id, and cut by `heroGradeAt`.
  * An item the table does not hold gets `-` (its H is still given). Worked out once per hero and table.
@@ -1126,7 +1108,7 @@ export function heroTiersOf(input: BrawlInput, m: Fitted): Map<number, HeroTier>
   return out;
 }
 type DraftGroup = 'enh' | 'enemy' | 'items' | 'fit' | 'round' | 'other';
-/** The draft row a context input belongs to under rules 12 (plans/PLAN.md R7); HERO_INPUTS are the tier row's. */
+/** The draft row a context input belongs to; HERO_INPUTS are the tier row's. */
 function draftGroupOf(j: number): DraftGroup {
   if (j < ROW_KEYS.length) {
     const k = ROW_KEYS[j];
@@ -1180,13 +1162,13 @@ export function heroRows(m: Fitted, hero: number, c: FitCard, heroName: string, 
   if (gap) rows.reduce((a, r) => (Math.abs(r.cents) > Math.abs(a.cents) ? r : a)).cents += gap;
   return [first, ...rows.filter((r) => r.cents !== 0)];
 }
-/** The three rows of rules 13's hover box, in this order. */
+/** The three rows of the hover box, in this order. */
 export const BUCKETS = ['Base item value', 'Context', 'Extra'] as const;
 const BONUS_INPUT = ROW_KEYS.indexOf('bonus');
 /**
- * 0.5.13 (rules 13). A card's model score as three rows in hundredths, always all three, summing to it exactly.
- * `Context` is what the hero's build, the owned items and the enemy team add: rules 12's `Build fit`, `With your items`
- * and `Vs enemy team` (inputs fit, synergy, owned in the category, counter, and the pair terms). `Extra` is rules 12's
+ * A card's model score as three rows in hundredths, always all three, summing to it exactly.
+ * `Context` is what the hero's build, the owned items and the enemy team add: `Build fit`, `With your items`
+ * and `Vs enemy team` (inputs fit, synergy, owned in the category, counter, and the pair terms). `Extra` is
  * `Enhanced` (its two inputs counted from 0, plus the enhanced copy's intercepts less the plain item's) plus the bonus
  * input counted from 0. `Base item value` is everything else: the item's tier number on the hero, the round and tier
  * terms and the rest. Context and Extra round to cents and Base takes what is left of `Math.round(u x 100)`.
@@ -1211,7 +1193,7 @@ export function bucketRows(m: Fitted, hero: number, c: FitCard, u = utility(m, h
     { label: BUCKETS[2], cents: ext },
   ];
 }
-/** A row of rules 13's box: the label and the signed number, a row at nothing as `0.00`. */
+/** A row of the box: the label and the signed number, a row at nothing as `0.00`. */
 export const bucketLine = (row: ModelRow): string => `${row.label} ${formatSigned(row.cents)}`;
 /** 1240 as `1,240`. */
 const grouped3 = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ',');
@@ -1226,12 +1208,11 @@ export function winLine(input: BrawlInput, itemId: number): string {
   return `Win rate on ${input.hero.name}: ${gap}, ${grouped3(row.matches)} ${row.matches === 1 ? 'match' : 'matches'}`;
 }
 /**
- * Rules 11's display of a rules-10 call (`rankCall`'s): each plate's sign, and its rows as the win-rate line, the kept
- * chance, the model score and the model rows. 0.5.8's score line and rows are gone, and so are the notes in 0.5.8 points
- * (`With <item> x.xx`). The take, tie, re-roll and scores are not touched.
+ * The display of a fitted call (`rankCall`'s): each plate's sign, and its rows as the win-rate line, the kept
+ * chance, the model score and the model rows. The take, tie, re-roll and scores are not touched.
  */
 function explained(input: BrawlInput, m: Fitted, r: Reads, call: Call, cards: FitCard[], u: number[], p: number[]): Call {
-  // 0.5.12 (rules 12): the letter is the hero's, and the rows open with its number
+  // the letter is the hero's, and the rows open with its number
   const tiers = rules >= 12 ? heroTiersOf(input, m) : null;
   return {
     ...call,
@@ -1262,9 +1243,9 @@ function explained(input: BrawlInput, m: Fitted, r: Reads, call: Call, cards: Fi
     }),
   };
 }
-/** Rules 11 with no model score (no fitted table, or a card it cannot read): 0.5.8's call, each scored plate at `?` over 0.5.8's rows. */
+/** The display with no model score (no fitted table, or a card it cannot read): the rule call, each scored plate at `?` over the rule's rows. */
 function unexplained(ruled: Call, input: BrawlInput, m: Fitted | null | undefined): Call {
-  // 0.5.12: a matched card keeps its letter on the hero when there is a table; `?` with none (the letter comes from it)
+  // a matched card keeps its letter on the hero when there is a table; `?` with none (the letter comes from it)
   const tiers = rules >= 12 && m ? heroTiersOf(input, m) : null;
   const letter = (pl: Plate): Partial<Plate> => {
     if (rules < 12) return {};
@@ -1294,7 +1275,7 @@ export interface PackedFit {
   sd: number[];
   card: number[];
   hero: Record<string, number[]>;
-  /** 0.5.10: the pair terms per enemy hero id and per owned item id, each a list as `card`. */
+  /** The pair terms per enemy hero id and per owned item id, each a list as `card`. */
   enemy?: Record<string, number[]>;
   owned?: Record<string, number[]>;
 }
@@ -1401,7 +1382,7 @@ function infoFor(input: BrawlInput): ItemInfo {
 
 type Ranked = ReturnType<typeof adviseDraft>['sets'][number];
 export interface Extras {
-  /** 0.5.9 and 0.5.10: the fitted table; absent or null: 0.5.8's call. */
+  /** The fitted table; absent or null: the rule call. */
   fitted?: Fitted | null;
   model?: ModelFile | null;
   images?: Record<string, number[]> | null;
@@ -1411,13 +1392,13 @@ export interface Extras {
 export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras = {}): Call {
   return callOn(input, grades, r, extras, baseCall(input, grades, r, extras));
 }
-/** The rule call every later rules' call starts from; the same under rules 8 and up. Scripts work it out once a set. */
+/** The rule call every later call starts from. Scripts work it out once a set. */
 export const ruleCall = (input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras = {}): Call => baseCall(input, grades, r, extras);
 /** `callFor` from the rule call on; `ruled` is read, never changed. */
 export function callOn(input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras, ruled: Call): Call {
-  // 0.5.9 and 0.5.10 (rules 9 and 10): the fitted table orders the cards of 0.5.8's call
+  // the fitted table orders the cards of the rule call
   if (rules < 11) return (rules >= 9 && extras.fitted ? callFitted(extras.fitted, r, ruled, infoFor(input)) : null) ?? ruled;
-  // 0.5.11 (rules 11): the same call, shown as signs and model rows
+  // the same call, shown as signs and model rows
   const m = extras.fitted;
   const cards = m ? (m.pair ? pairedCardsOf(r, ruled, infoFor(input)) : cardsOf(r, ruled, infoFor(input))) : null;
   if (!m || !cards) return rules >= 14 ? poolNamed(unexplained(ruled, input, m)) : unexplained(ruled, input, m);
@@ -1425,14 +1406,14 @@ export function callOn(input: BrawlInput, grades: Map<number, string>, r: Reads,
   const call = explained(input, m, r, rankCall(ruled, u, p), cards, u, p);
   return rules >= 14 ? rerollOnModel(input, grades, r, extras, m, call, u) : call;
 }
-/** Dealt re-rolls behind the re-roll box's expected best (rules 14). */
+/** Dealt re-rolls behind the re-roll box's expected best. */
 export const REROLL_DEALS = 600;
-/** Rules 14 with no model numbers for the re-roll box: 0.5.13's pair moves to its new names. */
+/** With no model numbers for the re-roll box, the rule's pair moves go under their own names. */
 function poolNamed(call: Call): Call {
   return { ...call, best: null, expected: null, poolBest: call.best ?? null, poolExpected: call.expected ?? null };
 }
 /**
- * 0.5.14 (rules 14). The re-roll box's numbers on the cards' scale. `best` is the suggested card's plate score. For
+ * The re-roll box's numbers on the cards' scale. `best` is the suggested card's plate score. For
  * `expected` the set is re-rolled REROLL_DEALS times on the game's draw (seeded, so the same every time; each slot keeps
  * its tier and enhanced state, the cards on offer and the owned items left out), every dealt set is scored as a set of
  * its own with one re-roll fewer (the rules' call, then `pairedCardsOf` and `scoreSet`: two inputs depend on the whole set),
@@ -1472,7 +1453,7 @@ function rerollOnModel(input: BrawlInput, grades: Map<number, string>, r: Reads,
   return { ...out, best: cents(Math.max(...u)), expected: cents(sum / n), deals: n };
 }
 /**
- * The call by 0.5.8's rules and the ones before it. `dealt`: the engine's scores of the cards of a set dealt for the
+ * The rule call. `dealt`: the engine's scores of the cards of a set dealt for the
  * re-roll box, which is then scored with no re-roll numbers of its own.
  */
 function baseCall(input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras, dealt?: Ranked): Call {
@@ -1532,11 +1513,11 @@ function baseCall(input: BrawlInput, grades: Map<number, string>, r: Reads, extr
     const parts = breakdownRows(ro.parts, ro.score, ro.known, ro.enhancedBonus, ro.enhancedNote);
     const nums: Record<RowKey, number> = { ...ro.parts, unbacked: 0, pair: 0, bonus: 0, fit: 0, beats: 0 };
     p.nums = nums;
-    // 0.5.7: an item that wins under the hero's average loses the whole gap, not the gap times its pick share
+    // an item that wins under the hero's average loses the whole gap, not the gap times its pick share
     const win = rules === 7 ? winTable(input).rows.get(ro.item.id) : undefined;
     let winCents = 0;
     if (rules >= 8) {
-      // 0.5.8: each row the setting changes takes the place of the engine's row, or is a row of its own
+      // each row the setting changes takes the place of the engine's row, or is a row of its own
       const stat = winTable(input).rows.get(ro.item.id);
       let winLabel = 'Win rate';
       const own: { label: string; cents: number }[] = [];
@@ -1583,7 +1564,6 @@ function baseCall(input: BrawlInput, grades: Map<number, string>, r: Reads, extr
       .filter((row) => row.cents !== 0)
       .map((row) => (Number.isNaN(row.cents) ? row.label : `${row.label} ${formatSigned(row.cents)}${row.note ? ` (${row.note})` : ''}`));
     // popularity that neither wins nor the kit back (see UNBACKED_SHARE); taken off the re-roll scale as well
-    // (from 0.5.8 one of the moves above)
     const lackCents = rules >= 8 ? 0 : Math.round(unbackedPopularity(input, ro.item.id) * 100);
     if (lackCents) {
       nums.unbacked -= lackCents / 100;
@@ -1617,12 +1597,12 @@ function baseCall(input: BrawlInput, grades: Map<number, string>, r: Reads, extr
     pool.set(p, ro.score - ro.parts.synergy - ro.parts.counter - ro.parts.upgrade + (p.bonus ?? 0) - lackCents / 100 + winCents / 100);
     rankOf.set(p, ranked.indexOf(ro));
   }
-  // An enhanced card against the cards beside it, by the hero's own rows (0.5.6): matches with the enhanced copy
+  // An enhanced card against the cards beside it, by the hero's own rows: matches with the enhanced copy
   // against matches with the other card as offered. Where the enhanced copy wins more, it scores above that card by
   // the gap, at the engine's scale (10 per win-rate point in ten). The tier term alone had a plain card one tier up
   // beat every enhanced card: enhanced Radiant Regeneration on Victor wins 54.6% of 6217, plain Indomitable 53.8%.
   // Over the 138 choices of the four logs to 12/08 it moves 5 calls, each to what the user did (107 to 112 as played).
-  // 0.5.7: both rates are shrunk first, and the 200-match minimum is gone. The plain card's row is pulled toward its
+  // Both rates are shrunk first. The plain card's row is pulled toward its
   // item's prior (WIN_PRIOR_MATCHES), the enhanced-only row toward the item's own shrunk rate on the hero
   // (ENHANCED_PRIOR_MATCHES), so a row of 150 matches counts for what 150 matches can say.
   const es = rules >= 6 ? input.analytics.enhanced_stats : null;
@@ -1673,8 +1653,7 @@ function baseCall(input: BrawlInput, grades: Map<number, string>, r: Reads, extr
       bestRank = rank;
     }
   }
-  // No re-roll call on a set with an unread card. Before 0.5.7 the engine's own re-roll numbers stand, worked out
-  // again from a moved best card. From 0.5.7 (rules 7) the re-roll's odds come from the game's own draw on the mod's
+  // No re-roll call on a set with an unread card. The re-roll's odds come from the game's own draw on the mod's
   // scores (freshDraw): re-roll when over half of re-rolls bring a better best card and the expected gain is above
   // what the re-roll is worth kept for the round's later sets.
   let reroll = !unsure && !!advice?.reroll;
@@ -1718,7 +1697,7 @@ function baseCall(input: BrawlInput, grades: Map<number, string>, r: Reads, extr
   const takeOk = !unsure || (best ? (best.score as number) > unknownCeiling(input, state, at) : false);
   const take = !reroll && takeOk && best ? best.slot : 0;
   for (const p of plates) p.look = reroll ? 'other' : take ? (p.slot === take ? 'take' : 'other') : 'plain';
-  // 0.5.7: a second card within CLOSE_CALL of the first is marked like it, and each names the other in its hover box
+  // A second card within CLOSE_CALL of the first is marked like it, and each names the other in its hover box
   let tie = 0;
   if (take && !unsure && rules >= 7) {
     const top = plates[take - 1];
@@ -1745,8 +1724,6 @@ function baseCall(input: BrawlInput, grades: Map<number, string>, r: Reads, extr
     expected: round2(expected),
   };
 }
-
-// ---- owned items ----------------------------------------------------------------------------------------------
 
 /** What the script reads off one filled slot of the owned grid. */
 export interface SlotRead {
@@ -1823,8 +1800,6 @@ export function unnamedLine(slots: SlotName[]): string {
   return `One owned item is not identified (${which}), so advice leaves it out. Hover it in your item grid to fix this`;
 }
 
-// ---- small reads ----------------------------------------------------------------------------------------------
-
 /** `ROUND 2` -> 2; 0 when it does not read. */
 export const roundOf = (text: string): number => {
   const m = /(\d+)/.exec(String(text || ''));
@@ -1850,13 +1825,12 @@ export interface PipState {
 /** What the three tiers of an ability cost, in ability points. */
 export const PILL_COST = [1, 2, 5];
 /**
- * The pills to mark: everything the round's ability points buy, not only the next purchase (0.5.2 marked just the
- * pills the game showed as affordable at that moment, so a tier 2 was never marked before its tier 1 was bought).
+ * The pills to mark: everything the round's ability points buy, not only the next purchase (so a tier 2 is marked
+ * before its tier 1 is bought).
  * The budget is the points the game has handed out by this round (`ap` per round: 6, 6, 5, 5, 10), less the cost of
  * the pills bought (in any order); when the game shows a pill as affordable now, the budget is at least that pill's
- * cost. Builds before 0.5.6 took the cost of the pills the hero's order buys by this round instead; that order
- * carries a point from round 2 to round 3, so in the 12/08 22:52 match round 2 marked 1:3 (5 points) and the sixth
- * point got its mark only after 1:3 was bought. The plan then
+ * cost. The budget is not the cost of the pills the hero's order buys by this round: that order
+ * carries a point from round 2 to round 3, which left the sixth point unmarked until 1:3 was bought. The plan
  * buys one pill at a time until no open pill fits: open is tier 1, or the tier above one bought or already in the
  * plan. The order is the hero's (bought pills skipped), or the model's ratings when `rate` is given (highest first;
  * it is asked again after each planned pill, with the plan so far). `state`: 12 entries, ability * 3 + tier - 1;
@@ -1911,7 +1885,7 @@ export function pipPlan(
 /** The points Street Brawl has handed out by the end of each round (6, 12, 17, 22, 32). */
 export const AP_SUMS = /* @__PURE__ */ (() => AP_PER_ROUND.map((_, i) => AP_PER_ROUND.slice(0, i + 1).reduce((a, x) => a + x, 0)))();
 /**
- * 0.5.13: a full ability order as five sets. `pills` are the 12 pills in the order bought (ability * 3 + tier - 1); a
+ * A full ability order as five sets. `pills` are the 12 pills in the order bought (ability * 3 + tier - 1); a
  * pill belongs to the first round whose summed points (AP_SUMS) cover the summed cost up to and including it. The
  * answer is the round (1 to 5) per pill, the form `SlimData.orders` carries; null unless every pill is there once and
  * the points cover them.
@@ -1929,7 +1903,7 @@ export function roundsOfOrder(pills: number[], sums: readonly number[] = AP_SUMS
   return out;
 }
 /**
- * 0.5.13: the marks from a hero's most common high-elo order (`rounds`: the round per pill, as `roundsOfOrder` gives).
+ * The marks from a hero's most common high-elo order (`rounds`: the round per pill, as `roundsOfOrder` gives).
  * The order is walked round by round, inside a round by cost and then by slot; pills already bought are skipped; each
  * pill is marked while the points on hand cover it (and its lower tier is bought or marked), and the walk stops at the
  * first pill that does not fit. The points on hand are `pipPlan`'s budget.
@@ -1956,7 +1930,7 @@ export function orderPlan(rounds: number[], round: number, state: PipState[] | n
 
 /**
  * The bonus item a tooltip names. The bonus picture gives a script nothing, but the game's own item tooltip names
- * the bonus item while the cursor is on the picture (0.5.1 match, draft 20: "Healing Booster" shown over the Spirit
+ * the bonus item while the cursor is on the picture (in one draft, "Healing Booster" shown over the Spirit
  * Rend card, and Healing Booster was the item received). `tip` is the name the tooltip shows while a card with a
  * bonus is hovered: it is the bonus when it is an item that can be drafted, none of the three cards, and not owned.
  */
@@ -1976,8 +1950,6 @@ export function pillsFor(pills: number[] | null, round: number): { ability: numb
   });
   return out;
 }
-
-// ---- imbue ----------------------------------------------------------------------------------------------------
 
 /** One ability an imbue item was put on: its place on the bar (1 to 4), matches and wins. */
 export interface ImbueStat {

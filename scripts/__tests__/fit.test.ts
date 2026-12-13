@@ -30,7 +30,7 @@ const card = (key: string, x: Partial<Record<number, number>> = {}): FitCard => 
 };
 const set = (m: number, hero: number, keys: string[], kept: number): FitSet => ({ m, hero, cards: keys.map((k) => card(k)), kept });
 
-test('made-up sets where one card is always kept: that card ranks first, on its hero and on a hero that never saw it (R2)', () => {
+test('made-up sets where one card is always kept: that card ranks first, on its hero and on a hero that never saw it', () => {
   const sets: FitSet[] = [];
   // hero 1 always keeps card 20 whatever stands beside it; hero 2 keeps 30 over 40
   for (let m = 1; m <= 40; m++) {
@@ -56,7 +56,7 @@ test('made-up sets where one card is always kept: that card ranks first, on its 
   assert.ok(Math.abs(fit(sets, 2).heroCard['1|20:0']) < Math.abs(fit(sets, 0.1).heroCard['1|20:0']));
 });
 
-test('an enhanced copy is a card of its own, and the strength on the hero outweighs the strength across heroes (R2)', () => {
+test('an enhanced copy is a card of its own, and the strength on the hero outweighs the strength across heroes', () => {
   const sets: FitSet[] = [];
   for (let m = 1; m <= 60; m++) {
     // the enhanced copy of 10 is kept over 20, the plain copy never
@@ -80,7 +80,7 @@ test('an enhanced copy is a card of its own, and the strength on the hero outwei
   assert.ok(theirs[1] > theirs[0]);
 });
 
-test('a context input that decides the kept card gets the weight; the per-card fit has no context (R2, R3, R8)', () => {
+test('a context input that decides the kept card gets the weight; the per-card fit has no context', () => {
   const r = rng(5);
   const sets: FitSet[] = [];
   // every set offers the same three cards; the kept one is the card with the highest first input
@@ -133,7 +133,7 @@ const y1Frac = (m: ReturnType<typeof fit>, sets: FitSet[]): { y1: number; se: nu
   return { y1: 100 * mean, se: 100 * Math.sqrt(v / hits.length) };
 };
 
-test('a fit on shuffled kept cards scores within 2 SE of 33.3 on Test, where the true fit is far above it (R6)', () => {
+test('a fit on shuffled kept cards scores within 2 SE of 33.3 on Test, where the true fit is far above it', () => {
   const fitSets = signal(1, 3000, 1);
   const testSets = signal(5000, 3000, 2);
   const real = y1Frac(fit(fitSets, 0.5), testSets);
@@ -148,7 +148,7 @@ test('a fit on shuffled kept cards scores within 2 SE of 33.3 on Test, where the
   assert.ok(Math.abs(blind.y1 - 100 / 3) <= 2 * blind.se, `${blind.y1} (SE ${blind.se})`);
 });
 
-test('the penalty is chosen on the newest 20% of Fit matches, the final fit uses them all, and no Test match may enter (R1, R4)', () => {
+test('the penalty is chosen on the newest 20% of Fit matches, the final fit uses them all, and no Test match may enter', () => {
   const sets = signal(1, 500, 3);
   const logs: string[] = [];
   const t = fitTable(sets, 501, 'now', (l) => logs.push(l));
@@ -216,7 +216,7 @@ const baseCall = (ids: (number | null)[], opts: { reroll?: boolean; enhanced?: b
 });
 const reads = (over: Partial<Reads> = {}): Reads => ({ hero: 1, enemies: [], cards: [], round: 2, choice: 1, rerolls: 1, owned: [], ...over });
 
-test("a card's context inputs: 0.5.8's rows as numbers, tier by round, tier by re-rolls left, owned items in its category (R3)", () => {
+test("a card's context inputs: the rule score's rows as numbers, tier by round, tier by re-rolls left, owned items in its category", () => {
   const c = baseCall([101, 202, 303], { enhanced: [false, true, false], nums: [nums({ winLift: 0.4, fit: 0.1 }), nums({ tier: 1 }), nums({ beats: 0.25 })] });
   const cards = cardsOf(reads({ round: 3, rerolls: 5, owned: [101, 103, 104, 7] }), c, info) as FitCard[];
   assert.deepEqual(
@@ -243,14 +243,14 @@ test("a card's context inputs: 0.5.8's rows as numbers, tier by round, tier by r
   assert.equal(named(cardsOf(reads({ rerolls: null }), c, info)![0])['a tier 1 card with no re-roll left'], 1);
   assert.equal(new Set(CONTEXT).size, CONTEXT.length);
   assert.equal(CONTEXT.length, ROW_KEYS.length + 20 + 12 + 1);
-  // an unread card, or one 0.5.8 did not score: no cards
+  // an unread card, or one the rule score did not score: no cards
   assert.equal(cardsOf(reads(), baseCall([101, null, 303]), info), null);
   assert.equal(cardsOf(reads(), baseCall([101, 202, 303], { nums: [nums({}), undefined, nums({})] }), info), null);
   // a set of one card is read, so the scorer can take it
   assert.equal(cardsOf(reads(), baseCall([101]), info)?.length, 1);
 });
 
-test("the fitted call: the highest utility first, a second card within 0.10 of fitted probability, 0.5.8's rows and re-roll call kept (R5, R11)", () => {
+test("the fitted call: the highest utility first, a second card within 0.10 of fitted probability, the rule score's rows and re-roll call kept", () => {
   const model = fit([set(1, 1, ['101:0', '202:0', '303:0'], 0)], 0.5, false);
   // utilities by hand: 303 first, 202 close behind, 101 far behind
   model.heroCard = {};
@@ -269,7 +269,7 @@ test("the fitted call: the highest utility first, a second card within 0.10 of f
     c.plates.map((x) => x.look),
     ['other', 'take', 'take'],
   );
-  // 0.5.8's rows stay on the plates under the two new ones, and its plates are not changed
+  // the rule score's rows stay on the plates under the two new ones, and its plates are not changed
   assert.deepEqual(
     c.plates.map((x) => x.rows.slice(2)),
     a.plates.map((x) => x.rows),
@@ -285,7 +285,7 @@ test("the fitted call: the highest utility first, a second card within 0.10 of f
   // a second card further than 0.10 behind is not named
   model.card['202:0'] = 0;
   assert.equal((callFitted(model, reads(), a, info) as Call).tie, 0);
-  // 0.5.8 calls a re-roll: 0.5.9 calls it too, names no card to take and no second card, and the utilities still rank
+  // the rule score calls a re-roll: the fitted call does too, names no card to take and no second card, and the utilities still rank
   model.card['202:0'] = 1;
   const rr = callFitted(model, reads(), baseCall([101, 202, 303], { reroll: true }), info) as Call;
   assert.deepEqual([rr.take, rr.tie, rr.reroll, rr.call, rr.gain, rr.chance], [0, 0, true, 're-roll', 1, 0.6]);
@@ -332,13 +332,13 @@ test('a replay set as the fit reads it: the kept card by its place among the car
   );
 });
 
-test('0.5.10: two more inputs against the best other card, pair terms for the enemy team and owned items, and the packed table reads back the same (R3, R12)', () => {
+test('two more inputs against the best other card, pair terms for the enemy team and owned items, and the packed table reads back the same', () => {
   const three = [1, 2, 3].map((k) => ({ name: `card ${k}` })) as unknown as Reads['cards'];
   const r = reads({ cards: three, enemies: [7, 8], owned: [105] });
   const a = baseCall([101, 202, 303]);
   const cards = pairedCardsOf(r, a, info) as FitCard[];
   assert.equal(cards[0].x.length, PAIRED_FIT_INPUTS);
-  // tiers 1, 2, 3 and 0.5.8 scores 3, 2, 1: each minus the best of the other two
+  // tiers 1, 2, 3 and the rule score 3, 2, 1: each minus the best of the other two
   assert.deepEqual(
     cards.map((c) => c.x.slice(-2)),
     [
@@ -360,7 +360,7 @@ test('0.5.10: two more inputs against the best other card, pair terms for the en
     heroCard: { '1|202:0': 0.25 },
     pair: { 'e7|202:0': 1.5, 'o105|303:0': -0.75, 'e9|101:0': 4 },
   };
-  // 101: 0.5 + 0.1 x 1; 202: 0.25 + 1.5 (enemy 7) - 0.1; 303: -0.75 (owned 105) - 0.2; enemy 9 is not in the match
+  // card 101: half plus 0.1 times 1; card 202: 0.25 plus 1.5 (enemy 7) minus 0.1; card 303: -0.75 (owned 105) minus 0.2; enemy 9 is not in the match
   const c = callFitted(model, r, a, info) as Call;
   assert.deepEqual(
     c.plates.map((p) => p.score),
@@ -372,7 +372,7 @@ test('0.5.10: two more inputs against the best other card, pair terms for the en
   const packed = packFit(model);
   assert.deepEqual(Object.keys(packed.enemy ?? {}), ['7', '9']);
   assert.deepEqual(unpackFit(JSON.parse(JSON.stringify(packed))), { ...model, mean: z, sd: model.sd, w: model.w });
-  // a 0.5.9 table has no pair lists and is read as before
+  // a table without pair lists is read as before
   const old = packFit({ ...model, pair: undefined });
   assert.equal(old.enemy, undefined);
   assert.equal(unpackFit(old).pair, undefined);

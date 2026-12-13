@@ -15,7 +15,7 @@ import { boundedOrder, isHigh, marksOf, waitBeforePost, HERO_GAMES_MIN, type Dem
 import { earlierFrom, readCaches, writeDrafts } from './drafts-read.ts';
 
 const API = 'https://api.deadlock-api.com/v1';
-/** R3: 2026-11-29 00:00 ET to 2026-12-07 00:00 ET (EST, UTC-5). */
+/** The old window's start: 2026-11-29 00:00 ET (EST, UTC-5). */
 export const FROM = Date.UTC(2026, 10, 29, 5) / 1000;
 export const TO = Date.UTC(2026, 11, 7, 5) / 1000;
 /** The fresh window starts where the old one ends. */
@@ -275,7 +275,7 @@ async function finish(m: number, job: string): Promise<DemoResult> {
   return { status: 'failed', job, error: `match ${m}: job ${job} still running after polling` };
 }
 
-/** R8: one demo query, never sent twice: a job in flight (pending.json) is polled, a query is sent only after the hour's count allows it. */
+/** One demo query, never sent twice: a job in flight (pending.json) is polled, a query is sent only after the hour's count allows it. */
 export async function demo(m: number, dir = DIR, deadline = Infinity): Promise<DemoResult> {
   const pending = join(dir, 'pending.json');
   if (existsSync(pending)) {
@@ -326,7 +326,7 @@ async function rank(dir: string, from: number, to: number): Promise<[number, num
   const partial = dir === FRESH_DIR && process.env.SBH_FRESH_PARTIAL === '1';
   const hs = partial ? cachedStats(dir) : await heroStats(dir, accounts, lo, hi);
   if (partial) log(`partial ranking: hero stats of ${accounts.filter((x) => hs.has(x)).length} of ${accounts.length} accounts, from the cache only`);
-  // R3 needs badges only where they can change the order: a match's qualifying count lies between its players marked by
+  // badges are needed only where they can change the order: a match's qualifying count lies between its players marked by
   // win rate with 10 or more earlier games (lo) and all its players with 10 or more earlier games (hi). Matches are read
   // from the highest hi down; once the SPARE-th best exact count (or lo) is over the next match's hi, no later match can
   // enter the first SPARE, so the rest need no badge.

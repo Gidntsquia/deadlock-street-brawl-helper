@@ -1,4 +1,4 @@
-// 0.5.9: the fitted table in the mod (rules 9), checked on a hero the data does not have.
+// the fitted table in the mod, checked on a hero the data does not have.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { badUiStrings } from '../../../scripts/patch.ts';
@@ -13,7 +13,7 @@ const empty = (): Fitted => ({
   heroCard: {},
 });
 
-/** As 0.5.9 showed the call: rules 9 (0.5.11's rules show signs and model rows, v0511.test.ts). */
+/** The call as the fitted table shows it, before signs and model rows (signs-and-rows.test.ts covers those). */
 const plainCall: typeof callFor = (...a) => withRules(9, () => callFor(...a));
 
 test('the packed table is the rounded one: values at ten-thousandths, enhanced copies apart, zero values left out', () => {
@@ -50,14 +50,14 @@ test('the packed table is the rounded one: values at ten-thousandths, enhanced c
   assert.deepEqual(packFit(back), p);
 });
 
-test("rules 9 on a made-up hero: the card with the highest fitted utility is taken, 0.5.8's rows stay under two new ones, and no table is 0.5.8's call", () => {
-  // 0.5.8 likes the first card best
+test("the fitted table on a made-up hero: the card with the highest fitted utility is taken, the rule score's rows stay under two new ones, and no table is the rule score's call", () => {
+  // the rule score likes the first card best
   const { input, ids, names } = madeUp((k, mean) => mean + [0.06, 0, -0.06][k]);
   const grades = gradesOf(full.tiers, input.items);
   const reads = draftOf(names);
   const ruled = withRules(8, () => callFor(input, grades, reads));
   assert.equal(ruled.take, 1);
-  // no table, or rules 8 with one: 0.5.8's call whole
+  // no table, or the plain rule score with one: the rule's call whole
   assert.deepEqual(plainCall(input, grades, reads), ruled);
   assert.deepEqual(plainCall(input, grades, reads, { fitted: null }), ruled);
   const m = empty();
@@ -100,7 +100,7 @@ test("rules 9 on a made-up hero: the card with the highest fitted utility is tak
     close.plates.map((p) => p.look),
     ['other', 'take', 'take'],
   );
-  // the context inputs count: a weight on the first input (0.5.8's first row) moves the cards by that row
+  // the context inputs count: a weight on the first input (the rule score's first row) moves the cards by that row
   const w = empty();
   w.w[0] = 1;
   const byRow = plainCall(input, grades, reads, { fitted: w });
@@ -111,8 +111,8 @@ test("rules 9 on a made-up hero: the card with the highest fitted utility is tak
   );
 });
 
-test("rules 9 keeps 0.5.8's re-roll call: no card to take, the utilities still on the plates", () => {
-  // three cards 0.5.8 scores low, with a re-roll left
+test("the fitted table keeps the rule's re-roll call: no card to take, the utilities still on the plates", () => {
+  // three cards the rule score rates low, with a re-roll left
   const { input, ids, names } = madeUp((_k, mean) => mean - 0.2);
   const grades = gradesOf(full.tiers, input.items);
   const reads = draftOf(names, 1);

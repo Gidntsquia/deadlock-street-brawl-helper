@@ -1,4 +1,4 @@
-// 0.5.14 (rules 14): the re-roll plate's box on the cards' scale. The call is 0.5.13's.
+// The re-roll plate's box on the cards' scale. The call is unchanged.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -75,7 +75,7 @@ function realDrafts(): Draft[] {
 const suggested = (c: Call) => c.plates.reduce((a, p) => ((p.score as number) > (a.score as number) ? p : a));
 
 test(
-  "rules 14 with the mod's table: 0.5.13's call and plates; best card now is the suggested card's row sum, and best plus gain is the expected best (R1, R2, R5)",
+  "the mod's table: the unchanged call and plates; best card now is the suggested card's row sum, and best plus gain is the expected best",
   { skip: !existsSync(FIT) },
   () => {
     const m = table();
@@ -88,10 +88,10 @@ test(
       const grades = gradesOf(full.tiers, input.items);
       const was = withRules(13, () => callFor(input, grades, reads, { fitted: m }));
       const c = callFor(input, grades, reads, { fitted: m });
-      // the pick, the close call, the re-roll rule with its numbers and every plate are 0.5.13's
+      // the pick, the close call, the re-roll rule with its numbers and every plate are unchanged
       assert.deepEqual([c.take, c.tie, c.reroll, c.call, c.gain, c.hold, c.chance], [was.take, was.tie, was.reroll, was.call, was.gain, was.hold, was.chance]);
       assert.deepEqual(c.plates, was.plates);
-      // 0.5.13's two numbers under their new names, in the call and in the log
+      // the two pool numbers under their new names, in the call and in the log
       assert.deepEqual([c.poolBest, c.poolExpected], [was.best ?? null, was.expected ?? null]);
       const log = draftLog(c);
       assert.deepEqual([log.poolBest, log.poolExpected], [was.best ?? undefined, was.expected ?? undefined]);
@@ -126,7 +126,7 @@ test(
         losses++;
         assert.match(lines[3], /^Gain −/);
       }
-      // the hold and the chance keep 0.5.13's values
+      // the hold and the chance keep their values
       assert.deepEqual(lines.slice(4), rerollLines(was).slice(4));
       for (const l of lines) assert.deepEqual(badUiStrings(`x = '${l}'`), [], l);
       // seeded: the same draft gives the same numbers
@@ -139,7 +139,7 @@ test(
 );
 
 test(
-  'the expected best is the mean, over the dealt re-rolls, of the highest plate score of each set scored as a draft of its own (R2)',
+  'the expected best is the mean, over the dealt re-rolls, of the highest plate score of each set scored as a draft of its own',
   { skip: !existsSync(FIT) },
   () => {
     const m = table();
@@ -173,7 +173,7 @@ test(
   },
 );
 
-test('the heading names the model score, and with no table the box is three lines: gain, hold and chance (R4)', () => {
+test('the heading names the model score, and with no table the box is three lines: gain, hold and chance', () => {
   assert.equal(REROLL_HEADING, 'Model score, as on the cards');
   const base: Call = { plates: [], take: 0, reroll: true, call: 're-roll', tie: 0, gain: 0.8, hold: 0.25, chance: 0.87 };
   const model = rerollLines({ ...base, best: -1.65, expected: -0.67, poolBest: 2.1, poolExpected: 2.9, deals: 600 });
@@ -197,7 +197,7 @@ test('the heading names the model score, and with no table the box is three line
   assert.deepEqual(rerollLines(null), []);
 });
 
-test('a real draft with no table: rules 14 keeps the rules-13 call and its box is the three lines (R4)', () => {
+test('a real draft with no table: the call is kept and its box is the three lines', () => {
   let seen = 0;
   for (const { input, reads } of realDrafts()) {
     const grades = gradesOf(full.tiers, input.items);
@@ -224,7 +224,7 @@ test('a real draft with no table: rules 14 keeps the rules-13 call and its box i
   assert.ok(seen >= 40, `${seen} drafts with re-roll numbers`);
 });
 
-test("the yardstick ran rules 14 beside rules 13 on every Test set: the same take, close call, re-roll call and plates; every box's best-now is the suggested plate's score (R5)", () => {
+test("the re-roll box change keeps, on every Test set, the same take, close call, re-roll call and plates; every box's best-now is the suggested plate's score", () => {
   const y = JSON.parse(readFileSync(join(ROOT, 'data', 'yardstick.json'), 'utf8'));
   assert.equal(y.rules14.sets, y.frozen.sets + y.fresh.sets);
   assert.deepEqual([y.rules14.take, y.rules14.tie, y.rules14.reroll, y.rules14.plates], [0, 0, 0, 0]);
@@ -233,7 +233,7 @@ test("the yardstick ran rules 14 beside rules 13 on every Test set: the same tak
 });
 
 test(
-  'the rule call is one call under rules 8 to 14, and a call built on it (callOn) is callFor, the rule call left as it was',
+  'the rule call is one call under every rules version, and a call built on it (callOn) is callFor, the rule call left as it was',
   { skip: !existsSync(FIT) },
   () => {
     const m = table();

@@ -162,10 +162,10 @@ test('the marks: badge 70, or 55% over 100 games; 10 earlier games on the hero b
   assert.equal(earlierGames([5, 9, 10, 11, 20], 11), 3);
 });
 
-test('the saved match: player, kept card, round and choice of every set, as read by hand (R10 to R14)', () => {
+test('the saved match: player, kept card, round and choice of every set, as read by hand', () => {
   const d = read();
   assert.equal(d.tickRate, TICKS_ASSUMED);
-  // R11: the median over paired sets with exactly one option bought of purchase time minus last tick / 64
+  // the median over paired sets with exactly one option bought of purchase time minus last tick / 64
   assert.equal(d.offset, 29.4765625);
   assert.equal(d.players.length, 8);
   for (const p of d.players) {

@@ -1,4 +1,4 @@
-// The 0.5.0 parts of the report: bonus pictures read, ability points marked that were buyable, what a tick costs
+// The report's mark parts: bonus pictures read, ability points marked that were buyable, what a tick costs
 // outside drafts, the build model's held-out agreement, Infernus's tier-4 ranks at both popularity weights and the
 // list of items the advice ranks far from where winners pick them.
 import { existsSync, readFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ import type { Line } from './report.ts';
 
 const json = (rel: string): any => (existsSync(join(ROOT, rel)) ? JSON.parse(readFileSync(join(ROOT, rel), 'utf8')) : null);
 
-/** `0.4.0` < `0.5.0`. */
+/** True for logs written before the ability marks existed. */
 export const beforeMarks = (v: string | undefined | null): boolean => {
   const [a, b] = String(v || '0.0.0')
     .split('.')
@@ -30,7 +30,7 @@ export interface MarkExtras {
   /** Pills marked (first pips line of each draft) and how many of them the game showed as buyable. */
   marked: number;
   buyable: number;
-  /** How buyable was told: the game's pill classes (0.5.0 logs) or the unlock order (older logs carry no class). */
+  /** How buyable was told: the game's pill classes or the unlock order (older logs carry no class). */
   buyableBy: string;
   /** Points bought (`SBH ability` lines) that were marked when bought. */
   boughtMarked: number;
@@ -66,7 +66,7 @@ export function markExtras(lines: Line[], images: Record<string, number[]>, item
     }
     if (!v || typeof v !== 'object') continue;
     if (l.kind === 'draft' && Array.isArray(v.cards))
-      // a redraw of the same draft counts too: the tooltip names a bonus item only once the cursor is on its picture (0.5.3)
+      // a redraw of the same draft counts too: the tooltip names a bonus item only once the cursor is on its picture
       v.cards.forEach((c: any, i: number) =>
         (c.bonus ?? []).forEach((b: any, k: number) => {
           const it = b.src ? itemByImage(images, items, b.src) : null;
@@ -79,8 +79,8 @@ export function markExtras(lines: Line[], images: Record<string, number[]>, item
     else if (l.kind === 'pips' && Array.isArray(v.where) && Array.isArray(v.want) && !v.retry && !counted.has(v.draft)) {
       counted.add(v.draft);
       out.marked += v.where.length;
-      // 0.5.2: at a draft the game shows no pill as buyable yet; the marks are then the next open points in order
-      // 0.5.3: the marks are the whole round's plan, so a pill above a marked one counts the same way
+      // at a draft the game shows no pill as buyable yet, and the marks are the whole round's plan, so the marks are the next
+      // open points in order and a pill above a marked one counts the same way
       const openOnly = typeof v.state === 'string' && Array.isArray(v.buyable) && (!v.buyable.length || v.plan === true);
       for (const w of v.where) {
         if (openOnly) {
@@ -106,7 +106,7 @@ export function markExtras(lines: Line[], images: Record<string, number[]>, item
         newMs += v.hiddenMs ?? 0;
         newS += v.hiddenS ?? 0;
       } else if (v.round === '' && t !== null && lastAt !== null && beforeMarks(version)) {
-        // 0.4.0: no hidden count; the span before the first round label is all outside drafts (panel hidden)
+        // old logs have no hidden count; the span before the first round label is all outside drafts (panel hidden)
         oldTicks += v.steps;
         oldMs += v.steps * v.avgMs;
         oldS += (t - lastAt) / 1000;
@@ -155,7 +155,7 @@ export function modelLines(): string[] {
 
 /**
  * Items of one tier for a hero, best first, by the engine's base score at popularity weight `w`, less `share` of the
- * popularity that neither wins nor the kit back (0: the rule of builds before 0.5.1, none).
+ * popularity that neither wins nor the kit back (0: no such rule).
  */
 export function advisedRanks(full: FullData, hero: number, tier: number, w: number, share = 0): { id: number; name: string; base: number }[] {
   const input = fullInput(full, hero);
@@ -174,7 +174,7 @@ export function advisedRanks(full: FullData, hero: number, tier: number, w: numb
 export const currentRanks = (full: FullData, hero: number, tier: number) => advisedRanks(full, hero, tier, POPULARITY_WEIGHT, UNBACKED_SHARE);
 
 export const INFERNUS = 1;
-/** Infernus's tier-4 items ranked as 0.4.0 (weight 1.0), 0.5.0 (0.5) and the current build (0.2, less unbacked popularity) ranks them, side by side (R11). */
+/** Infernus's tier-4 items ranked at full popularity weight, at half of it and as the current build ranks them (a fifth, less unbacked popularity), side by side. */
 export function infernusTable(full: FullData): string[] {
   const one = advisedRanks(full, INFERNUS, 4, 1.0);
   const half = advisedRanks(full, INFERNUS, 4, 0.5);
@@ -198,7 +198,7 @@ export interface Gap {
 }
 /**
  * Per hero and tier, the items whose advised rank (the current build's) and winners' pick rank differ by 5 places or
- * more (R12). Winners in the top quarter by badge when the data has a badge, else every winner.
+ * more. Winners in the top quarter by badge when the data has a badge, else every winner.
  */
 export function gapList(full: FullData): { gaps: Gap[]; basis: string } {
   const wp = json('data/winner-picks.json');

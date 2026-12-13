@@ -83,8 +83,8 @@ export type AppCall = (reads: Reads, version?: string) => { call: string; scores
 let full: FullData | null = null;
 let model: ModelFile | null | undefined;
 /**
- * The engine as the build that wrote the log ran it: before 0.5.0 at popularity weight 1.0 with no build fit or bonus
- * picture; from 0.5.0 at 0.5 with the model the mod carries and the pictures. So old logs still compare like for like.
+ * The engine as the build that wrote the log ran it: old builds at popularity weight 1.0 with no build fit or bonus
+ * picture, later ones at half that with the model the mod carries and the pictures. So old logs still compare like for like.
  */
 export const appEngine: AppCall = (reads, version) => {
   full ??= fullData();
@@ -97,14 +97,12 @@ export const appEngine: AppCall = (reads, version) => {
     if (model === undefined) model = existsSync(join(ROOT, 'data', 'model.json')) ? JSON.parse(readFileSync(join(ROOT, 'data', 'model.json'), 'utf8')) : null;
     slim ??= slimData(full);
     const v5 = /^0\.5\.(\d+)/.exec(String(version));
-    // the enhanced win-rate rule came with 0.5.6; the win term under the hero's average, shrunk rates and ties with 0.5.7;
-    // the rows weighed by the merged setting with 0.5.8; the cards ordered by the fitted table with 0.5.9, by 0.5.10's table from 0.5.10
+    // the log's version picks the rules it ran under: each rules number added its own rows (enhanced win-rate rule, win term under the
+    // hero's average, merged setting weights), then the fitted table (an older one, then the current one)
     const minor = v5 ? Number(v5[1]) : 99;
     const call = () => callFor(input, grades, reads, { model, images: slim!.images, fitted: minor < 9 ? null : shipped(minor === 9 ? 9 : 10) });
-    // 0.5.11 shows the same call as signs and model rows (rules 11): a 0.5.10 log is replayed under rules 10; 0.5.12 shows
-    // the hero's letter and other hover rows (rules 12): a 0.5.11 log is replayed under rules 11; 0.5.13 shows three hover
-    // rows (rules 13): a 0.5.12 log is replayed under rules 12; 0.5.14 puts the re-roll box on the cards' scale (rules 14):
-    // a 0.5.13 log is replayed under rules 13
+    // later builds only changed the display (signs and model rows, hero letters, three hover rows, re-roll box on the
+    // cards' scale), so a log is replayed under the rules of the build that wrote it
     const run = () =>
       minor < 14
         ? withRules(
@@ -112,7 +110,7 @@ export const appEngine: AppCall = (reads, version) => {
             call,
           )
         : call();
-    // 0.5.0 halved the popularity weight; the unbacked-popularity rule came with 0.5.1; 0.5.2 has popularity 0.2, build fit 0.25
+    // the first builds differ in popularity weight and build fit weight, and the unbacked-popularity rule came in one build later
     const v = String(version);
     c = /^0\.5\.0\b/.test(v) ? withPopularity(0.5, run, 0, 0.5) : /^0\.5\.1\b/.test(v) ? withPopularity(0.5, run, 0.75, 0.5) : run();
   }
@@ -125,7 +123,7 @@ export const appEngine: AppCall = (reads, version) => {
 let plainFit: Fitted | null | undefined;
 let fitNow: Fitted | null | undefined;
 /**
- * The fitted table a build carries: under rules 9 the 0.5.9 table (data/fit-059.json), from rules 10 the one this
+ * The fitted table a build carries: the older table (data/fit-059.json) for the older rules, else the one this
  * checkout's mod carries (the slimmed data: data/fit-0510.json when it exists); null when there is none.
  */
 function shipped(rules: Rules = 14): Fitted | null {
@@ -139,7 +137,7 @@ function shipped(rules: Rules = 14): Fitted | null {
   }
   return fitNow;
 }
-/** A draft under the rules of 0.5.6 to 0.5.14 (6 to 14), with this checkout's data, model, pictures and fitted table. */
+/** A draft under any of the replayable rules, with this checkout's data, model, pictures and fitted table. */
 export const callAs: CallAs = (reads: Reads, rules: Rules): Call | null => {
   const rule = withRules(rules, () => ruleAs(reads));
   return rule && callOnAs(reads, rules, rule);
@@ -152,7 +150,7 @@ function sideOf(reads: Reads): { input: NonNullable<ReturnType<typeof fullInput>
   slim ??= slimData(full);
   return { input, grades: gradesOf(full.tiers, input.items), extras: { model, images: slim.images } };
 }
-/** The rule call of a draft (`ruleCall` in core.ts) with this checkout's data: under rules 8 and up it is one call. */
+/** The rule call of a draft (`ruleCall` in core.ts) with this checkout's data; it is one call for every rules number that has it. */
 export function ruleAs(reads: Reads): Call | null {
   const s = sideOf(reads);
   return s && ruleCall(s.input, s.grades, reads, s.extras);
@@ -162,11 +160,11 @@ export function callOnAs(reads: Reads, rules: Rules, rule: Call): Call | null {
   const s = sideOf(reads);
   return s && withRules(rules, () => callOn(s.input, s.grades, reads, { ...s.extras, fitted: rules >= 9 ? shipped(rules) : null }, rule));
 }
-/** 0.5.9's call as the mod makes it: the fitted table on 0.5.8's rows; null before npm run qualifying. */
+/** The call with the older fitted table, as the mod makes it: that table on the base rows; null before npm run qualifying. */
 export const callAs059: Call059 = (reads) => (shipped(9) ? callAs(reads, 9) : null);
-/** The match the 0.5.7 plan started from: Solomon, where enhanced Vampiric Burst was called over Witchmail. */
+/** The match whose draft called enhanced Vampiric Burst over Witchmail (Solomon). */
 export const WITCHMAIL_DRAFT = { log: 'console-2026-12-08-2328.log', draft: 16 };
-/** The draft the 0.5.8 plan started from: the same match, where 0.5.7 called a re-roll on Prism Blast. */
+/** The same match's draft where a re-roll was called on Prism Blast. */
 export const PRISM_DRAFT = { log: 'console-2026-12-08-2328.log', draft: 15 };
 
 /** One imbue suggestion the mod made: the item, the ability, and how the item did on each of the hero's abilities. */
@@ -208,7 +206,7 @@ export interface DraftRow {
   rerolls: number | null;
   owned: number[];
   mod: string;
-  /** The card the mod marked beside the one to take (0.5.7, a close call); '' when none. */
+  /** The card the mod marked beside the one to take (a close call); '' when none. */
   modTie: string;
   nowTie: string;
   modScores: (number | null)[];
@@ -216,7 +214,7 @@ export interface DraftRow {
   appScores: (number | null)[];
   same: boolean;
   ms: number;
-  /** Ms from the third card's reveal to the plates; null when the line carries none (0.3.0, or no reveal seen). */
+  /** Ms from the third card's reveal to the plates; null when the line carries none (old logs, or no reveal seen). */
   revealMs: number | null;
   /** What the build that runs this report calls for the same draft, and its scores. */
   now: string;
@@ -237,7 +235,7 @@ export interface Analysis {
   diag: { kind: string; at: string; text: string }[];
   /** The version of the last `start` line. */
   version: string;
-  /** 0.5.0: bonus pictures, buyable points, cost outside drafts. */
+  /** Bonus pictures, buyable points, cost outside drafts. */
   extra: MarkExtras;
 }
 /**
@@ -552,7 +550,7 @@ export function pipVerdict(a: Analysis): string {
 }
 const cell = (s: string): string => s.replace(/\|/g, '/').replace(/\n/g, ' ');
 /** REPORT.md: the verdict lines, then every draft. */
-/** 0.5.10's new logit on a logged draft (build/train/fit-0510.json); a null call without the fit or for an unread card. */
+/** The new logit on a logged draft (build/train/fit-0510.json); a null call without the fit or for an unread card. */
 function callAs0510(): Call059 {
   const f = readPairedFit();
   if (!f) return () => null;
@@ -567,7 +565,7 @@ function callAs0510(): Call059 {
   };
 }
 /**
- * The High-elo drafts screens (plan R15) and the date of the yardstick run they show. The log the plan names may be kept
+ * The High-elo drafts screens and the date of the yardstick run they show. The log they name may be kept
  * only under plans/ (gitignored); its drafts 1 and 8 are read from there then.
  */
 export function highElo(

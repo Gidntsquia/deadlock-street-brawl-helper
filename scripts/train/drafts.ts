@@ -1,16 +1,15 @@
-// Pure parts of the high-elo drafts: the marks, the demo rows read into sets, each pawn paired with its player (plan R10),
-// game time (R11), the kept card (R12), choice and round (R13), the re-roll mark (R14) and the time to pick. No network
-// here; scripts/train/drafts-fetch.ts fetches, scripts/train/drafts-read.ts rebuilds the drafts file from the caches and
-// scripts/train/yardstick.ts measures.
+// Pure parts of the high-elo drafts: the marks, the demo rows read into sets, each pawn paired with its player, game
+// time, the kept card, choice and round, the re-roll mark and the time to pick. No network here; drafts-fetch.ts fetches,
+// drafts-read.ts rebuilds the drafts file from the caches and yardstick.ts measures.
 
-/** R1: badge 70 or more from /v1/players/rank. */
+/** Badge 70 or more from /v1/players/rank. */
 export const BADGE_MIN = 70;
-/** R1: or a Street Brawl win rate of 55% or more over 100 or more games. */
+/** Or a Street Brawl win rate of 55% or more over 100 or more games. */
 export const WR_MIN = 0.55;
 export const WR_GAMES_MIN = 100;
-/** R2: 10 or more earlier Street Brawl games on the hero. */
+/** 10 or more earlier Street Brawl games on the hero. */
 export const HERO_GAMES_MIN = 10;
-/** R7: ticks per second when the result has no tick-rate column. */
+/** Ticks per second when the result has no tick-rate column. */
 export const TICKS_ASSUMED = 64;
 /** The id a pawn shows while no draft is open. */
 export const NO_DRAFT = 0xffffffff;
@@ -24,7 +23,7 @@ export function marksOf(badge: number | null | undefined, games: number, wins: n
 }
 export const isHigh = (m: Marks): boolean => m.badge || m.wr;
 
-/** R2: Street Brawl match ids on the hero below this match's id. */
+/** Street Brawl match ids on the hero below this match's id. */
 export function earlierGames(heroMatches: number[] | undefined, matchId: number): number {
   let n = 0;
   for (const id of heroMatches ?? []) if (id < matchId) n++;
@@ -59,7 +58,7 @@ export interface DemoRow {
 
 export type RerollMark = 'yes' | 'no';
 
-/** One offered set of one pawn, with the marks of plan R10 to R14 filled in by `readMatch`. */
+/** One offered set of one pawn, with the marks filled in by `readMatch`. */
 export interface DraftSet {
   /** Round of the replay (a pawn's draft rows run tick after tick inside a round), 1 first, shared by all pawns. */
   r: number;
@@ -75,17 +74,17 @@ export interface DraftSet {
   s: number;
   /** The set's options went to zero under the same id after it (the game clearing a set once a card is taken). */
   z: boolean;
-  /** R13: choice in the round, 4 - rr (the zero-id rr 3 set, an unscored choice 1, is not kept as a set). */
+  /** Choice in the round, 4 - rr (the zero-id rr 3 set, an unscored choice 1, is not kept as a set). */
   choice: number;
-  /** R13: the game round, the cluster of the player's draftable purchases that holds the kept purchase; null when unknown. */
+  /** The game round, the cluster of the player's draftable purchases that holds the kept purchase; null when unknown. */
   round: number | null;
-  /** R12: purchases credited to the set (an option bought in its window). */
+  /** Purchases credited to the set (an option bought in its window). */
   credit: number;
-  /** R12: the kept card, or null (`kept unknown`) when no option or two or more were bought in its window. */
+  /** The kept card, or null (`kept unknown`) when no option or two or more were bought in its window. */
   kept: number | null;
-  /** R12: game time of the kept purchase. */
+  /** Game time of the kept purchase. */
   kt: number | null;
-  /** R14. */
+  /** Re-roll mark; see `markRerolls`. */
   rer: RerollMark;
 }
 
@@ -97,7 +96,7 @@ export interface PawnSets {
 
 const allZero = (ids: number[]): boolean => ids.every((x) => x === 0);
 
-/** R7: a tick-rate column of the result, if one exists. */
+/** A tick-rate column of the result, if one exists. */
 export function tickRateOf(rows: DemoRow[]): { rate: number; assumed: boolean } {
   for (const r of rows) {
     for (const [k, v] of Object.entries(r)) {
@@ -195,13 +194,13 @@ export function setsOf(rows: DemoRow[], rate = TICKS_ASSUMED): PawnSets[] {
   return out;
 }
 
-/** R10: a pawn pairs with a player only on 3 or more distinct option ids bought. */
+/** A pawn pairs with a player only on 3 or more distinct option ids bought. */
 export const PAIR_MIN = 3;
 
 export type OutReason = 'no pawn' | 'pawn under 3' | 'pawn two ways' | 'no game time' | 'over 5 rounds';
 
 /**
- * R10: pawns and players paired by the assignment (one pawn per player) that matches the most distinct pawn option ids to
+ * Pawns and players paired by the assignment (one pawn per player) that matches the most distinct pawn option ids to
  * the players' purchases in all. A pawn whose player differs between best assignments (or is none in one of them), or
  * whose player holds under PAIR_MIN of its option ids, is left out. Returns each paired player's pawn, and why each other
  * player has none.
@@ -281,7 +280,7 @@ const median = (xs: number[]): number | null => {
 export type Purchase = [number, number, number, number];
 
 /**
- * R11: game time = tick / rate + the match's offset, the median over paired sets with exactly one option bought (anywhere
+ * Game time = tick / rate + the match's offset, the median over paired sets with exactly one option bought (anywhere
  * in the match) of that option's first purchase time minus the set's last tick / rate.
  */
 export function offsetOf(paired: { sets: DraftSet[]; items: Purchase[] }[], rate = TICKS_ASSUMED): number | null {
@@ -297,11 +296,11 @@ export function offsetOf(paired: { sets: DraftSet[]; items: Purchase[] }[], rate
   return median(xs);
 }
 
-/** R12: a set's window runs from its first tick to this many seconds after its last. */
+/** A set's window runs from its first tick to this many seconds after its last. */
 export const KEPT_AFTER_S = 10;
 
 /**
- * R12 on one player's sets, in place: each purchase of an option inside a set's window (first tick to KEPT_AFTER_S after
+ * Marks the kept card on one player's sets, in place: each purchase of an option inside a set's window (first tick to KEPT_AFTER_S after
  * its last, in game time) is credited to that set, to the later-opened set when it lies in two windows. The kept card is
  * the one option credited; none or two or more leave it unknown.
  */
@@ -333,7 +332,7 @@ export function creditSets(sets: DraftSet[], items: Purchase[], offset: number, 
   }
 }
 
-/** R14 on one player's sets (in tick order), in place: no purchase credited, then the next set of the replay round has other options at the same rr. */
+/** Marks re-rolls on one player's sets (in tick order), in place: no purchase credited, then the next set of the replay round has other options at the same rr. */
 export function markRerolls(sets: DraftSet[]): void {
   const key = (o: number[]): string => [...o].sort((a, b) => a - b).join();
   for (let i = 0; i < sets.length; i++) {
@@ -343,12 +342,12 @@ export function markRerolls(sets: DraftSet[]): void {
   }
 }
 
-/** R13: a player's draftable purchases split into rounds at gaps over this many seconds. */
+/** A player's draftable purchases split into rounds at gaps over this many seconds. */
 export const PURCHASE_GAP_S = 25;
-/** R13: a player with more rounds than this is left out. */
+/** A player with more rounds than this is left out. */
 export const ROUNDS_MAX = 5;
 
-/** R13: the clusters of a player's draftable purchase times, as [first, last] game times in order. */
+/** The clusters of a player's draftable purchase times, as [first, last] game times in order. */
 export function clustersOf(times: number[]): [number, number][] {
   const out: [number, number][] = [];
   for (const t of [...times].sort((a, b) => a - b)) {
@@ -374,7 +373,7 @@ export function clusterAt(clusters: [number, number][], t: number): number | nul
 }
 
 /**
- * R13 on one player's sets, in place: a set's round is the cluster number of its kept purchase. A set with no kept card
+ * Numbers the rounds on one player's sets, in place: a set's round is the cluster number of its kept purchase. A set with no kept card
  * takes the round of the nearest set of the same replay round that has one, else the cluster near its window's end.
  * Returns the number of clusters.
  */
@@ -413,12 +412,12 @@ export interface DraftPlayer {
   earlier: number;
   marks: Marks;
   high: boolean;
-  /** R2: high elo and 10 or more earlier games on this hero. */
+  /** High elo and 10 or more earlier games on this hero. */
   qual: boolean;
   pawn: number | null;
-  /** Why the player's sets are left out (R10, R11, R13); null when they are read. */
+  /** Why the player's sets are left out; null when they are read. */
   out: OutReason | null;
-  /** R13: the clusters of his draftable purchases. */
+  /** The clusters of his draftable purchases. */
   rounds: number;
   items: Purchase[];
   sets: DraftSet[];
@@ -432,7 +431,7 @@ export interface DraftMatch {
   win: number;
   tickRate: number;
   tickAssumed: boolean;
-  /** R11: game time = tick / tickRate + offset; null with no paired set of one option bought. */
+  /** Game time = tick / tickRate + offset; null with no paired set of one option bought. */
   offset: number | null;
   players: DraftPlayer[];
 }
@@ -444,7 +443,7 @@ export interface PlayerFacts {
   earlier: number;
 }
 
-/** The demo rows and metadata of one match read into its line (R10 to R14). */
+/** The demo rows and metadata of one match read into its line. */
 export function readMatch(
   match: { m: number; t: number; dur: number; win: number },
   players: MetaPlayer[],
@@ -504,16 +503,16 @@ export function readMatch(
   };
 }
 
-/** R3: matches with the most qualifying players first, the higher match id on a tie. */
+/** Matches with the most qualifying players first, the higher match id on a tie. */
 export function rankMatches(counts: { m: number; q: number }[]): { m: number; q: number }[] {
   return [...counts].sort((a, b) => b.q - a.q || b.m - a.m);
 }
 
 /**
- * R3 without every badge. Each match's qualifying count lies in [lo, hi]; `exactOf` reads badges for a batch and returns
+ * Picks the top matches without every badge. Each match's qualifying count lies in [lo, hi]; `exactOf` reads badges for a batch and returns
  * the exact counts. Matches are read from the highest hi down, in batches, until the n-th best count so far (or the
  * n-th highest lo, which no exact count falls under) is over the next hi: no match left can enter the first n. Returns
- * the first n by R3's order, and how many matches were read.
+ * the first n by the same order, and how many matches were read.
  */
 export async function boundedOrder(
   bounds: { m: number; lo: number; hi: number }[],
@@ -538,7 +537,7 @@ export async function boundedOrder(
   return { list: rankMatches(done).slice(0, n), read: done.length };
 }
 
-/** R8: how long to wait before the next demo query so that no hour holds more than `perHour` (and queries are `gap` ms apart). */
+/** How long to wait before the next demo query so that no hour holds more than `perHour` (and queries are `gap` ms apart). */
 export function waitBeforePost(posted: number[], now: number, perHour = 200, gap = 18500): number {
   const hour = 3600_000;
   const recent = posted.filter((t) => t > now - hour).sort((a, b) => a - b);

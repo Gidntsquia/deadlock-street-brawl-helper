@@ -15,7 +15,7 @@ const made = (n: number): XSet[] =>
     };
   });
 
-test('a pair term needs its sets, and carries what the card alone cannot (R3)', () => {
+test('a pair term needs its sets, and carries what the card alone cannot', () => {
   const sets = made(600);
   assert.equal(pairsOf(sets).length, 4);
   assert.equal(pairsOf(sets, 301).length, 0);
@@ -27,7 +27,7 @@ test('a pair term needs its sets, and carries what the card alone cannot (R3)', 
   assert.equal(y1X(fitX(sets, { l2: 0.5, inputs: 1, pairs: false }), sets) <= 100, true);
 });
 
-test('without pair terms the fit is the 0.5.9 scorer, and the penalty is chosen on the newest matches (R2)', () => {
+test('without pair terms the fit is the refit scorer, and the penalty is chosen on the newest matches', () => {
   const sets = made(500);
   const plain = fitX(sets, { l2: 2, inputs: 0, pairs: false });
   const old = fit(sets, 2, false);

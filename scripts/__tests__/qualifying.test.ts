@@ -2,11 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { movesOf, withRules, callFor, gradesOf, type Reads } from '../../src/draft/core.ts';
-import { baseScores } from '@app/src/brawl/engine';
-import { fullData, fullInput } from '../slim.ts';
 import type { DraftMatch, DraftPlayer, DraftSet } from '../train/drafts.ts';
-import { callPort } from '../train/port.ts';
 import { MIN_OFFERS, analyticsOf, buildTables, coverage, offersOf, pickRate, type HeroCounts, type Tables } from '../train/qualifying.ts';
 import { markWindow, metaPickOf } from '../train/qual-meta.ts';
 import type { GameFacts } from '../train/yardstick.ts';
@@ -50,7 +46,7 @@ const player = (hero: number, team: number, won: boolean, sets: DraftSet[], qual
 });
 const match = (m: number, players: DraftPlayer[]): DraftMatch => ({ m, t: 0, dur: 0, win: 0, tickRate: 64, tickAssumed: true, offset: 0, players });
 
-test('the tables by hand: qualifying Fit players only, offers on known or rerolled sets, enhanced copies apart, picks per player-match (R1 to R3)', () => {
+test('the tables by hand: qualifying Fit players only, offers on known or rerolled sets, enhanced copies apart, picks per player-match', () => {
   const ds = [
     // Fit match 1: hero 1 (won) keeps 10 then enhanced 20, rerolls once; the enemy hero 2 (lost) keeps 10; a
     // non-qualifying hero 3 keeps 30 and is never counted
@@ -100,7 +96,7 @@ test('the tables by hand: qualifying Fit players only, offers on known or reroll
   assert.equal(pickRate(t, 1, { id: 10, enhanced: false }), null);
 });
 
-test('with the metadata: offers from the Fit replays, every pick table and the winners from qualifying metadata below the first Test match (R1 to R3)', () => {
+test('with the metadata: offers from the Fit replays, every pick table and the winners from qualifying metadata below the first Test match', () => {
   const ds = [
     match(1, [player(1, 0, true, [set([10, 20, 30], 10, 64), set([10, 20, 40], 20, 192, 'no', [2, 6, 2])]), player(2, 1, false, [set([10, 20, 30], 30, 64)])]),
     match(5, [player(1, 0, true, [set([10, 20, 30], 10, 64)])]),
@@ -158,7 +154,7 @@ test('with the metadata: offers from the Fit replays, every pick table and the w
   assert.deepEqual([t.players, t.sets, t.metaPlayers, t.metaBefore], [2, 3, 2, 5]);
 });
 
-test('the metadata: who qualifies in a window match (badge or win rate, and 10 earlier games on the hero) and the join on match and hero (R1)', () => {
+test('the metadata: who qualifies in a window match (badge or win rate, and 10 earlier games on the hero) and the join on match and hero', () => {
   // match 100, team 0 wins. Accounts: 1 badge 70 with 10 earlier games on hero 11; 2 a 55% win rate over 100 games with
   // 11 earlier on hero 12 (9 before the window, 90 and 95 inside it; 120 comes after the match); 3 badge 70 with 9 earlier;
   // 4 badge 69 and 54% over 200; 5 and 6 both on hero 15 (cannot be joined)
@@ -221,7 +217,7 @@ const tables = (card: [number, number], item: [number, number]): Tables => ({
   },
 });
 
-test('the 50 rules: a pick rate from 50 offers, a win rate and every other table from 50 picks; under that no row (R4)', () => {
+test('the 50 rules: a pick rate from 50 offers, a win rate and every other table from 50 picks; under that no row', () => {
   assert.equal(MIN_OFFERS, 50);
   assert.equal(pickRate(tables([20, 49], [0, 0]), 1, { id: 10, enhanced: false }), null);
   assert.equal(pickRate(tables([20, 50], [0, 0]), 1, { id: 10, enhanced: false }), 0.4);
@@ -253,26 +249,12 @@ test('the 50 rules: a pick rate from 50 offers, a win rate and every other table
   assert.deepEqual(coverage(tables([20, 50], [30, 50])), { cards: 2, cardsRated: 2, items: 1, itemsRated: 1, pairsRated: 1, vsRated: 1, enhancedRated: 2 });
 });
 
-
-const full = fullData();
-const reads = (hero: number, names: string[], extra: Partial<Reads> = {}): Reads => ({
-  hero,
-  enemies: [],
-  cards: names.map((name) => ({ name, enhanced: false })),
-  round: 2,
-  choice: 1,
-  rerolls: 1,
-  owned: [],
-  ...extra,
-});
-
-
-test("the qualifying tables read no table of players at large: the port and the table builder name no analytics file or data/model.json; only the fit step reads 0.5.8's rows", () => {
-  const FIT_STEP = '// 0.5.9: the fitted scorer, from the Fit replays';
+test("the qualifying tables read no table of players at large: the port and the table builder name no analytics file or data/model.json; only the fit step reads the rule score's rows", () => {
+  const FIT_STEP = '// The fitted scorer, from the Fit replays';
   for (const f of ['port.ts', 'qualifying.ts', 'qual-meta.ts']) {
     let text = readFileSync(join(import.meta.dirname, '..', 'train', f), 'utf8');
     if (f === 'qualifying.ts') {
-      // the fit of the fitted scorer takes 0.5.8's rows as inputs, so that step alone loads 0.5.8's data
+      // the fit of the fitted scorer takes the rule score's rows as inputs, so that step alone loads their data
       const [tables, fitStep] = text.split(FIT_STEP);
       assert.ok(fitStep, 'the fit step is marked');
       assert.match(fitStep, /fullData/);

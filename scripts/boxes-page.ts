@@ -1,11 +1,8 @@
-// 0.5.14's hover boxes on the drafts of a saved log, the ability orders of heroes, and the log's ability points replayed,
-// as pages a phone can show (report/boxes-0514/): one page per logged drawing of a draft (the three plates under rules 14, each with its
-// three-row box, and the re-roll box of every draft that has re-roll numbers, on the RE-ROLL THIS SET plate where a re-roll is
-// called) and one page per hero (the five sets of the most common high-elo order, data/ability-orders.json). Each draft
-// with a re-roll box prints its best-now line beside the suggested card's box total, the time rules 14 adds to the call
-// over rules 13 and the dealt re-rolls used. The replay walks the log's `SBH ability` lines by round and prints the marks
-// at the start of each round beside the points bought. It exits 1 when a best-now line is not the suggested card's total
-// or a round's marks are not its purchases. The game is not started; the fonts are the browser's.
+// Draws the hover boxes of a saved log's drafts and the heroes' ability orders as pages a phone can show (report/boxes-0514/).
+// One page per logged draft (the three plates with their three-row boxes, and the re-roll box where there is one), one page per hero
+// (the five sets of the most common high-elo order, data/ability-orders.json). Prints each draft's added ms and dealt re-rolls,
+// and replays the log's `SBH ability` lines by round, printing the marks at each round's start beside the points bought.
+// Exits 1 when a best-now line is not the suggested card's box total or a round's marks are not its purchases.
 //   npx tsx scripts/boxes-page.ts <saved log> [out dir] [hero names, comma separated]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';

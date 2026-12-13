@@ -1,4 +1,4 @@
-// 0.5.7: the win term under the hero's average, shrunk rates, close calls, and what the log lines carry.
+// The win term under the hero's average, shrunk rates, close calls, and what the log lines carry.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -49,7 +49,7 @@ test('draft 16 of the Solomon match: enhanced Vampiric Burst ends below Witchmai
   const was = withRules(6, () => callFor(input, grades, reads, opts));
   assert.equal(was.call, 'take Vampiric Burst');
   const now = withRules(7, () => callFor(input, grades, reads, opts));
-  // 0.5.8 takes 0.3 points per point of win rate under the average: Vampiric Burst stays under Witchmail
+  // the rule takes 0.3 points per point of win rate under the average: Vampiric Burst stays under Witchmail
   const v58 = callFor(input, grades, reads, opts);
   assert.ok((v58.plates[2].score as number) < (v58.plates[1].score as number), v58.plates.map((p) => p.score).join(' '));
   assert.ok(
@@ -111,7 +111,7 @@ test('no hero or item is named in the rule: on a made-up hero a tier-4 card 6 po
   for (let low = 0; low < 3; low++) {
     const { input, names } = madeUp((k, mean) => (k === low ? mean - 0.06 : mean + 0.002));
     const c = withRules(7, () => callFor(input, gradesOf(full.tiers, input.items), draftOf(names)));
-    // 0.5.8: the same card, at 0.3 points per point of win rate (three times 0.5.7's)
+    // the same card, at 0.3 points per point of win rate (three times the earlier weight)
     const ruled = callFor(input, gradesOf(full.tiers, input.items), draftOf(names));
     const s58 = ruled.plates.map((p) => p.score as number);
     assert.ok(s58[low] < Math.min(...s58.filter((_, k) => k !== low)), `${names[low]} ${s58.join(' ')}`);
@@ -136,7 +136,7 @@ test('no hero or item is named in the rule: on a made-up hero a tier-4 card 6 po
 });
 
 test('two cards 0.05 apart with no re-roll are both marked, each names the other, and the third dims', () =>
-  // under 0.5.7's rules, where a point of win rate under the mean is 10 score points in 100 (0.5.8 marks close calls the same way)
+  // under the earlier rules, where a point of win rate under the mean is 10 score points in 100 (the later rules mark close calls the same way)
   withRules(7, () => {
     // the first two cards sit under the hero's mean, where a point of win rate is a set number of score points: the
     // lower card's rate is stepped until the two scores are `gap` hundredths apart
@@ -171,7 +171,7 @@ test('two cards 0.05 apart with no re-roll are both marked, each names the other
     assert.ok(!tied.c.plates[2].notes.some((n) => n.startsWith('Close call')));
     // the log line names the other card
     assert.equal(draftLog(tied.c).tie, tied.names[tied.lo]);
-    // 0.5.6 marked one card
+    // an earlier build marked one card
     const was = withRules(6, () => callFor(tied.input, tied.g, draftOf(tied.names)));
     assert.equal(was.tie, 0);
     assert.equal(was.plates.filter((p) => p.look === 'take').length, 1);
@@ -252,7 +252,7 @@ test('the report replays a log under both builds: a pick, a re-roll, and either 
   );
   const p = asPlayed(all, callAs);
   assert.equal(p.choices, 2);
-  // draft 16: 0.5.6 called Vampiric Burst, this build does not; the player re-rolled
+  // draft 16: an earlier build called Vampiric Burst, this build does not; the player re-rolled
   const m = p.moved.find((x) => x.c.draft === 16)!;
   assert.equal(m.a.call, 'take Vampiric Burst');
   assert.notEqual(m.b.call, 'take Vampiric Burst');

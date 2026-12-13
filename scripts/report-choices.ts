@@ -1,4 +1,4 @@
-// 0.5.7 in the report: every saved log's choices replayed under the 0.5.6 scoring and under this build's, counted
+// Every saved log's choices replayed under an older scoring and under this build's, counted
 // against what the player did, the calls that moved, and one draft printed row by row.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -129,7 +129,7 @@ export interface Played {
   moved: { c: Choice; a: Call; b: Call }[];
   byLog: { log: string; version: string; hero: number; choices: number; a: number; b: number }[];
 }
-/** A build's name by its rules: 6 is 0.5.6, 7 is 0.5.7, 8 is 0.5.8. */
+/** A build's name by its rules number. */
 export const buildName = (r: Rules): string => `0.5.${r}`;
 export function asPlayed(all: Choice[], callAs: CallAs, rules: [Rules, Rules] = [6, 7]): Played {
   const p: Played = { rules, choices: 0, a: 0, b: 0, topA: 0, topB: 0, moved: [], byLog: [] };

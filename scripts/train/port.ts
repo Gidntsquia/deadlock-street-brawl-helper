@@ -1,8 +1,8 @@
-// 0.5.8's call (`callFor` in src/draft/core.ts under rules 8) with the rows the 0.5.8 setting changes taken from a
-// function, so 0.5.9 can keep every other part of it (the engine's rows on its own tables, the enhanced rule, the
+// The rule call (`callFor` in src/draft/core.ts) with the rows one setting changes taken from a
+// function, so the fitted scorer can keep every other part of it (the engine's rows on its own tables, the enhanced rule, the
 // build fit, the bonus pictures, the best card, the close call and the re-roll on the game's draw) while reading its
 // pick rate per card, enhanced copies apart. `moves(id, enhanced)` gives the rows a card's score moves by, each rounded
-// to hundredths on the plate as callFor does; their sum moves the card's worth on the re-roll scale too. With 0.5.8's
+// to hundredths on the plate as callFor does; their sum moves the card's worth on the re-roll scale too. With the rule's
 // own moves (`movesOf` in core.ts) this gives callFor's call: scripts/__tests__/score059.test.ts and the yardstick
 // check it on every set they score. Reads nothing itself: the data comes in `input` and `extras`.
 import { adviseDraft, ACTIVE_OVERFLOW_PENALTY, baseScores, unknownCeiling } from '@app/src/brawl/engine';
@@ -123,7 +123,7 @@ function bonusCents(
   return { cents, counted };
 }
 
-/** callFor under rules 8 with the setting's rows from `moves`; plates carry no tooltip rows. */
+/** callFor with the setting's rows from `moves`; plates carry no tooltip rows. */
 export function callPort(input: BrawlInput, r: Reads, moves: Moves, extras: Extras = {}): Call {
   const matched = r.cards.map((c) => itemByName(input.items, c.name));
   const cards: Offer[] = [];
@@ -151,7 +151,7 @@ export function callPort(input: BrawlInput, r: Reads, moves: Moves, extras: Extr
   const at = Math.min(3, Math.max(1, r.choice)) - 1;
   sets[at] = cards;
   const state = { round: r.round, owned: r.owned, enemies: r.enemies, sets };
-  // the ranking does not depend on the re-rolls left (the engine's own re-roll advice is not read under rules 8)
+  // the ranking does not depend on the re-rolls left (the engine's own re-roll advice is not read)
   const ranked = adviseDraft(input, { ...state, rerollsLeft: 0 }).sets[at] ?? [];
   const pool = new Map<Plate, number>();
   const rankOf = new Map<Plate, number>();
@@ -188,7 +188,7 @@ export function callPort(input: BrawlInput, r: Reads, moves: Moves, extras: Extr
     pool.set(p, ro.score - ro.parts.synergy - ro.parts.counter - ro.parts.upgrade + (p.bonus ?? 0) + winCents / 100);
     rankOf.set(p, ranked.indexOf(ro));
   }
-  // the enhanced rule of 0.5.6 as 0.5.7 shrinks it
+  // the enhanced rule, shrunk as the engine does
   const es = input.analytics.enhanced_stats;
   if (es && !unsure) {
     const rate = (p: Plate): number | null => {

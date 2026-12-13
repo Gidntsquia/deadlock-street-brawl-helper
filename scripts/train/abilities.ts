@@ -1,4 +1,4 @@
-// npm run abilities: every hero's most common high-elo ability order, for the marks on the ability pills (0.5.13).
+// npm run abilities: every hero's most common high-elo ability order, for the marks on the ability pills.
 // Reads build/train/qual-meta.jsonl.gz (npm run qualifying:meta: the qualifying player-matches of the drafts window, no
 // account id) and writes data/ability-orders.json:
 //  - per hero, the order most players with all 12 points used. An order is five sets, one per round: a point belongs to

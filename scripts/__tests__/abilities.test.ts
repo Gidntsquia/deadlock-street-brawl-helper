@@ -1,4 +1,4 @@
-// npm run abilities (0.5.13): how the orders are counted, which of two tied orders leads, the 30-match cut, and the
+// npm run abilities: how the orders are counted, which of two tied orders leads, the 30-match cut, and the
 // file the mod carries.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -20,7 +20,7 @@ const add = (t: OrderTally, o: string, matches: number, wins: number): void => {
   for (let n = 0; n < matches; n++) t.add(order(o), n < wins);
 };
 
-test('orders are counted as five sets, and only from players with all 12 points (R11, R12)', () => {
+test('orders are counted as five sets, and only from players with all 12 points', () => {
   const t = new OrderTally();
   add(t, A, 3, 1);
   // the same sets in another order inside the rounds
@@ -35,7 +35,7 @@ test('orders are counted as five sets, and only from players with all 12 points 
   assert.deepEqual(setsOf(t.ranked()[0].rounds), [['1.1', '4.1', '1.2', '4.2'], ['2.1', '1.3'], ['4.3'], ['3.1', '2.2', '3.2'], ['2.3', '3.3']]);
 });
 
-test('two orders with the same count: more wins leads, then the one with the lower slots first (R12)', () => {
+test('two orders with the same count: more wins leads, then the one with the lower slots first', () => {
   const wins = new OrderTally();
   add(wins, A, 40, 18);
   add(wins, B, 40, 19);
@@ -53,7 +53,7 @@ test('two orders with the same count: more wins leads, then the one with the low
   assert.deepEqual(count.lead()!.rounds, roundsOfOrder(order(A)));
 });
 
-test('the cut: a leading order with 30 matches ships, with 29 the hero keeps the model marking (R13)', () => {
+test('the cut: a leading order with 30 matches ships, with 29 the hero keeps the model marking', () => {
   assert.equal(ORDER_MIN, 30);
   const under = new OrderTally();
   add(under, A, 29, 29);
@@ -64,7 +64,7 @@ test('the cut: a leading order with 30 matches ships, with 29 the hero keeps the
   assert.equal(new OrderTally().lead(), null);
 });
 
-test('rounds as played, for the agreement figure: a round counts once a later round was started or every point spent (R16)', () => {
+test('rounds as played, for the agreement figure: a round counts once a later round was started or every point spent', () => {
   const whole = roundsPlayed(order(A));
   assert.equal(whole.closed, 5);
   assert.deepEqual(
@@ -78,36 +78,32 @@ test('rounds as played, for the agreement figure: a round counts once a later ro
   assert.equal(roundsPlayed([]).closed, 0);
 });
 
-test(
-  "the file the mod carries: Solomon's five sets, every hero with an order or named as on the model's marking (R11, R13, R15, R16)",
-  { skip: !existsSync(ORDERS) },
-  () => {
-    const f = JSON.parse(readFileSync(ORDERS, 'utf8'));
-    const full = fullData();
-    const solomon = full.heroes.find((h: any) => h.name === 'Solomon');
-    // the plan's names for Solomon's four slots
-    const names = ['Bishop', 'Knight', 'Rook', 'Queen'];
-    const named = (f.heroes[String(solomon.id)].sets as string[][]).map((s) => s.map((p) => `${names[Number(p[0]) - 1]}${p[2]}`).join(' '));
-    assert.deepEqual(named, ['Bishop1 Queen1 Bishop2 Queen2', 'Knight1 Bishop3', 'Queen3', 'Rook1 Knight2 Rook2', 'Knight3 Rook3']);
-    const carried = abilityOrders();
-    for (const h of full.heroes) {
-      const o = f.heroes[String(h.id)];
-      assert.equal(!!o, !f.model.includes(h.name), h.name);
-      if (!o) continue;
-      assert.ok(o.matches >= ORDER_MIN && o.matches <= o.full && o.wins <= o.matches, h.name);
-      assert.deepEqual(carried[String(h.id)], o.rounds);
-      assert.equal(o.rounds.length, 12);
-      assert.deepEqual(setsOf(o.rounds), o.sets);
-    }
-    assert.equal(Object.keys(f.heroes).length + f.model.length, full.heroes.length);
-    // both shares on the later matches' rounds
-    const a = f.agreement;
-    assert.ok(a.rounds > 50000 && a.matches > 20000);
-    for (const s of [a.model, a.order]) assert.ok(s.share > 0 && s.share < 1 && Math.abs(s.hits / a.rounds - s.share) < 0.0001);
-    assert.equal(
-      a.byRound.reduce((n: number, r: { rounds: number }) => n + r.rounds, 0),
-      a.rounds,
-    );
-    assert.ok(existsSync(join(ROOT, 'data', 'ability-orders.json')));
-  },
-);
+test("the file the mod carries: Solomon's five sets, every hero with an order or named as on the model's marking", { skip: !existsSync(ORDERS) }, () => {
+  const f = JSON.parse(readFileSync(ORDERS, 'utf8'));
+  const full = fullData();
+  const solomon = full.heroes.find((h: any) => h.name === 'Solomon');
+  // the plan's names for Solomon's four slots
+  const names = ['Bishop', 'Knight', 'Rook', 'Queen'];
+  const named = (f.heroes[String(solomon.id)].sets as string[][]).map((s) => s.map((p) => `${names[Number(p[0]) - 1]}${p[2]}`).join(' '));
+  assert.deepEqual(named, ['Bishop1 Queen1 Bishop2 Queen2', 'Knight1 Bishop3', 'Queen3', 'Rook1 Knight2 Rook2', 'Knight3 Rook3']);
+  const carried = abilityOrders();
+  for (const h of full.heroes) {
+    const o = f.heroes[String(h.id)];
+    assert.equal(!!o, !f.model.includes(h.name), h.name);
+    if (!o) continue;
+    assert.ok(o.matches >= ORDER_MIN && o.matches <= o.full && o.wins <= o.matches, h.name);
+    assert.deepEqual(carried[String(h.id)], o.rounds);
+    assert.equal(o.rounds.length, 12);
+    assert.deepEqual(setsOf(o.rounds), o.sets);
+  }
+  assert.equal(Object.keys(f.heroes).length + f.model.length, full.heroes.length);
+  // both shares on the later matches' rounds
+  const a = f.agreement;
+  assert.ok(a.rounds > 50000 && a.matches > 20000);
+  for (const s of [a.model, a.order]) assert.ok(s.share > 0 && s.share < 1 && Math.abs(s.hits / a.rounds - s.share) < 0.0001);
+  assert.equal(
+    a.byRound.reduce((n: number, r: { rounds: number }) => n + r.rounds, 0),
+    a.rounds,
+  );
+  assert.ok(existsSync(join(ROOT, 'data', 'ability-orders.json')));
+});

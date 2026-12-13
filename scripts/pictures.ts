@@ -4,7 +4,7 @@
 //     one pair for every draft row the report counts (a draft's later redraws are rows too)
 //   report/pictures/bar-round-N.png   the ability bar after round N's last draft: of the 40 seconds after it, the
 //     frame with the most teal there (the pips show while Tab is held)
-//   report/pictures/draft-NN-compare.png  the same frame twice, side by side: left the 0.4.0 look (teal plates and
+//   report/pictures/draft-NN-compare.png  the same frame twice, side by side: left the old look (teal plates and
 //     ring), right the current look (game colours and font, the card to take ringed and its plate filled in the card's colour, the others dimmed)
 //   report/pictures/imbue-NN-<item>.png  the frame of each imbue suggestion; -picker when the picker logged it
 // The app's plates come from the app's own engine on the logged reads, placed by the app's own
@@ -27,7 +27,7 @@ const FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf';
 const TEAL = '0x2ec4b6';
 const BG = '0x101314';
 const GREY = '0x8a9092';
-/** 0.5.0: the game's colours (citadel_base_styles.css) and its oracle font from the install. */
+/** The game's colours (citadel_base_styles.css) and its oracle font from the install. */
 const OFF_BLACK = '0x10130D';
 const OFF_WHITE = '0xFFEFD7';
 const GOLD = '0xFFD277';
@@ -185,7 +185,7 @@ export function appFilter(call: Call, w: number, h: number): string {
   return f.join(',') || 'null';
 }
 
-/** The ffmpeg filter that draws the 0.5.0 look for `call`: `slots` gives each card's category (weapon, vitality, spirit). */
+/** The ffmpeg filter that draws the current look for `call`: `slots` gives each card's category (weapon, vitality, spirit). */
 /** `at`: seconds into the clip each card's drawing starts, for the README GIF (fades in over 0.3 s like the mod). */
 export function newFilter(call: Call, w: number, h: number, slots: string[], at?: number[]): string {
   const all: string[] = [];
@@ -210,7 +210,7 @@ export function newFilter(call: Call, w: number, h: number, slots: string[], at?
     if (take)
       for (let k = 1; k <= 6; k++)
         f.push(`drawbox=x=${x - 4 * k}:y=${y - 4 * k}:w=${e + 8 * k}:h=${e + 8 * k}:color=${col}@${(0.5 - k * 0.07).toFixed(2)}:t=4`);
-    // 0.5.2: a solid ring inside the light, and the advised plate filled with the card's colour
+    // a solid ring inside the light, and the advised plate filled with the card's colour
     if (take) f.push(`drawbox=x=${x - 5}:y=${y - 5}:w=${e + 10}:h=${e + 10}:color=${col}:t=5`);
     const gx = g.x;
     f.push(`drawbox=x=${gx}:y=${g.y}:w=${g.w}:h=${g.h}:color=${take ? col : OFF_BLACK + '@0.9'}:t=fill`);
@@ -227,7 +227,7 @@ export function newFilter(call: Call, w: number, h: number, slots: string[], at?
     const r = { x: Math.round(b.x0), y: Math.round(b.y0), w: Math.round(b.x1 - b.x0), h: Math.round(b.y1 - b.y0) };
     const sq = cardSquares(w, h)[1];
     const fs = Math.max(14, Math.round(sq.edge * 0.2));
-    // 0.5.2: a thick gold frame on the button and a filled gold plate half as tall again
+    // a thick gold frame on the button and a filled gold plate half as tall again
     const big = Math.round(fs * 1.5);
     const g = plateGeometry(sq.edge, r.x + r.w / 2, r.y, 1, 1, 'RE-ROLL THIS SET'.length * big * 0.7 - fs * 1.7);
     const gh = Math.round(g.h * 1.3);

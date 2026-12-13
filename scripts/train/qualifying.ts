@@ -1,15 +1,15 @@
-// Plan R1 to R4 and R10 (0.5.9): the tables 0.5.9 reads, counted from qualifying high-elo players only. A qualifying
+// The tables the fitted scorer reads, counted from qualifying high-elo players only. A qualifying
 // player is badge 70+, or a 55%+ win rate over 100+ games, with 10+ earlier games on the hero (`readMatch` in the replays,
 // npm run qualifying:meta in the metadata). Nothing from the first Test match on enters (the yardstick's split: the
 // newest 30% of build/train/drafts.jsonl.gz by match id). Counts per hero:
-//   cards  picked and offered per card, enhanced copies apart (R2), from the Fit replays: a set offers each of its
+//   cards  picked and offered per card, enhanced copies apart, from the Fit replays: a set offers each of its
 //          cards once when its kept card is known or it was rerolled; the kept card is the pick.
-//   items  wins and picks per item, either copy (R3), from every qualifying player-match of the drafts window's
+//   items  wins and picks per item, either copy, from every qualifying player-match of the drafts window's
 //          metadata below the first Test match (build/train/qual-meta.jsonl.gz): a pick is a player-match that owned
 //          the item (an owned draftable item is a drafted card: every kept card the replays read is owned).
-//   only, plain  the same split by the copy he owned (upgrade bits 3 or 1; no pooled rows: R3 counts a rate on the hero).
+//   only, plain  the same split by the copy he owned (upgrade bits 3 or 1; no pooled rows: a rate is counted on the hero).
 //   vs     per enemy hero on the other team, wins and picks per item.  pairs  two items both owned in the match.
-// The 50 rules (R4) are applied where the tables are read (`analyticsOf`, `pickRate`), so a hand count can be checked
+// The 50-count rules are applied where the tables are read (`analyticsOf`, `pickRate`), so a hand count can be checked
 // against every count. The build-fit model is retrained on the qualifying winners' ordered picks of the same metadata
 // (scripts/train/train-qual.py), for each hero with 50 or more such winners. Everything is written under build/train/
 // and holds no account id.  npm run qualifying
@@ -29,16 +29,16 @@ import { cardKey, rowsOf, tokensOf, type Facts, type GameFacts, type SetRow } fr
 export const QUALIFYING = join(ROOT, 'build', 'train', 'qualifying.json');
 export const QUAL_SEQS = join(ROOT, 'build', 'train', 'qual-seqs.json');
 export const PLAIN_MODEL_BUILD = join(ROOT, 'build', 'train', 'model-059.json');
-/** 0.5.9's fitted table, and the Fit sets it was fitted on (no account id). */
+/** The fitted table, and the Fit sets it was fitted on (no account id). */
 export const PLAIN_FIT_BUILD = join(ROOT, 'build', 'train', 'fit-059.json');
-/** The 0.5.9 table as the mod carries it (committed; no account id). */
+/** The shipped table as the mod carries it (committed; no account id). */
 export const FIT_DATA = join(ROOT, 'data', 'fit-059.json');
 export const FIT_SETS = join(ROOT, 'build', 'train', 'fit-sets.json.gz');
-/** R4: offers a hero-card needs for a pick rate. */
+/** Offers a hero-card needs for a pick rate. */
 export const MIN_OFFERS = 50;
-/** R4: picks a hero-item (or enhanced or plain copy, enemy, pair) needs for a win rate. */
+/** Picks a hero-item (or enhanced or plain copy, enemy, pair) needs for a win rate. */
 export const MIN_PICKS = 50;
-/** R4: qualifying Fit winners a hero needs for a build-fit model (train.py's rows: one winner's ordered picks). */
+/** Qualifying Fit winners a hero needs for a build-fit model (train.py's rows: one winner's ordered picks). */
 export const MIN_MODEL_ROWS = 50;
 
 /** Wins and picks. */
@@ -82,7 +82,7 @@ export function keptCard(r: SetRow): { id: number; enhanced: boolean } | null {
   return r.kept === null ? null : (r.cards.find((c) => c.id === r.kept) ?? null);
 }
 
-/** One player-match's picks into the tables that count picks (R3): item, kept copy, enemy, pair. */
+/** One player-match's picks into the tables that count picks: item, kept copy, enemy, pair. */
 function addPicks(h: HeroCounts, won: boolean, picked: Map<number, boolean>, enemies: number[]): void {
   const ids = [...picked.keys()].sort((a, b) => a - b);
   for (const id of ids) {
@@ -104,7 +104,7 @@ export interface MetaSource {
 }
 
 /**
- * Counts from the Fit matches' qualifying players (R1 to R3). Offers come from the replays' Fit sets. With `meta`, the
+ * Counts from the Fit matches' qualifying players. Offers come from the replays' Fit sets. With `meta`, the
  * tables that count picks (and the model's winners) come from every qualifying player-match of the metadata below
  * `meta.before`, the picks being his owned draftable items; without it, from the replays' kept cards. `seqs` gets each
  * qualifying winner's ordered picks per hero.
@@ -180,7 +180,7 @@ const rowsAt = (t: Record<string, WinPicks>, min = MIN_PICKS): { item_id: number
     .map(([k, [w, n]]) => ({ item_id: Number(k), wins: w, matches: n }));
 
 /**
- * R4: what the engine reads for a hero, from the counts with 50 or more picks only; every other hero-item has no row,
+ * What the engine reads for a hero, from the counts with 50 or more picks only; every other hero-item has no row,
  * so its rows give 0. No ability order (it feeds the pill panel, not a card's score).
  */
 export function analyticsOf(t: Tables, hero: number): BrawlAnalytics {
@@ -206,20 +206,20 @@ export function analyticsOf(t: Tables, hero: number): BrawlAnalytics {
         .map(([e, rows]) => [e, rowsAt(rows)] as const)
         .filter(([, rows]) => rows.length),
     ),
-    // no pooled rows: a pooled row mixes the card's picks on every hero, and R3 counts a rate on the hero
+    // no pooled rows: a pooled row mixes the card's picks on every hero, and the rate is counted on the hero
     enhanced_stats: { only: rowsAt(h.only), plain: rowsAt(h.plain), pooled_only: [], pooled_plain: [] },
   };
 }
 
-/** R2, R4: picks over offers of the card on the hero, enhanced copies apart; null under 50 offers. */
+/** Picks over offers of the card on the hero, enhanced copies apart; null under 50 offers. */
 export function pickRate(t: Tables, hero: number, c: { id: number; enhanced: boolean }): number | null {
   const v = t.heroes[String(hero)]?.cards[cardKey(c)];
   return v && v[1] >= MIN_OFFERS ? v[0] / v[1] : null;
 }
-/** Fit offers of the card on the hero (R11). */
+/** Fit offers of the card on the hero. */
 export const offersOf = (t: Tables, hero: number, c: { id: number; enhanced: boolean }): number => t.heroes[String(hero)]?.cards[cardKey(c)]?.[1] ?? 0;
 
-/** How many hero-cards and hero-items have a rate under the 50 rules (the plan's extras). */
+/** How many hero-cards and hero-items have a rate under the 50-count rules. */
 export function coverage(t: Tables): {
   cards: number;
   cardsRated: number;
@@ -250,7 +250,7 @@ export function readTables(file = QUALIFYING): Tables | null {
   return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Tables) : null;
 }
 
-/** The fits of 0.5.10 (no account id): models, the trees' scores on the Test sets, and the report's facts. */
+/** The fits (no account id): models, the trees' scores on the Test sets, and the report's facts. */
 export const PAIRED_FIT_BUILD = join(ROOT, 'build', 'train', 'fit-0510.json');
 const TREES_IN = join(ROOT, 'build', 'train', 'trees-in.json');
 const TREES_OUT = join(ROOT, 'build', 'train', 'trees-out.json');
@@ -264,7 +264,7 @@ export interface PairedFit {
   shuffles: XModel[];
   trees: { rounds: number; holdY1: number; bytes: number; packed?: number; scores: Record<string, number[]> };
 }
-/** 0.5.10's logit as the mod carries it; npm run yardstick writes it and keeps it only when its verdict ships it. */
+/** The logit as the mod carries it; npm run yardstick writes it and keeps it only when its verdict ships it. */
 export const PAIRED_FIT_DATA = join(ROOT, 'data', 'fit-0510.json');
 export async function writePairedFitData(f: PairedFit, before: number, file = PAIRED_FIT_DATA): Promise<void> {
   const { pairedFitData } = await import('./fit-pairs.ts');
@@ -274,11 +274,11 @@ export function readPairedFit(file = PAIRED_FIT_BUILD): PairedFit | null {
   return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as PairedFit) : null;
 }
 
-// 0.5.9: the fitted scorer, from the Fit replays
+// The fitted scorer, from the Fit replays
 
 /**
- * npm run qualifying: 0.5.10's fits from the Fit replays (below FIRST_TEST), and the trees (uv with LightGBM, offline).
- * data/fit-059.json, the shipped 0.5.9 table, is not written. SBH_TABLE_SWAP=1 also rebuilds the withdrawn tables.
+ * npm run qualifying: the fits from the Fit replays (below FIRST_TEST), and the trees (uv with LightGBM, offline).
+ * data/fit-059.json, the shipped table, is not written. SBH_TABLE_SWAP=1 also rebuilds the withdrawn tables.
  */
 async function main(): Promise<void> {
   const { gameFactsOf, readDrafts, DRAFTS, FRESH, FIRST_TEST } = await import('./yardstick.ts');
@@ -295,7 +295,7 @@ async function main(): Promise<void> {
   const g = gameFactsOf(full);
   const info = infoOf(full.items);
   const log = (l: string): void => console.log(`${etStamp(new Date())} ET  ${l}`);
-  // 0.5.8's rows do not depend on the re-rolls left, and without one its re-roll odds are not worked out
+  // the rule's rows do not depend on the re-rolls left, and without one its re-roll odds are not worked out
   const setsOf = (rows: SetRow[]): { key: string; s: X.XSet }[] =>
     rows.flatMap((r) => {
       const s = r.kept === null ? null : x.xSetOf(r, g, (reads) => callAs({ ...reads, rerolls: 0 }, 8), info);

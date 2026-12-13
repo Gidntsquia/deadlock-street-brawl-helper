@@ -103,7 +103,7 @@ test('a call has a take or a re-roll, plates in card order, and rows that sum to
     rerolls: 1,
     owned: [],
   };
-  // 0.5.8's rows, as the builds before 0.5.11 showed them (rules 11 puts a line above them, v0511.test.ts)
+  // the earlier rows, as the builds before the signs showed them (the signs put a line above them, signs-and-rows.test.ts)
   const c = withRules(10, () => callFor(input, grades, reads));
   assert.deepEqual(
     c.plates.map((p) => p.slot),

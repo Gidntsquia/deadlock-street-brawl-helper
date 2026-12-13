@@ -1,7 +1,7 @@
-// 0.5.9, the fitted scorer: a conditional logit over the cards of one offered set, fitted on qualifying players' Fit
+// The fitted scorer: a conditional logit over the cards of one offered set, fitted on qualifying players' Fit
 // replay sets with the kept card as the target. A card's utility is its strength on the hero plus its strength across
 // heroes plus weighted context inputs; an enhanced copy is a card of its own. The context inputs of a card are each of
-// 0.5.8's rows as a number (`Plate.nums` in src/draft/core.ts), its tier by the round, its tier by the re-rolls left,
+// the rule call's rows as a number (`Plate.nums` in src/draft/core.ts), its tier by the round, its tier by the re-rolls left,
 // and how many owned items share its category. One L2 penalty on every weight, chosen among L2_GRID by Y1 on the
 // newest 20% of Fit matches; the final fit then uses every Fit match. Nothing here reads a file: `fitTable` gets its
 // sets from the caller, which hands it Fit matches only (npm run qualifying, below the first Test match).
@@ -199,16 +199,16 @@ export interface FitTable {
   /** Y1 on the newest 20% of Fit matches of a fit on the older 80%, per penalty tried. */
   tried: { l2: number; y1: number; perCard: number }[];
   holdSets: number;
-  /** 0.5.9. */
+  /** The fit on every Fit set. */
   full: Model;
   /** The per-card fit: the same without context inputs. */
   perCard: Model;
-  /** 0.5.9's fit on the same sets with the kept cards shuffled, once per seed of SHUFFLE_SEEDS. */
+  /** The fit on the same sets with the kept cards shuffled, once per seed of SHUFFLE_SEEDS. */
   shuffles: Model[];
 }
 
 /**
- * R1 to R6: the penalty by Y1 on the newest 20% of the Fit matches, then the three fits on every set. Refuses a set
+ * The penalty by Y1 on the newest 20% of the Fit matches, then the three fits on every set. Refuses a set
  * from `before` (the first Test match) on.
  */
 export function fitTable(sets: FitSet[], before: number, made: string, log: (s: string) => void = () => {}, seeds = SHUFFLE_SEEDS): FitTable {
@@ -255,7 +255,7 @@ export function topWeights(m: Model, n = 5): { name: string; w: number }[] {
 }
 
 /**
- * What the mod carries of the fit (data/fit-059.json, written by npm run qualifying): the 0.5.9 table packed, and where
+ * What the mod carries of the fit (data/fit-059.json, written by npm run qualifying): the table packed, and where
  * it came from. No account id and no match beyond the newest fitted and the first Test one.
  */
 export interface FitFile {

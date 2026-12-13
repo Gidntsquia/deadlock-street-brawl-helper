@@ -1,4 +1,4 @@
-// 0.5.8: the rows' weights as a setting (Scoring in core.ts). Rules 8 with 0.5.7's setting must score as rules 7 did.
+// The rows' weights as a setting (Scoring in core.ts). The current rules with the earlier setting must score as the earlier rules did.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
@@ -28,7 +28,7 @@ const DRAFT_15: Reads = {
   ],
 };
 
-test("rules 8 with 0.5.7's setting gives every saved draft the scores, call and re-roll odds rules 7 gives", () => {
+test('the current rules with the earlier setting give every saved draft the scores, call and re-roll odds the earlier rules give', () => {
   // every sixth saved choice where the logs are kept (all of them take about a minute)
   const all = existsSync('logs') ? savedChoices('logs', parseLog).map((c) => c.reads) : [];
   const drafts = [DRAFT_15, ...all.filter((_, k) => k % 6 === 0)];
@@ -57,7 +57,7 @@ test("rules 8 with 0.5.7's setting gives every saved draft the scores, call and 
   assert.ok(n >= 1);
 });
 
-test('on a made-up hero, a plain card under rules 8 scores its tier plus each 0.5.7 row times the multiplier the setting gives it', () => {
+test('on a made-up hero, a plain card under the current rules scores its tier plus each earlier row times the multiplier the setting gives it', () => {
   const { input, ids } = madeUp((k, mean) => mean + [0.03, 0, -0.04][k]);
   const s: Scoring = { ...UNIT_SCORING, rows: { above: 1.7, below: 0.4, pick: -0.5, kit: 2, unbacked: 0.3 } };
   for (const id of ids) {
@@ -66,7 +66,7 @@ test('on a made-up hero, a plain card under rules 8 scores its tier plus each 0.
     const want = b.item.item_tier - 1 + (Object.keys(r) as (keyof Scoring['rows'])[]).reduce((a, k) => a + r[k] * s.rows[k], 0);
     const got = withScoring(s, () => b.base + scoreMove(input, id));
     assert.ok(Math.abs(got - want) < 1e-9, `${id}: ${got} against ${want}`);
-    // 0.5.7's setting: the rows at 1 give rules 7's score
+    // the earlier setting: the rows at 1 give the earlier score
     const unitScore = b.base + withScoring(UNIT_SCORING, () => scoreMove(input, id));
     assert.ok(Math.abs(unitScore - (b.item.item_tier - 1 + r.above + r.below + r.pick + r.kit + r.unbacked)) < 1e-9);
   }
