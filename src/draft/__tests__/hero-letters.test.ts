@@ -1,31 +1,19 @@
 // The plate's letter is the item's grade on the hero played, the hover rows open with that grade's
 // number and then hold only what the draft adds, and the call is unchanged.
+import { callForAs } from '../../../scripts/old-rules.ts';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ROOT } from '../../../scripts/lib.ts';
 import { badUiStrings } from '../../../scripts/patch.ts';
-import {
-  PAIRED_FIT_INPUTS,
-  HERO_GRADES,
-  HERO_INPUTS,
-  ROW_KEYS,
-  callFor,
-  draftLog,
-  gradesOf,
-  heroGradeAt,
-  heroRows,
-  heroTiersOf,
-  plateCells,
-  tipLines,
-  unpackFit,
-  utility,
-  withRules,
-  type FitCard,
-  type Fitted,
-  type Reads,
-} from '../core.ts';
+import { heroRows } from '../../../scripts/old-rules.ts';
+import { callFor } from '../call.ts';
+import { draftLog, plateCells, tipLines } from '../display.ts';
+import { type FitCard, type Fitted, PAIRED_FIT_INPUTS, unpackFit, utility } from '../fitted.ts';
+import { gradesOf } from '../items.ts';
+import { HERO_GRADES, HERO_INPUTS, heroGradeAt, heroTiersOf } from '../tiers.ts';
+import { type Reads, ROW_KEYS } from '../types.ts';
 import { fullInput } from '../../../scripts/slim.ts';
 import { draftOf, full, madeUp } from './madeup.ts';
 
@@ -120,7 +108,7 @@ test("a hero's letters from the mod's table: every held item ranked by H, ties b
         owned: [],
         seq: [],
       };
-      const c = withRules(8, () => callFor(input, grades, reads));
+      const c = callForAs(8, input, grades, reads);
       const nums = c.plates[0].nums!;
       let h = (m.heroCard[`${input.hero.id}|${row.id}:0`] ?? 0) + (m.card[`${row.id}:0`] ?? 0);
       for (const j of HERO_INPUTS) h += (m.w[j] * (nums[ROW_KEYS[j]] - m.mean[j])) / m.sd[j];
@@ -151,7 +139,7 @@ test('the tier row, then draft rows only, summing to the model score on 20,000 r
     const c: FitCard = { key, x: Array.from({ length: PAIRED_FIT_INPUTS }, () => around(2)), pairs: [`e3|${key}`, `e4|${key}`, `o9|${key}`] };
     // some cards at a tier number of exactly 0: the tier row stays
     const t = { grade: 'B', h: n % 50 === 0 ? 0 : around(2) };
-    const rows = heroRows(m, 7, c, 'Hero', t);
+    const rows = heroRows(m, 7, c, { ...t, name: 'Hero' });
     assert.equal(sumOf(rows), Math.round(utility(m, 7, c) * 100) + 0);
     assert.deepEqual(rows[0], { label: 'Hero tier B', cents: Math.round(t.h * 100) + 0 });
     assert.ok(rows.slice(1).every((r) => r.cents !== 0));
@@ -180,8 +168,8 @@ test('each input lands in the row the rows name: one weight at a time', () => {
     const m = zero();
     m.w[j] = 1;
     // the tier row carries the hero inputs: with the item's own number at their terms, nothing is left for the draft rows
-    if (HERO_INPUTS.includes(j)) assert.deepEqual(heroRows(m, 7, c, 'Hero', { grade: 'A', h: 2 }), [{ label: 'Hero tier A', cents: 200 }], `input ${j}`);
-    else assert.deepEqual(heroRows(m, 7, c, 'Hero', { grade: 'A', h: 0 }), [tier, { label: want(j), cents: 200 }], `input ${j}`);
+    if (HERO_INPUTS.includes(j)) assert.deepEqual(heroRows(m, 7, c, { name: 'Hero', grade: 'A', h: 2 }), [{ label: 'Hero tier A', cents: 200 }], `input ${j}`);
+    else assert.deepEqual(heroRows(m, 7, c, { name: 'Hero', grade: 'A', h: 0 }), [tier, { label: want(j), cents: 200 }], `input ${j}`);
   }
   assert.deepEqual([...HERO_INPUTS], [0, 1, 2, 5, 10]);
   // the intercepts: the plain item's are the tier row's, the enhanced copy's above them are the Enhanced row's
@@ -189,7 +177,7 @@ test('each input lands in the row the rows name: one weight at a time', () => {
   m.card = { '5:0': 0.25, '5:1': 0.75 };
   m.heroCard = { '7|5:0': 0.5, '7|5:1': 0.4 };
   m.pair = { 'e3|5:1': 1, 'o9|5:1': -2 };
-  assert.deepEqual(heroRows(m, 7, c, 'Hero', { grade: 'S', h: 0.75 }), [
+  assert.deepEqual(heroRows(m, 7, c, { name: 'Hero', grade: 'S', h: 0.75 }), [
     { label: 'Hero tier S', cents: 75 },
     { label: 'Enhanced', cents: 40 },
     { label: 'Vs enemy team', cents: 100 },
@@ -200,7 +188,7 @@ test('each input lands in the row the rows name: one weight at a time', () => {
   e.w[8] = 0.5394;
   e.mean[8] = 0.023;
   e.sd[8] = 0.097;
-  assert.deepEqual(heroRows(e, 7, { key: '5:0', x: new Array<number>(PAIRED_FIT_INPUTS).fill(0) }, 'Hero', { grade: 'D', h: 0 }), [
+  assert.deepEqual(heroRows(e, 7, { key: '5:0', x: new Array<number>(PAIRED_FIT_INPUTS).fill(0) }, { name: 'Hero', grade: 'D', h: 0 }), [
     { label: 'Hero tier D', cents: 0 },
     { label: 'Other', cents: -13 },
   ]);
@@ -213,7 +201,7 @@ test('each input lands in the row the rows name: one weight at a time', () => {
   x[3] = 0.504;
   x[4] = 0.304;
   x[13] = 0.104;
-  assert.deepEqual(heroRows(g, 7, { key: '5:0', x }, 'Hero', { grade: 'C', h: 0 }), [
+  assert.deepEqual(heroRows(g, 7, { key: '5:0', x }, { name: 'Hero', grade: 'C', h: 0 }), [
     { label: 'Hero tier C', cents: 0 },
     { label: 'Vs enemy team', cents: 51 },
     { label: 'With your items', cents: 30 },
@@ -268,8 +256,8 @@ test(
     let moved = 0;
     for (const { input, reads } of drafts) {
       const grades = gradesOf(full.tiers, input.items);
-      const was = withRules(11, () => callFor(input, grades, reads, { fitted: m }));
-      const c = withRules(12, () => callFor(input, grades, reads, { fitted: m }));
+      const was = callForAs(11, input, grades, reads, { fitted: m });
+      const c = callForAs(12, input, grades, reads, { fitted: m });
       const tiers = heroTiersOf(input, m);
       assert.deepEqual([c.take, c.tie, c.reroll, c.call, c.gain, c.hold, c.chance], [was.take, was.tie, was.reroll, was.call, was.gain, was.hold, was.chance]);
       assert.deepEqual(
@@ -373,7 +361,7 @@ test('the letter of an enhanced card, an item the table does not hold, an unmatc
     card: Object.fromEntries(Object.entries(m.card).filter(([k]) => !k.startsWith(`${gone}:`))),
     heroCard: Object.fromEntries(Object.entries(m.heroCard).filter(([k]) => !k.includes(`|${gone}:`))),
   };
-  const c = withRules(12, () => callFor(input, grades, reads(false), { fitted: without }));
+  const c = callForAs(12, input, grades, reads(false), { fitted: without });
   assert.equal(c.plates[0].grade, '-');
   assert.match(
     tipLines(c.plates[0]).find((l) => l.includes(' tier '))!,
@@ -393,7 +381,7 @@ test('the letter of an enhanced card, an item the table does not hold, an unmatc
   );
   // no fitted table: `?` on every plate, the rule score's call under it, the all-hero letter still logged
   const none = callFor(input, grades, reads(false));
-  const ruled = withRules(8, () => callFor(input, grades, reads(false)));
+  const ruled = callForAs(8, input, grades, reads(false));
   assert.deepEqual(
     none.plates.map((p) => [p.grade, p.sign, p.general]),
     ruled.plates.map((p) => ['?', '?', p.grade]),
@@ -401,7 +389,7 @@ test('the letter of an enhanced card, an item the table does not hold, an unmatc
   assert.deepEqual([none.take, none.tie, none.reroll, none.call], [ruled.take, ruled.tie, ruled.reroll, ruled.call]);
   // a hero the table has no row for: letters from the item's own terms (a missing hero entry counts 0)
   const made = madeUp(() => null);
-  const mc = withRules(12, () => callFor(made.input, gradesOf(full.tiers, made.input.items), draftOf(made.names), { fitted: m }));
+  const mc = callForAs(12, made.input, gradesOf(full.tiers, made.input.items), draftOf(made.names), { fitted: m });
   for (const p of mc.plates) assert.ok((HERO_GRADES as readonly string[]).includes(p.grade), p.grade);
   assert.match(
     tipLines(mc.plates[0]).find((l) => l.includes(' tier '))!,

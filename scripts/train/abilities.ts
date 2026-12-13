@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { createGunzip } from 'node:zlib';
-import { AP_SUMS, orderPlan, PILL_COST, pipPlan, roundsOfOrder, type PipState } from '../../src/draft/core.ts';
+import { AP_SUMS, orderPlan, PILL_COST, pipPlan, type PipState, roundsOfOrder } from '../../src/draft/pips.ts';
 import { abilityToken, modelHasAbilities, nextChances, type ModelFile, type Token } from '../../src/draft/model.ts';
 import { ROOT } from '../lib.ts';
 import { fullData, fullInput, pillRoundsOf } from '../slim.ts';

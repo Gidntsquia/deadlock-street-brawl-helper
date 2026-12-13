@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import type { Call, Reads } from '../../src/draft/core.ts';
+import type { Call, Reads } from '../../src/draft/types.ts';
 import { MAX_HIGH_ELO_SCREENS, heroGroups, highEloScreens, screensMd, tiedNames, versus, withSe, PLAN_DRAFTS } from '../report-drafts.ts';
 import type { Choice } from '../report-choices.ts';
 import type { Sample, Yardstick } from '../train/yardstick.ts';

@@ -6,7 +6,8 @@ import { abilityPanelFor, brawlAbilityOrder } from '@app/src/brawl/abilities';
 import type { BrawlInput } from '@app/src/brawl/types';
 import type { ClassRow, Packed, SlimData, SlimHeroStats } from '../src/draft/data.ts';
 import type { ImbueFile } from './fetch-imbue.ts';
-import { imageKey, type PackedFit } from '../src/draft/core.ts';
+import type { PackedFit } from '../src/draft/fitted.ts';
+import { imageKey } from '../src/draft/items.ts';
 import { APP, EXTRACTED, ROOT, VERSION } from './lib.ts';
 
 type Row = { item_id: number; wins: number; matches: number };

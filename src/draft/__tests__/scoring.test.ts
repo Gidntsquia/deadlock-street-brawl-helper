@@ -1,11 +1,12 @@
-// The rows' weights as a setting (Scoring in core.ts). The current rules with the earlier setting must score as the earlier rules did.
+// The rows' weights as a setting (Scoring in scoring.ts). The current rules with the earlier setting must score as the earlier rules did.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { savedChoices } from '../../../scripts/report-choices.ts';
 import { callAs, parseLog } from '../../../scripts/report.ts';
 import { baseScores } from '@app/src/brawl/engine';
-import { UNIT_SCORING, rowValues, scoreMove, withScoring, type Reads, type Scoring } from '../core.ts';
+import { rowValues, scoreMove, type Scoring, UNIT_SCORING, withScoring } from '../scoring.ts';
+import type { Reads } from '../types.ts';
 import { madeUp } from './madeup.ts';
 
 /** Draft 15 of logs/console-2026-12-08-2328.log (Solomon, round 5): kept here because logs/ is not committed. */

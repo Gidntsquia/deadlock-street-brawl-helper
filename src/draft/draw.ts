@@ -55,7 +55,7 @@ export interface Dealt extends Slot {
 }
 
 /** An item's draw weight for this hero against these enemies. */
-export function itemWeight(ctx: DrawCtx, id: number): number {
+function itemWeight(ctx: DrawCtx, id: number): number {
   let w = ctx.rules.weights[String(id)] ?? 1;
   for (const e of ctx.enemies) w *= ctx.rules.counters[String(e)]?.[String(id)] ?? 1;
   return w;
@@ -273,7 +273,7 @@ export function redraws(ctx: DrawCtx, cards: Dealt[], owned: number[], n: number
 }
 
 /** The round's entry of the table (the last one for rounds past it), or null. */
-export function roundRules(rules: DrawRules, round: number): DrawRound | null {
+function roundRules(rules: DrawRules, round: number): DrawRound | null {
   return rules.rounds[Math.min(Math.max(1, round), rules.rounds.length) - 1] ?? null;
 }
 
@@ -281,13 +281,6 @@ export function roundRules(rules: DrawRules, round: number): DrawRound | null {
 function freshSlots(r: DrawRound, set: number, rnd: () => number): Slot[] {
   const tiers = r.sets[set];
   return [0, 1, 2].map(() => ({ tier: rnd() < (r.rarePerCard[set] ?? 0) ? tiers.rare : tiers.normal, enhanced: rnd() < r.enhancedPerCard }));
-}
-
-/** A fresh set `set` (0 to 2) of the round: each card rare and enhanced by the round's chances, then dealt. */
-export function freshSet(ctx: DrawCtx, round: number, set: number, owned: number[], rnd: () => number): Dealt[] | null {
-  const r = roundRules(ctx.rules, round);
-  if (!r || !r.sets[set]) return null;
-  return deal(ctx, freshSlots(r, set, rnd), new Set(owned), rnd);
 }
 
 /** Deals per later set behind the hold value. */

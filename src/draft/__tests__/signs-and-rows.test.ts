@@ -1,29 +1,18 @@
 // The plate shows a sign for the model score, the hover box rows sum to it, and the call is unchanged.
 // The yardstick's tally of every Test card is asserted in the letters tests (it runs the mod under the later rules).
+import { callForAs } from '../../../scripts/old-rules.ts';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ROOT } from '../../../scripts/lib.ts';
 import { badUiStrings } from '../../../scripts/patch.ts';
-import {
-  PAIRED_FIT_INPUTS,
-  SIGNS,
-  callFor,
-  draftLog,
-  gradesOf,
-  modelRows,
-  plateCells,
-  signOf,
-  tipLines,
-  unpackFit,
-  utility,
-  winTable,
-  withRules,
-  type FitCard,
-  type Fitted,
-  type Reads,
-} from '../core.ts';
+import { modelRows } from '../../../scripts/old-rules.ts';
+import { draftLog, plateCells, signOf, SIGNS, tipLines } from '../display.ts';
+import { type FitCard, type Fitted, PAIRED_FIT_INPUTS, unpackFit, utility } from '../fitted.ts';
+import { gradesOf } from '../items.ts';
+import { winTable } from '../scoring.ts';
+import type { Reads } from '../types.ts';
 import { fullInput } from '../../../scripts/slim.ts';
 import { draftOf, full, madeUp } from './madeup.ts';
 
@@ -178,8 +167,8 @@ test(
     const signs = new Set<string>();
     for (const { input, reads } of drafts) {
       const grades = gradesOf(full.tiers, input.items);
-      const was = withRules(10, () => callFor(input, grades, reads, { fitted: m }));
-      const c = withRules(11, () => callFor(input, grades, reads, { fitted: m }));
+      const was = callForAs(10, input, grades, reads, { fitted: m });
+      const c = callForAs(11, input, grades, reads, { fitted: m });
       assert.deepEqual([c.take, c.tie, c.reroll, c.call, c.gain, c.hold, c.chance], [was.take, was.tie, was.reroll, was.call, was.gain, was.hold, was.chance]);
       assert.deepEqual(
         c.plates.map((p) => [p.score, p.look, p.grade]),
@@ -259,7 +248,7 @@ test('the win-rate line: the shrunk rate against the average item, one decimal, 
     pair: {},
   };
   const { input, ids, names } = madeUp((k, mu) => mu + [0.06, 0.0001, -0.06][k], 1240);
-  const c = withRules(11, () => callFor(input, gradesOf(full.tiers, input.items), draftOf(names), { fitted: m }));
+  const c = callForAs(11, input, gradesOf(full.tiers, input.items), draftOf(names), { fitted: m });
   const t = winTable(input);
   const lines = c.plates.map((p) => p.rows[0]);
   ids.forEach((id, k) => {
@@ -280,8 +269,8 @@ test('the win-rate line: the shrunk rate against the average item, one decimal, 
 test('with no fitted table, or a card that does not read: `?` on the plate and no number', () => {
   const { input, names } = madeUp((k, mean) => mean + [0.06, 0, -0.06][k]);
   const grades = gradesOf(full.tiers, input.items);
-  const ruled = withRules(8, () => callFor(input, grades, draftOf(names)));
-  const c = withRules(11, () => callFor(input, grades, draftOf(names)));
+  const ruled = callForAs(8, input, grades, draftOf(names));
+  const c = callForAs(11, input, grades, draftOf(names));
   assert.deepEqual([c.take, c.tie, c.reroll, c.call], [ruled.take, ruled.tie, ruled.reroll, ruled.call]);
   c.plates.forEach((p, i) => {
     assert.deepEqual([p.score, p.sign, p.look], [ruled.plates[i].score, '?', ruled.plates[i].look]);
@@ -289,9 +278,10 @@ test('with no fitted table, or a card that does not read: `?` on the plate and n
     assert.equal(tipLines(p)[0], `${p.name}  ?`);
     assert.deepEqual(p.rows.slice(1), ruled.plates[i].rows);
   });
-  const odd = withRules(11, () =>
-    callFor(input, grades, { ...draftOf(names), cards: [{ name: 'No such item', enhanced: true }, ...draftOf(names).cards.slice(1)] }),
-  );
+  const odd = callForAs(11, input, grades, {
+    ...draftOf(names),
+    cards: [{ name: 'No such item', enhanced: true }, ...draftOf(names).cards.slice(1)],
+  });
   assert.deepEqual(plateCells(odd.plates[0]), { score: '?', enh: '', bon: '' });
   assert.deepEqual(tipLines(odd.plates[0]), ['Name not matched to an item']);
   // before the signs the plate carried the number

@@ -2,7 +2,8 @@
 // as npm run yardstick wrote them to data/yardstick.json, in the screens format of docs/report-style.md
 // (claude-config), to report/high-elo-drafts.md and one heading level lower as REPORT.md's section. No account id is
 // read or printed here.
-import { SIGNS, SIGN_CUTS, type Call, type Reads } from '../src/draft/core.ts';
+import { SIGN_CUTS, SIGNS } from '../src/draft/display.ts';
+import type { Call, Reads } from '../src/draft/types.ts';
 import { buildName, type CallAs, type Choice } from './report-choices.ts';
 import { MIN_FRESH, type HeroLine, type Row, type Sample, type SignShare, type Yardstick } from './train/yardstick.ts';
 

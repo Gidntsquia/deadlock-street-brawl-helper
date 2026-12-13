@@ -7,7 +7,9 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { AP_SUMS, PILL_COST, REROLL_HEADING, draftLog, orderPlan, plateCells, rerollLines, tipLines, type PipState, type Plate } from '../src/draft/core.ts';
+import { draftLog, plateCells, REROLL_HEADING, rerollLines, tipLines } from '../src/draft/display.ts';
+import { AP_SUMS, orderPlan, PILL_COST, type PipState } from '../src/draft/pips.ts';
+import type { Plate } from '../src/draft/types.ts';
 import { ROOT } from './lib.ts';
 import { callAs, parseLog } from './report.ts';
 import { choicesOf, type Choice } from './report-choices.ts';

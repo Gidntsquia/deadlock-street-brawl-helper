@@ -8,7 +8,7 @@ export const abilityToken = (ability: number, tier: number): Token => -(ability 
 export const tokenAbility = (t: Token): { ability: number; tier: number } | null =>
   t < 0 && t >= -12 ? { ability: Math.floor((-t - 1) / 3), tier: ((-t - 1) % 3) + 1 } : null;
 
-export interface HeroModel {
+interface HeroModel {
   /** int8 weights in base64, tensors in this order: emb (V+1 x E, row V starts a match), wih (3H x E), whh (3H x H), bih (3H), bhh (3H), wout (V x H), bout (V). */
   q: string;
   /** One scale per tensor: weight = int8 * scale. */
@@ -28,7 +28,7 @@ export interface ModelFile {
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 /** base64 to signed bytes; Panorama's script has no atob. */
-export function int8Of(b64: string): Int8Array {
+function int8Of(b64: string): Int8Array {
   const clean = b64.replace(/=+$/, '');
   const out = new Int8Array(Math.floor((clean.length * 3) / 4));
   let bits = 0;

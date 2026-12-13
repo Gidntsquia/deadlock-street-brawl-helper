@@ -1,17 +1,7 @@
 // Candidate scorers: the conditional logit of fit.ts with a wider L2 grid and more inputs,
 // and the data the LightGBM trees (scripts/train/trees.py) read. Sets come from the caller, Fit matches only for a fit.
-import {
-  PAIRED_FIT_INPUTS,
-  pairedCardsOf,
-  packFit,
-  roundFit,
-  FIT_STEP,
-  type Call,
-  type Fitted,
-  type ItemInfo,
-  type PackedFit,
-  type Reads,
-} from '../../src/draft/core.ts';
+import { FIT_STEP, type Fitted, type ItemInfo, type PackedFit, packFit, PAIRED_FIT_INPUTS, pairedCardsOf, roundFit } from '../../src/draft/fitted.ts';
+import type { Call, Reads } from '../../src/draft/types.ts';
 import { minimize } from '../lbfgs.ts';
 import { HOLD_SHARE, MAX_ITER, shuffled, tiedTop } from './fit.ts';
 import { cardKey, readsOf, type GameFacts, type Scorer, type SetRow } from './yardstick.ts';
@@ -53,7 +43,7 @@ export interface XModel extends Fitted {
  * unread or unscored. `min` and `rare` are the replay's game time and rare flags, which the mod does not read.
  */
 export function xCards(reads: Reads, c: Call, info: ItemInfo, min = 0, rare: boolean[] = []): XCard[] | null {
-  // the mod's own reading (core.ts), then the two inputs it does not read
+  // the mod's own reading (src/draft/fitted.ts), then the two inputs it does not read
   const base = pairedCardsOf(reads, c, info);
   return base ? base.map((card, i) => ({ key: card.key, x: [...card.x, min, rare[i] ? 1 : 0], pairs: card.pairs as string[] })) : null;
 }

@@ -3,7 +3,7 @@
 //   npm run yardstick:sample
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Call, Reads } from '../../src/draft/core.ts';
+import type { Call, Reads } from '../../src/draft/types.ts';
 import { ROOT } from '../lib.ts';
 import { callAs } from '../report.ts';
 import { fullData } from '../slim.ts';

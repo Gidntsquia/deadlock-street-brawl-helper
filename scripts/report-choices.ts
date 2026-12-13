@@ -2,7 +2,8 @@
 // against what the player did, the calls that moved, and one draft printed row by row.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Call, Reads, Rules } from '../src/draft/core.ts';
+import type { Call, Reads } from '../src/draft/types.ts';
+import type { Rules } from './old-rules.ts';
 import type { Line } from './report.ts';
 
 /** One set of three cards the player answered: by taking a card or by re-rolling. */

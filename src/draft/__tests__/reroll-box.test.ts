@@ -1,4 +1,5 @@
 // The re-roll plate's box on the cards' scale. The call is unchanged.
+import { callForAs, callOnAs, ruleCallAs } from '../../../scripts/old-rules.ts';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -6,23 +7,12 @@ import { test } from 'node:test';
 import { ROOT } from '../../../scripts/lib.ts';
 import { badUiStrings } from '../../../scripts/patch.ts';
 import { fullInput } from '../../../scripts/slim.ts';
-import {
-  callOn,
-  ruleCall,
-  REROLL_DEALS,
-  REROLL_HEADING,
-  callFor,
-  draftLog,
-  drawCtx,
-  gradesOf,
-  rerollLines,
-  tipLines,
-  unpackFit,
-  withRules,
-  type Call,
-  type Fitted,
-  type Reads,
-} from '../core.ts';
+import { callFor, REROLL_DEALS } from '../call.ts';
+import { draftLog, REROLL_HEADING, rerollLines, tipLines } from '../display.ts';
+import { type Fitted, unpackFit } from '../fitted.ts';
+import { gradesOf } from '../items.ts';
+import { drawCtx } from '../reroll.ts';
+import type { Call, Reads } from '../types.ts';
 import { redraws, seeded } from '../draw.ts';
 import { full } from './madeup.ts';
 
@@ -86,7 +76,7 @@ test(
     let losses = 0;
     for (const { input, reads } of drafts) {
       const grades = gradesOf(full.tiers, input.items);
-      const was = withRules(13, () => callFor(input, grades, reads, { fitted: m }));
+      const was = callForAs(13, input, grades, reads, { fitted: m });
       const c = callFor(input, grades, reads, { fitted: m });
       // the pick, the close call, the re-roll rule with its numbers and every plate are unchanged
       assert.deepEqual([c.take, c.tie, c.reroll, c.call, c.gain, c.hold, c.chance], [was.take, was.tie, was.reroll, was.call, was.gain, was.hold, was.chance]);
@@ -162,7 +152,7 @@ test(
           assert.deepEqual([d.tier, d.enhanced], [cards[i].tier, cards[i].enhanced]);
         });
         const dealt: Reads = { ...reads, rerolls: (reads.rerolls as number) - 1, cards: set.map((d) => ({ name: item(d.id).name, enhanced: d.enhanced })) };
-        const call = withRules(13, () => callFor(input, grades, dealt, { fitted: m }));
+        const call = callForAs(13, input, grades, dealt, { fitted: m });
         sum += Math.max(...call.plates.map((p) => p.score as number));
       }
       // plate scores are at 2 decimals, the mean in the box is of the unrounded scores
@@ -201,7 +191,7 @@ test('a real draft with no table: the call is kept and its box is the three line
   let seen = 0;
   for (const { input, reads } of realDrafts()) {
     const grades = gradesOf(full.tiers, input.items);
-    const was = withRules(13, () => callFor(input, grades, reads));
+    const was = callForAs(13, input, grades, reads);
     const c = callFor(input, grades, reads);
     assert.deepEqual(
       [c.take, c.tie, c.reroll, c.call, c.gain, c.hold, c.chance, c.plates],
@@ -239,18 +229,12 @@ test(
     const m = table();
     for (const { input, reads } of realDrafts().slice(0, 30)) {
       const grades = gradesOf(full.tiers, input.items);
-      const rule = withRules(8, () => ruleCall(input, grades, reads));
+      const rule = ruleCallAs(8, input, grades, reads);
       const before = JSON.stringify(rule);
       for (const rules of [8, 9, 10, 13, 14] as const) {
         const extras = { fitted: rules >= 9 ? m : null };
-        assert.deepEqual(
-          withRules(rules, () => ruleCall(input, grades, reads, extras)),
-          rule,
-        );
-        assert.deepEqual(
-          withRules(rules, () => callOn(input, grades, reads, extras, rule)),
-          withRules(rules, () => callFor(input, grades, reads, extras)),
-        );
+        assert.deepEqual(ruleCallAs(rules, input, grades, reads, extras), rule);
+        assert.deepEqual(callOnAs(rules, { input, grades, r: reads, extras }, rule), callForAs(rules, input, grades, reads, extras));
       }
       assert.equal(JSON.stringify(rule), before);
     }

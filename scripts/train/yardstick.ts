@@ -10,7 +10,8 @@ import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { rankCall, type Call, type Reads } from '../../src/draft/core.ts';
+import { rankCall } from '../../src/draft/fitted.ts';
+import type { Call, Reads } from '../../src/draft/types.ts';
 import { ROOT, etStamp } from '../lib.ts';
 import type { DraftMatch, RerollMark } from './drafts.ts';
 import type { PairedFit } from './qualifying.ts';
@@ -811,15 +812,15 @@ async function modCallsHere(full: any): Promise<(reads: Reads) => ModCalls> {
   const { fullInput, slimData } = await import('../slim.ts');
   const { ruleAs, callOnAs } = await import('../report.ts');
   const { callPort } = await import('./port.ts');
-  const { movesOf, withRules } = await import('../../src/draft/core.ts');
+  const { movesOf } = await import('../../src/draft/scoring.ts');
   const model = existsSync(join(ROOT, 'data', 'model.json')) ? JSON.parse(readFileSync(join(ROOT, 'data', 'model.json'), 'utf8')) : null;
   const images = slimData(full).images;
   return (reads) => {
-    const rule = withRules(8, () => ruleAs(reads));
+    const rule = ruleAs(reads);
     const input = process.env.SBH_PORT === '0' ? null : fullInput(full, reads.hero);
     return {
       rule,
-      port: input ? withRules(8, () => callPort(input, reads, (id) => movesOf(input, id, reads.owned).map((m) => m.value), { model, images })) : null,
+      port: input ? callPort(input, reads, (id) => movesOf(input, id, reads.owned).map((m) => m.value), { model, images }) : null,
       r14: rule && process.env.SBH_RULES14 !== '0' ? callOnAs(reads, 14, rule) : null,
     };
   };
@@ -878,7 +879,9 @@ async function main(): Promise<void> {
   const { readPairedFit, writePairedFitData, PAIRED_FIT_BUILD, PAIRED_FIT_DATA } = await import('./qualifying.ts');
   const { callFitted, infoOf } = await import('./fit.ts');
   const { setKey, utilities, xSetOf, CURVE_SHARES } = await import('./fit-pairs.ts');
-  const { unpackFit, HERO_INPUTS, ROW_KEYS } = await import('../../src/draft/core.ts');
+  const { unpackFit } = await import('../../src/draft/fitted.ts');
+  const { HERO_INPUTS } = await import('../../src/draft/tiers.ts');
+  const { ROW_KEYS } = await import('../../src/draft/types.ts');
   const full = fullData();
   const g = gameFactsOf(full);
   const ds = readDrafts();

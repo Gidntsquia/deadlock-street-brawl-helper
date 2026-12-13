@@ -4,7 +4,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { baseScores } from '@app/src/brawl/engine';
-import { POPULARITY_WEIGHT, UNBACKED_SHARE, itemByImage, unbackedPopularity, withPopularity } from '../src/draft/core.ts';
+import { itemByImage } from '../src/draft/items.ts';
+import { POPULARITY_WEIGHT, UNBACKED_SHARE, unbackedPopularity, withPopularity } from '../src/draft/scoring.ts';
 import { ROOT } from './lib.ts';
 import { fullInput, type FullData } from './slim.ts';
 import type { Line } from './report.ts';

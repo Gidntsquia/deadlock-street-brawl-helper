@@ -1,28 +1,17 @@
 // The bonus picture, the points to mark, the build-fit model and the popularity weight.
+import { callForAs } from '../../../scripts/old-rules.ts';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { BRAWL_WEIGHTS } from '@app/src/brawl/engine';
 import { INFERNUS, advisedRanks, currentRanks } from '../../../scripts/report-marks.ts';
 import { fullData, imageIds, slimData } from '../../../scripts/slim.ts';
-import {
-  POPULARITY_WEIGHT,
-  bonusProbe,
-  callFor,
-  gradesOf,
-  imageKey,
-  imageSrcOf,
-  itemByName,
-  pipsToMark,
-  winTable,
-  withRules,
-  bonusFromTip,
-  unbackedPopularity,
-  withPopularity,
-  type PipState,
-  type Reads,
-  bonusTarget,
-} from '../core.ts';
+import { bonusFromTip, bonusTarget } from '../bonus.ts';
+import { callFor } from '../call.ts';
+import { bonusProbe, gradesOf, imageKey, imageSrcOf, itemByName, type Panel } from '../items.ts';
+import { type PipState, pipsToMark } from '../pips.ts';
+import { POPULARITY_WEIGHT, unbackedPopularity, winTable, withPopularity } from '../scoring.ts';
+import type { Reads } from '../types.ts';
 import { inputFor, tierData } from '../data.ts';
 import { abilityToken, nextChances, nextLogits, tokenAbility, type ModelFile } from '../model.ts';
 
@@ -50,10 +39,10 @@ test('a picture source names its item by file', () => {
   const ids = imageIds([{ id: 7, class_name: 'upgrade_test_a' }], VDATA);
   assert.deepEqual(ids, { 'mods_weapon/ricochet': [7] });
   // every route is tried; the first one with a file wins
-  const img = { GetImage: () => '', src: '', defaultsrc: 'file://{images}/upgrades/mods_weapon/ricochet.psd', style: {} };
+  const img = { GetImage: () => '', src: '', defaultsrc: 'file://{images}/upgrades/mods_weapon/ricochet.psd', style: {} } as unknown as Panel;
   assert.deepEqual([imageSrcOf(img).src, imageSrcOf(img).via], ['file://{images}/upgrades/mods_weapon/ricochet.psd', 'defaultsrc']);
   assert.equal(imageSrcOf(null).src, '');
-  const probe = bonusProbe({ id: 'BonusItem1', GetAttributeString: () => '' }, ['a'], ['x']);
+  const probe = bonusProbe({ id: 'BonusItem1', GetAttributeString: () => '' } as unknown as Panel, ['a'], ['x']);
   assert.ok('reads' in probe && 'children' in probe, JSON.stringify(probe));
 });
 
@@ -279,14 +268,14 @@ test('an enhanced card that wins more on the hero than the card beside it scores
   const er = (enh.wins + 200 * t.rows.get(enh.item_id)!.rate) / (enh.matches + 200);
   const pr = (plain.wins + 500 * t.rows.get(plain.item_id)!.prior) / (plain.matches + 500);
   assert.ok(er > pr);
-  const was = withRules(false, () => callFor(input, grades, reads));
+  const was = callForAs(5, input, grades, reads);
   assert.equal(was.call, 're-roll');
   // the raw rates were once read and wanted 200 matches of each
-  const v56 = withRules(6, () => callFor(input, grades, reads));
+  const v56 = callForAs(6, input, grades, reads);
   assert.equal(v56.call, 'take Radiant Regeneration');
   assert.ok(v56.plates[1].rows.some((r) => r.startsWith('Enhanced beats Indomitable')) && v56.tie === 0);
   // the earlier rules (the later ones weigh the win row on both sides of the average, so the plain cards move too)
-  const now = withRules(7, () => callFor(input, grades, reads));
+  const now = callForAs(7, input, grades, reads);
   assert.equal(now.call, 'take Radiant Regeneration');
   assert.equal(callFor(input, grades, reads).call, 'take Radiant Regeneration');
   const gap = Math.round((er - pr) * 1000) / 100;

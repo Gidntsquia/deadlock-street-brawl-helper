@@ -18,7 +18,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { BrawlAnalytics } from '@app/src/brawl/types';
-import { FIT_INPUTS } from '../../src/draft/core.ts';
+import { FIT_INPUTS } from '../../src/draft/fitted.ts';
 import { ROOT, etStamp } from '../lib.ts';
 import type { DraftMatch } from './drafts.ts';
 import type * as X from './fit-pairs.ts';

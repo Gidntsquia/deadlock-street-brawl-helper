@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PAIRED_FIT_INPUTS, ROW_KEYS, pairedCardsOf, packFit, unpackFit, type Call, type Fitted, type Plate, type Reads } from '../../src/draft/core.ts';
+import { type Fitted, packFit, PAIRED_FIT_INPUTS, pairedCardsOf, unpackFit } from '../../src/draft/fitted.ts';
+import { type Call, type Plate, type Reads, ROW_KEYS } from '../../src/draft/types.ts';
 import {
   CLOSE_PROB,
   CONTEXT,

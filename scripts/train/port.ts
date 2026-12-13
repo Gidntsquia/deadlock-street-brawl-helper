@@ -1,30 +1,18 @@
-// The rule call (`callFor` in src/draft/core.ts) with the rows one setting changes taken from a
+// The rule call (`callFor` in src/draft/call.ts) with the rows one setting changes taken from a
 // function, so the fitted scorer can keep every other part of it (the engine's rows on its own tables, the enhanced rule, the
 // build fit, the bonus pictures, the best card, the close call and the re-roll on the game's draw) while reading its
 // pick rate per card, enhanced copies apart. `moves(id, enhanced)` gives the rows a card's score moves by, each rounded
 // to hundredths on the plate as callFor does; their sum moves the card's worth on the re-roll scale too. With the rule's
-// own moves (`movesOf` in core.ts) this gives callFor's call: scripts/__tests__/score059.test.ts and the yardstick
+// own moves (`movesOf` in src/draft/scoring.ts) this gives callFor's call: scripts/__tests__/score059.test.ts and the yardstick
 // check it on every set they score. Reads nothing itself: the data comes in `input` and `extras`.
 import { adviseDraft, ACTIVE_OVERFLOW_PENALTY, baseScores, unknownCeiling } from '@app/src/brawl/engine';
 import type { BrawlInput, Offer } from '@app/src/brawl/types';
 import DRAW_RULES from '../../data/draw-rules.json';
-import {
-  BUILD_FIT_WEIGHT,
-  CLOSE_CALL,
-  ENHANCED_PRIOR_MATCHES,
-  REROLL_CHANCE,
-  WIN_PRIOR_MATCHES,
-  componentsOf,
-  drawCtx,
-  itemByImage,
-  itemByName,
-  winTable,
-  type BonusRead,
-  type Call,
-  type Extras,
-  type Plate,
-  type Reads,
-} from '../../src/draft/core.ts';
+import { componentsOf, itemByImage, itemByName } from '../../src/draft/items.ts';
+import { drawCtx, REROLL_CHANCE } from '../../src/draft/reroll.ts';
+import { CLOSE_CALL } from '../../src/draft/rule.ts';
+import { BUILD_FIT_WEIGHT, ENHANCED_PRIOR_MATCHES, WIN_PRIOR_MATCHES, winTable } from '../../src/draft/scoring.ts';
+import type { BonusRead, Call, Extras, Plate, Reads } from '../../src/draft/types.ts';
 import { rerollOdds, type DrawRules, type RerollOdds } from '../../src/draft/draw.ts';
 import { nextChances } from '../../src/draft/model.ts';
 
@@ -33,7 +21,7 @@ export type Moves = (id: number, enhanced: boolean) => number[];
 const MAX_ACTIVES = 4;
 const draftable = (i: AnyItem): boolean => !i.disabled && i.item_tier >= 1 && !/^upgrade_|Disabled/.test(i.name);
 
-/** freshDraw of core.ts with a card's worth on the re-roll scale from `move(id, enhanced)`. */
+/** freshDraw of src/draft/reroll.ts with a card's worth on the re-roll scale from `move(id, enhanced)`. */
 export function drawOdds(
   input: BrawlInput,
   round: number,
@@ -66,7 +54,7 @@ export function drawOdds(
   );
 }
 
-/** bonusAdjust of core.ts: what a card's bonus pictures add net of the owned item the card uses up, in hundredths. */
+/** bonusAdjust of src/draft/bonus.ts: what a card's bonus pictures add net of the owned item the card uses up, in hundredths. */
 function bonusCents(
   input: BrawlInput,
   r: Reads,

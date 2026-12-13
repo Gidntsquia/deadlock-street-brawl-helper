@@ -1,8 +1,12 @@
 // the fitted table in the mod, checked on a hero the data does not have.
+import { callForAs } from '../../../scripts/old-rules.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { badUiStrings } from '../../../scripts/patch.ts';
-import { CLOSE_PROB, FIT_INPUTS, ROW_KEYS, callFor, gradesOf, packFit, roundFit, unpackFit, withRules, type Fitted } from '../core.ts';
+import { callFor } from '../call.ts';
+import { CLOSE_PROB, FIT_INPUTS, type Fitted, packFit, roundFit, unpackFit } from '../fitted.ts';
+import { gradesOf } from '../items.ts';
+import { ROW_KEYS } from '../types.ts';
 import { draftOf, full, madeUp } from './madeup.ts';
 
 const empty = (): Fitted => ({
@@ -14,7 +18,7 @@ const empty = (): Fitted => ({
 });
 
 /** The call as the fitted table shows it, before signs and model rows (signs-and-rows.test.ts covers those). */
-const plainCall: typeof callFor = (...a) => withRules(9, () => callFor(...a));
+const plainCall: typeof callFor = (...a) => callForAs(9, ...a);
 
 test('the packed table is the rounded one: values at ten-thousandths, enhanced copies apart, zero values left out', () => {
   const m = roundFit({
@@ -55,7 +59,7 @@ test("the fitted table on a made-up hero: the card with the highest fitted utili
   const { input, ids, names } = madeUp((k, mean) => mean + [0.06, 0, -0.06][k]);
   const grades = gradesOf(full.tiers, input.items);
   const reads = draftOf(names);
-  const ruled = withRules(8, () => callFor(input, grades, reads));
+  const ruled = callForAs(8, input, grades, reads);
   assert.equal(ruled.take, 1);
   // no table, or the plain rule score with one: the rule's call whole
   assert.deepEqual(plainCall(input, grades, reads), ruled);
@@ -63,10 +67,7 @@ test("the fitted table on a made-up hero: the card with the highest fitted utili
   const m = empty();
   m.heroCard[`9999|${ids[2]}:0`] = 2;
   m.card[`${ids[1]}:0`] = 0.5;
-  assert.deepEqual(
-    withRules(8, () => callFor(input, grades, reads, { fitted: m })),
-    ruled,
-  );
+  assert.deepEqual(callForAs(8, input, grades, reads, { fitted: m }), ruled);
   // the table: the third card first, by its hero-card value; the second by its value across heroes
   const c = plainCall(input, grades, reads, { fitted: m });
   assert.deepEqual([c.take, c.tie, c.reroll, c.call], [3, 0, false, `take ${names[2]}`]);
@@ -116,7 +117,7 @@ test("the fitted table keeps the rule's re-roll call: no card to take, the utili
   const { input, ids, names } = madeUp((_k, mean) => mean - 0.2);
   const grades = gradesOf(full.tiers, input.items);
   const reads = draftOf(names, 1);
-  const ruled = withRules(8, () => callFor(input, grades, reads));
+  const ruled = callForAs(8, input, grades, reads);
   const m = empty();
   m.card[`${ids[1]}:0`] = 1;
   const c = plainCall(input, grades, reads, { fitted: m });

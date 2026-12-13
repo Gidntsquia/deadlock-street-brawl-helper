@@ -6,7 +6,7 @@ import { asPlayed, asPlayedMd, choicesOf, draftMd } from '../../../scripts/repor
 import { callAs, parseLog } from '../../../scripts/report.ts';
 import { drawRules } from '../../../scripts/draw-rules.ts';
 import { parseKv3 } from '../../../scripts/kv3text.ts';
-import type { Reads } from '../core.ts';
+import type { Reads } from '../types.ts';
 import { HOLD_DEALS, deal, redraw, rerollOdds, seeded, type DrawCtx, type DrawRules } from '../draw.ts';
 
 /** Draft 15 of logs/console-2026-12-08-2328.log as the mod read it (Solomon, round 5, choice 1, one re-roll left). */
@@ -76,7 +76,7 @@ test('the report sets the earlier rules against the later: calls as played, by t
 });
 
 test('the re-roll rule reads no legendary weight and no 4/27 or 3/27 guess', () => {
-  const src = readFileSync('src/draft/core.ts', 'utf8');
+  const src = ['reroll.ts', 'rule.ts', 'call.ts', 'draw.ts'].map((f) => readFileSync(`src/draft/${f}`, 'utf8')).join('\n');
   assert.ok(!/legendaryS|4 \/ 27|3 \/ 27/.test(src));
 });
 

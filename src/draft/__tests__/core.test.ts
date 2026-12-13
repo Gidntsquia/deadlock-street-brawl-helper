@@ -1,27 +1,15 @@
 // The data the mod carries gives the same call as the app's whole data files, hero by hero.
+import { callForAs } from '../../../scripts/old-rules.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fullData, fullInput, pillRoundsOf, slimData, cssClasses, classRows } from '../../../scripts/slim.ts';
-import {
-  IMBUE_MIN_MATCHES,
-  bonusText,
-  callFor,
-  candidatesOf,
-  choiceOf,
-  componentsOf,
-  gradesOf,
-  imbueStats,
-  itemByName,
-  nameSlots,
-  pillsFor,
-  rerollsOf,
-  roundOf,
-  suggestImbue,
-  unnamedLine,
-  withRules,
-  type Reads,
-  type SlotRead,
-} from '../core.ts';
+import { callFor } from '../call.ts';
+import { bonusText } from '../display.ts';
+import { IMBUE_MIN_MATCHES, imbueStats, suggestImbue } from '../imbue.ts';
+import { componentsOf, gradesOf, itemByName } from '../items.ts';
+import { pillsFor } from '../pips.ts';
+import { candidatesOf, choiceOf, nameSlots, rerollsOf, roundOf, type SlotRead, unnamedLine } from '../slots.ts';
+import type { Reads } from '../types.ts';
 import { inputFor, tierData } from '../data.ts';
 
 const VDATA = `{
@@ -104,7 +92,7 @@ test('a call has a take or a re-roll, plates in card order, and rows that sum to
     owned: [],
   };
   // the earlier rows, as the builds before the signs showed them (the signs put a line above them, signs-and-rows.test.ts)
-  const c = withRules(10, () => callFor(input, grades, reads));
+  const c = callForAs(10, input, grades, reads);
   assert.deepEqual(
     c.plates.map((p) => p.slot),
     [1, 2, 3],

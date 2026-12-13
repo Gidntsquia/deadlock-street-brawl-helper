@@ -1,16 +1,18 @@
 // The fitted scorer: a conditional logit over the cards of one offered set, fitted on qualifying players' Fit
 // replay sets with the kept card as the target. A card's utility is its strength on the hero plus its strength across
 // heroes plus weighted context inputs; an enhanced copy is a card of its own. The context inputs of a card are each of
-// the rule call's rows as a number (`Plate.nums` in src/draft/core.ts), its tier by the round, its tier by the re-rolls left,
+// the rule call's rows as a number (`Plate.nums` in src/draft/types.ts), its tier by the round, its tier by the re-rolls left,
 // and how many owned items share its category. One L2 penalty on every weight, chosen among L2_GRID by Y1 on the
 // newest 20% of Fit matches; the final fit then uses every Fit match. Nothing here reads a file: `fitTable` gets its
 // sets from the caller, which hands it Fit matches only (npm run qualifying, below the first Test match).
-import { FIT_INPUTS, ROW_KEYS, cardsOf, packFit, roundFit, scoreSet, type FitCard, type Fitted, type ItemInfo, type PackedFit } from '../../src/draft/core.ts';
+import { cardsOf, FIT_INPUTS, type FitCard, type Fitted, type ItemInfo, type PackedFit, packFit, roundFit, scoreSet } from '../../src/draft/fitted.ts';
+import { ROW_KEYS } from '../../src/draft/types.ts';
 import { minimize } from '../lbfgs.ts';
 import { readsOf, rng, type GameFacts, type Scorer, type SetRow } from './yardstick.ts';
 
-// the scorer itself is the mod's (src/draft/core.ts): the yardstick scores what ships
-export { CLOSE_PROB, callFitted, cardsOf, scoreSet, utility, type FitCard, type ItemInfo } from '../../src/draft/core.ts';
+// the scorer itself is the mod's (src/draft/fitted.ts): the yardstick scores what ships
+export { CLOSE_PROB, cardsOf, scoreSet, utility, type FitCard, type ItemInfo } from '../../src/draft/fitted.ts';
+export { callFitted } from '../old-rules.ts';
 
 /** The L2 penalties tried. */
 export const L2_GRID = [0.1, 0.5, 2];
@@ -81,7 +83,7 @@ export function fitSetOf(r: SetRow, g: GameFacts, s058: Scorer, info: ItemInfo):
   return cards && cards.length >= 2 && kept >= 0 ? { m: r.m, hero: r.hero, cards, kept } : null;
 }
 
-/** A fitted table (`Fitted` in src/draft/core.ts, which scores with it) and how it was fitted. */
+/** A fitted table (`Fitted` in src/draft/types.ts, which scores with it) and how it was fitted. */
 export interface Model extends Fitted {
   l2: number;
   /** Names of the context inputs; empty for the per-card fit. */

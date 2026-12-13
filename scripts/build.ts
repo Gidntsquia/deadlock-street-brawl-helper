@@ -76,8 +76,9 @@ for (const [name, js] of Object.entries(scripts)) {
 }
 const strings = [
   ...Object.values(patches).map((p) => p.snippet ?? ''),
-  readFileSync(join(ROOT, 'src', 'draft', 'main.ts'), 'utf8'),
-  readFileSync(join(ROOT, 'src', 'draft', 'core.ts'), 'utf8'),
+  ...readdirSync(join(ROOT, 'src', 'draft'))
+    .filter((f) => f.endsWith('.ts'))
+    .map((f) => readFileSync(join(ROOT, 'src', 'draft', f), 'utf8')),
 ];
 for (const s of strings) {
   const bad = badUiStrings(s);

@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import type { BrawlInput } from '@app/src/brawl/types';
 import { fullData, fullInput } from '../../../scripts/slim.ts';
-import { winTable, type Reads } from '../core.ts';
+import { winTable } from '../scoring.ts';
+import type { Reads } from '../types.ts';
 
 export const full = fullData();
 

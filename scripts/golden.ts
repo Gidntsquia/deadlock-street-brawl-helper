@@ -5,7 +5,9 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { draftLog, orderPlan, pipsLog, plateCells, rerollLines, tipLines, type PipState, type Reads } from '../src/draft/core.ts';
+import { draftLog, pipsLog, plateCells, rerollLines, tipLines } from '../src/draft/display.ts';
+import { orderPlan, type PipState } from '../src/draft/pips.ts';
+import type { Reads } from '../src/draft/types.ts';
 import { ROOT } from './lib.ts';
 import { callAs, parseLog } from './report.ts';
 

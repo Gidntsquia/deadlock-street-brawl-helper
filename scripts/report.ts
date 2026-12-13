@@ -7,24 +7,14 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync,
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  callFor,
-  callOn,
-  gradesOf,
-  imbueStats,
-  itemByName,
-  rankCall,
-  ruleCall,
-  suggestImbue,
-  unpackFit,
-  withPopularity,
-  withRules,
-  type Call,
-  type Extras,
-  type Fitted,
-  type Reads,
-  type Rules,
-} from '../src/draft/core.ts';
+import { callFor } from '../src/draft/call.ts';
+import { type Fitted, rankCall, unpackFit } from '../src/draft/fitted.ts';
+import { imbueStats, suggestImbue } from '../src/draft/imbue.ts';
+import { gradesOf, itemByName } from '../src/draft/items.ts';
+import { ruleCall } from '../src/draft/rule.ts';
+import { withPopularity } from '../src/draft/scoring.ts';
+import type { Call, Extras, Reads } from '../src/draft/types.ts';
+import { callForAs, callOnAs as callOnAsRules, CURRENT_RULES, ruleCallAs, type Rules } from './old-rules.ts';
 import type { ModelFile } from '../src/draft/model.ts';
 import { MAX_HIGH_ELO_SCREENS, PLAN_DRAFTS, highEloScreens, screensMd, type AbilityOrdersFile, type Call059, type Screen } from './report-drafts.ts';
 import { readYardstick } from './train/yardstick.ts';
@@ -100,16 +90,11 @@ export const appEngine: AppCall = (reads, version) => {
     // the log's version picks the rules it ran under: each rules number added its own rows (enhanced win-rate rule, win term under the
     // hero's average, merged setting weights), then the fitted table (an older one, then the current one)
     const minor = v5 ? Number(v5[1]) : 99;
-    const call = () => callFor(input, grades, reads, { model, images: slim!.images, fitted: minor < 9 ? null : shipped(minor === 9 ? 9 : 10) });
+    const extras = { model, images: slim.images, fitted: minor < 9 ? null : shipped(minor === 9 ? 9 : 10) };
     // later builds only changed the display (signs and model rows, hero letters, three hover rows, re-roll box on the
     // cards' scale), so a log is replayed under the rules of the build that wrote it
-    const run = () =>
-      minor < 14
-        ? withRules(
-            minor < 6 ? 5 : minor < 7 ? 6 : minor < 8 ? 7 : minor < 9 ? 8 : minor < 10 ? 9 : minor < 11 ? 10 : minor < 12 ? 11 : minor < 13 ? 12 : 13,
-            call,
-          )
-        : call();
+    const rules = Math.min(CURRENT_RULES, Math.max(5, minor)) as Rules;
+    const run = () => callForAs(rules, input, grades, reads, extras);
     // the first builds differ in popularity weight and build fit weight, and the unbacked-popularity rule came in one build later
     const v = String(version);
     c = /^0\.5\.0\b/.test(v) ? withPopularity(0.5, run, 0, 0.5) : /^0\.5\.1\b/.test(v) ? withPopularity(0.5, run, 0.75, 0.5) : run();
@@ -139,7 +124,8 @@ function shipped(rules: Rules = 14): Fitted | null {
 }
 /** A draft under any of the replayable rules, with this checkout's data, model, pictures and fitted table. */
 export const callAs: CallAs = (reads: Reads, rules: Rules): Call | null => {
-  const rule = withRules(rules, () => ruleAs(reads));
+  const s = sideOf(reads);
+  const rule = s && ruleCallAs(rules, s.input, s.grades, reads, s.extras);
   return rule && callOnAs(reads, rules, rule);
 };
 function sideOf(reads: Reads): { input: NonNullable<ReturnType<typeof fullInput>>; grades: Map<number, string>; extras: Extras } | null {
@@ -150,7 +136,7 @@ function sideOf(reads: Reads): { input: NonNullable<ReturnType<typeof fullInput>
   slim ??= slimData(full);
   return { input, grades: gradesOf(full.tiers, input.items), extras: { model, images: slim.images } };
 }
-/** The rule call of a draft (`ruleCall` in core.ts) with this checkout's data; it is one call for every rules number that has it. */
+/** Today's rule call of a draft (`ruleCall` in src/draft/rule.ts) with this checkout's data; the older sets from the weighed rows on share it. */
 export function ruleAs(reads: Reads): Call | null {
   const s = sideOf(reads);
   return s && ruleCall(s.input, s.grades, reads, s.extras);
@@ -158,7 +144,7 @@ export function ruleAs(reads: Reads): Call | null {
 /** `callAs` from a rule call already worked out (`ruleAs`), so one set under several rules pays for the rule call once. */
 export function callOnAs(reads: Reads, rules: Rules, rule: Call): Call | null {
   const s = sideOf(reads);
-  return s && withRules(rules, () => callOn(s.input, s.grades, reads, { ...s.extras, fitted: rules >= 9 ? shipped(rules) : null }, rule));
+  return s && callOnAsRules(rules, { input: s.input, grades: s.grades, r: reads, extras: { ...s.extras, fitted: rules >= 9 ? shipped(rules) : null } }, rule);
 }
 /** The call with the older fitted table, as the mod makes it: that table on the base rows; null before npm run qualifying. */
 export const callAs059: Call059 = (reads) => (shipped(9) ? callAs(reads, 9) : null);

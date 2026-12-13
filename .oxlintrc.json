@@ -70,7 +70,6 @@
         "scripts/train/qual-meta.ts",
         "scripts/train/yardstick.ts",
         "src/draft/__tests__/reads-and-pills.test.ts",
-        "src/draft/core.ts",
         "src/draft/main.ts"
       ],
       "rules": {
@@ -107,7 +106,6 @@
         "src/draft/__tests__/rule-call.test.ts",
         "src/draft/__tests__/scoring.test.ts",
         "src/draft/__tests__/signs-and-rows.test.ts",
-        "src/draft/core.ts",
         "src/draft/draw.ts",
         "src/draft/main.ts"
       ],
@@ -122,7 +120,6 @@
         "scripts/report-drafts.ts",
         "scripts/report.ts",
         "scripts/train/port.ts",
-        "src/draft/core.ts",
         "src/draft/draw.ts"
       ],
       "rules": {
@@ -144,7 +141,6 @@
         "scripts/train/fit-pairs.ts",
         "scripts/train/port.ts",
         "scripts/train/yardstick.ts",
-        "src/draft/core.ts",
         "src/draft/main.ts"
       ],
       "rules": {
@@ -152,7 +148,7 @@
       }
     },
     {
-      "files": ["scripts/kv3.ts", "scripts/report.ts", "scripts/train/drafts.ts", "scripts/train/yardstick.ts", "src/draft/core.ts", "src/draft/main.ts"],
+      "files": ["scripts/kv3.ts", "scripts/report.ts", "scripts/train/drafts.ts", "scripts/train/yardstick.ts", "src/draft/main.ts"],
       "rules": {
         "max-lines": "off"
       }

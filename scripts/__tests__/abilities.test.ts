@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { roundsOfOrder } from '../../src/draft/core.ts';
+import { roundsOfOrder } from '../../src/draft/pips.ts';
 import { ROOT } from '../lib.ts';
 import { abilityOrders, fullData } from '../slim.ts';
 import { ORDER_MIN, ORDERS, OrderTally, lowerSlotsFirst, roundsPlayed, setsOf } from '../train/abilities.ts';

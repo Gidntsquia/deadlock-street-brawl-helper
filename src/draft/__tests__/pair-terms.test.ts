@@ -1,7 +1,10 @@
 // The table with two more inputs and pair terms in the mod, checked on a hero the data does not have.
+import { callForAs } from '../../../scripts/old-rules.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PAIRED_FIT_INPUTS, callFor, gradesOf, packFit, unpackFit, withRules, type Fitted } from '../core.ts';
+import { callFor } from '../call.ts';
+import { type Fitted, packFit, PAIRED_FIT_INPUTS, unpackFit } from '../fitted.ts';
+import { gradesOf } from '../items.ts';
 import { draftOf, full, madeUp } from './madeup.ts';
 
 const empty = (): Fitted => ({
@@ -14,13 +17,13 @@ const empty = (): Fitted => ({
 });
 
 /** The call as the pair-term table shows it. */
-const pairedCall: typeof callFor = (...a) => withRules(10, () => callFor(...a));
+const pairedCall: typeof callFor = (...a) => callForAs(10, ...a);
 
 test("the pair-term table on a made-up hero: an enemy hero and an owned item move their cards, the rule score above the best other card counts, the rule score's rows stay", () => {
   const { input, ids, names } = madeUp((k, mean) => mean + [0.06, 0, -0.06][k]);
   const grades = gradesOf(full.tiers, input.items);
   const reads = { ...draftOf(names), enemies: [7], owned: [ids[0]] };
-  const ruled = withRules(8, () => callFor(input, grades, reads));
+  const ruled = callForAs(8, input, grades, reads);
   assert.equal(ruled.take, 1);
   const m = empty();
   // an empty table with pair lists leaves every card at 0

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ROOT } from '../lib.ts';
@@ -56,7 +56,10 @@ test('patchLayout adds several scripts in order', () => {
 
 test('the mod sources carry no forbidden characters and the menu line is the one line', () => {
   assert.equal(readFileSync(join(ROOT, 'src/layout/menu.xml'), 'utf8').trim(), '<Label id="SbHelperMenu" hittest="false" text="SB helper {VERSION} loaded" />');
-  for (const f of ['src/layout/draft.xml', 'src/layout/menu.xml', 'src/draft/main.ts', 'src/draft/core.ts', 'src/names/sb_helper_names.js']) {
+  const draft = readdirSync(join(ROOT, 'src/draft'))
+    .filter((f) => f.endsWith('.ts'))
+    .map((f) => `src/draft/${f}`);
+  for (const f of ['src/layout/draft.xml', 'src/layout/menu.xml', ...draft, 'src/names/sb_helper_names.js']) {
     assert.deepEqual(badUiStrings(readFileSync(join(ROOT, f), 'utf8')), [], f);
   }
 });

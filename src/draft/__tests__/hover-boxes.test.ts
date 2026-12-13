@@ -1,5 +1,6 @@
 // A hover box on the re-roll plate, a card box of three rows, and the marks on the ability pills from
 // the hero's most common high-elo order. The call is unchanged.
+import { callForAs } from '../../../scripts/old-rules.ts';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,30 +8,14 @@ import { test } from 'node:test';
 import { ROOT } from '../../../scripts/lib.ts';
 import { badUiStrings } from '../../../scripts/patch.ts';
 import { fullInput } from '../../../scripts/slim.ts';
-import {
-  AP_SUMS,
-  BUCKETS,
-  PAIRED_FIT_INPUTS,
-  ROW_KEYS,
-  bucketRows,
-  callFor,
-  draftLog,
-  gradesOf,
-  heroRows,
-  orderPlan,
-  plateCells,
-  rerollLines,
-  roundsOfOrder,
-  tipLines,
-  unpackFit,
-  utility,
-  withRules,
-  type Call,
-  type FitCard,
-  type Fitted,
-  type PipState,
-  type Reads,
-} from '../core.ts';
+import { heroRows } from '../../../scripts/old-rules.ts';
+import { callFor } from '../call.ts';
+import { draftLog, plateCells, rerollLines, tipLines } from '../display.ts';
+import { type FitCard, type Fitted, PAIRED_FIT_INPUTS, unpackFit, utility } from '../fitted.ts';
+import { gradesOf } from '../items.ts';
+import { AP_SUMS, orderPlan, type PipState, roundsOfOrder } from '../pips.ts';
+import { bucketRows, BUCKETS } from '../tiers.ts';
+import { type Call, type Reads, ROW_KEYS } from '../types.ts';
 import { full } from './madeup.ts';
 
 const FIT = join(ROOT, 'data', 'fit-0510.json');
@@ -123,8 +108,8 @@ test(
     let rerolls = 0;
     for (const { input, reads } of drafts) {
       const grades = gradesOf(full.tiers, input.items);
-      const was = withRules(12, () => callFor(input, grades, reads, { fitted: m }));
-      const c = withRules(13, () => callFor(input, grades, reads, { fitted: m }));
+      const was = callForAs(12, input, grades, reads, { fitted: m });
+      const c = callForAs(13, input, grades, reads, { fitted: m });
       // the pick, the close call, the re-roll rule and its numbers are unchanged
       assert.deepEqual([c.take, c.tie, c.reroll, c.call, c.gain, c.hold, c.chance], [was.take, was.tie, was.reroll, was.call, was.gain, was.hold, was.chance]);
       assert.deepEqual(
@@ -190,7 +175,7 @@ test('an unmatched card and a draft with no table keep the box of the letter-and
   const odd: Reads = { ...reads, cards: [{ name: 'No such item', enhanced: false }, ...reads.cards.slice(1)] };
   assert.deepEqual(tipLines(callFor(input, grades, odd, { fitted: m }).plates[0]), ['Name not matched to an item']);
   const none = callFor(input, grades, reads);
-  const noneBefore = withRules(12, () => callFor(input, grades, reads));
+  const noneBefore = callForAs(12, input, grades, reads);
   assert.deepEqual(none.plates.map(tipLines), noneBefore.plates.map(tipLines));
   assert.ok(none.plates.every((p) => p.box === undefined));
 });
@@ -236,7 +221,7 @@ test('three rows, always all three, that sum to the model score on 20,000 random
     m.w[j] = 1;
     const c: FitCard = { key: '5:1', x: new Array<number>(PAIRED_FIT_INPUTS).fill(0), pairs: [] };
     c.x[j] = 2;
-    const old = heroRows(m, 7, c, 'Hero', { grade: 'B', h: 0 });
+    const old = heroRows(m, 7, c, { name: 'Hero', grade: 'B', h: 0 });
     const rows = bucketRows(m, 7, c);
     const want: number = j === bonus ? 2 : old.length === 1 ? 0 : bucketOf[old[1].label];
     assert.deepEqual(

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import type { Call, Plate, Reads } from '../../src/draft/core.ts';
+import type { Call, Plate, Reads } from '../../src/draft/types.ts';
 import { fullData } from '../slim.ts';
 import { readMatch, type DemoRow, type DraftMatch, type DraftPlayer, type DraftSet, type MetaPlayer } from '../train/drafts.ts';
 import {

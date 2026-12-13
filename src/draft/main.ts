@@ -2,41 +2,16 @@
 // it and draws the plates, the re-roll call, the imbue suggestion and the pip marks. It adds no listener and no panel to a card, never
 // listens to a purchase event and never takes focus: everything it draws sits in its own panel beside the cards.
 import slim from '@slim';
-import {
-  callFor,
-  unpackFit,
-  choiceOf,
-  gradesOf,
-  heroTiersOf,
-  imbueStats,
-  imbueText,
-  itemByName,
-  nameSlots,
-  plateWidth,
-  platesTouch,
-  suggestImbue,
-  rerollsOf,
-  roundOf,
-  plateCells,
-  tipLines,
-  unnamedLine,
-  draftLog,
-  missingPanels,
-  pipPlan,
-  pipsLog,
-  orderPlan,
-  rerollLines,
-  bonusFromTip,
-  bonusTarget,
-  imageSrcOf,
-  bonusProbe,
-  type BonusRead,
-  type PipState,
-  type Call,
-  type Reads,
-  type SlotName,
-  type SlotRead,
-} from './core.ts';
+import { bonusFromTip, bonusTarget } from './bonus.ts';
+import { callFor } from './call.ts';
+import { draftLog, imbueText, missingPanels, pipsLog, plateCells, platesTouch, plateWidth, rerollLines, tipLines } from './display.ts';
+import { unpackFit } from './fitted.ts';
+import { imbueStats, suggestImbue } from './imbue.ts';
+import { bonusProbe, gradesOf, imageSrcOf, itemByName } from './items.ts';
+import { orderPlan, pipPlan, type PipState } from './pips.ts';
+import { choiceOf, nameSlots, rerollsOf, roundOf, type SlotName, type SlotRead, unnamedLine } from './slots.ts';
+import { heroTiersOf } from './tiers.ts';
+import type { BonusRead, Call, Reads } from './types.ts';
 import { inputFor, tierData, type SlimData } from './data.ts';
 import { abilityToken, modelHasAbilities, nextChances, type Token } from './model.ts';
 

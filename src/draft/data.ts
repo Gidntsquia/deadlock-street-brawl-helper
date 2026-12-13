@@ -1,4 +1,4 @@
-import type { PackedFit } from './core.ts';
+import type { PackedFit } from './fitted.ts';
 import type { ModelFile } from './model.ts';
 // The data the draft script carries: every hero's Street Brawl numbers cut down to the fields the app's engine reads.
 // `inputFor` turns one hero's packed rows back into the objects `adviseDraft` takes.
@@ -8,13 +8,10 @@ import type { BrawlInput } from '@app/src/brawl/types';
 export type Packed = number[];
 
 export interface SlimHeroStats {
-  /** item_stats */
   is: Packed;
-  /** permutation_stats of two items: index a, index b, wins, matches */
+  /** Two-item rows: index a, index b, wins, matches. */
   pm: number[];
-  /** vs: enemy hero id -> rows */
   vs: Record<string, Packed>;
-  /** enhanced_stats.only / .plain; null when the hero file has no enhanced_stats */
   eo: Packed | null;
   ep: Packed | null;
   /** Round (1-5) that buys each pill in the app's standard order: 4 abilities in bar order x tier 1, 2, 3; null: no reliable order. */
@@ -26,7 +23,6 @@ export interface ClassRow {
   id: number;
   /** `m_strCSSClass` from the local abilities.vdata; '' when the item has none (the grid then shows `item_passive`). */
   cls: string;
-  /** weapon | vitality | spirit */
   type: string;
   tier: number;
   active: boolean;
@@ -39,33 +35,27 @@ export interface SlimData {
   heroes: { id: number; name: string; abilities: string[]; standard_level_up_upgrades: Record<string, number> }[];
   abilities: unknown[];
   config: unknown;
-  /** tier-list.json: hero_games and the items rows, packed */
   tierGames: number;
   tierItems: Packed;
-  /** enhanced_stats.pooled_only / .pooled_plain: the same rows in every hero file, stored once */
+  /** The same in every hero file, so stored once. */
   po: Packed | null;
   pp: Packed | null;
   stats: Record<string, SlimHeroStats>;
   classes: ClassRow[];
-  /** Imbue items: hero id -> item id -> flat `[bar number 1-4, matches, wins, ...]`, from data/imbue.json. */
+  /** Hero id -> item id -> flat `[bar 1-4, matches, wins, ...]`. */
   imbue: Record<string, Record<string, number[]>>;
-  /** Every imbue item id (the local abilities.vdata flag), and those that cannot go on ability 4. */
   imbueItems: number[];
   imbueNonUlt: number[];
   /** Picture key -> item ids (abilities.vdata m_strAbilityImage), to name a card's bonus item from its picture. */
   images: Record<string, number[]>;
-  /** The build-fit model (data/model.json), null before it is trained. */
   model: ModelFile | null;
-  /** The fitted table, packed (data/fit-0510.json when it exists, else data/fit-059.json); null: the rule call stands. */
+  /** Null: the rule call stands. */
   fitted: PackedFit | null;
-  /**
-   * Hero id -> the round (1 to 5) that buys each pill in the hero's most common high-elo order (4 abilities in
-   * bar order x tier 1, 2, 3), from data/ability-orders.json; a hero without an entry keeps the model's marking.
-   */
+  /** Hero id -> the round that buys each pill in its most common high-elo order; a hero without one keeps the model's marks. */
   orders?: Record<string, number[]>;
 }
 
-export function unpack(ids: number[], p: Packed): { item_id: number; wins: number; matches: number }[] {
+function unpack(ids: number[], p: Packed): { item_id: number; wins: number; matches: number }[] {
   const out: { item_id: number; wins: number; matches: number }[] = [];
   for (let i = 0; i + 2 < p.length; i += 3) out.push({ item_id: ids[p[i]], wins: p[i + 1], matches: p[i + 2] });
   return out;
@@ -104,7 +94,6 @@ export function inputFor(data: SlimData, heroId: number): BrawlInput | null {
   return input;
 }
 
-/** tier-list.json in the shape `itemTiers` takes. */
 export function tierData(data: SlimData): { hero_games: number; items: { item_id: number; wins: number; matches: number }[] } {
   return { hero_games: data.tierGames, items: unpack(data.ids, data.tierItems) };
 }
