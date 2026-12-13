@@ -55,7 +55,7 @@
       }
     },
     {
-      "files": ["src/draft/__tests__/reads-and-pills.test.ts", "src/draft/main.ts"],
+      "files": ["src/draft/__tests__/reads-and-pills.test.ts"],
       "rules": {
         "typescript/no-explicit-any": "off"
       }
@@ -73,8 +73,7 @@
         "src/draft/__tests__/rule-call.test.ts",
         "src/draft/__tests__/scoring.test.ts",
         "src/draft/__tests__/signs-and-rows.test.ts",
-        "src/draft/draw.ts",
-        "src/draft/main.ts"
+        "src/draft/draw.ts"
       ],
       "rules": {
         "typescript/no-non-null-assertion": "off"
@@ -84,24 +83,6 @@
       "files": ["src/draft/draw.ts"],
       "rules": {
         "max-params": "off"
-      }
-    },
-    {
-      "files": ["src/draft/main.ts"],
-      "rules": {
-        "max-lines-per-function": "off"
-      }
-    },
-    {
-      "files": ["src/draft/main.ts"],
-      "rules": {
-        "max-lines": "off"
-      }
-    },
-    {
-      "files": ["src/draft/main.ts"],
-      "rules": {
-        "max-depth": "off"
       }
     }
   ]

@@ -8,7 +8,7 @@ import { INFERNUS, advisedRanks, currentRanks } from '../../../scripts/report-ma
 import { fullData, imageIds, slimData } from '../../../scripts/slim.ts';
 import { bonusFromTip, bonusTarget } from '../bonus.ts';
 import { callFor } from '../call.ts';
-import { bonusProbe, gradesOf, imageKey, imageSrcOf, itemByName, type Panel } from '../items.ts';
+import { gradesOf, imageKey, imageSrcOf, itemByName } from '../items.ts';
 import { type PipState, pipsToMark } from '../pips.ts';
 import { POPULARITY_WEIGHT, unbackedPopularity, winTable, withPopularity } from '../scoring.ts';
 import type { Reads } from '../types.ts';
@@ -40,10 +40,8 @@ test('a picture source names its item by file', () => {
   assert.deepEqual(ids, { 'mods_weapon/ricochet': [7] });
   // every route is tried; the first one with a file wins
   const img = { GetImage: () => '', src: '', defaultsrc: 'file://{images}/upgrades/mods_weapon/ricochet.psd', style: {} } as unknown as Panel;
-  assert.deepEqual([imageSrcOf(img).src, imageSrcOf(img).via], ['file://{images}/upgrades/mods_weapon/ricochet.psd', 'defaultsrc']);
-  assert.equal(imageSrcOf(null).src, '');
-  const probe = bonusProbe({ id: 'BonusItem1', GetAttributeString: () => '' } as unknown as Panel, ['a'], ['x']);
-  assert.ok('reads' in probe && 'children' in probe, JSON.stringify(probe));
+  assert.equal(imageSrcOf(img), 'file://{images}/upgrades/mods_weapon/ricochet.psd');
+  assert.equal(imageSrcOf(null), '');
 });
 
 // The Leech draft of the 16:06 ET match of 2026-12-07 (hero 66): Leech uses up the owned Spirit Lifesteal.

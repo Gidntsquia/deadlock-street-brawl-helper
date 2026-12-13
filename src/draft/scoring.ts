@@ -199,7 +199,7 @@ export const basesOf = (input: BrawlInput): ReturnType<typeof baseScores> => {
   return b;
 };
 /** One row a setting changes: the engine's row it replaces (null: a row of its own), its label and what it adds to the score. */
-export interface Move {
+interface Move {
   row: 'Win rate' | 'Pick rate' | 'Hero fit' | null;
   label: string;
   value: number;

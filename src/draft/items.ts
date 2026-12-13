@@ -7,93 +7,31 @@ export function imageKey(src: string): string {
   return m ? `${m[1]}/${m[2]}`.toLowerCase() : '';
 }
 
-/** A Panorama panel as the picture reads see it; a read the panel lacks throws, and `safe` turns that into ''. */
-export interface Panel {
-  GetImage(): unknown;
-  GetImageSrc(): unknown;
-  GetAttributeString(name: string, fallback: string): unknown;
-  GetAttributeInt(name: string, fallback: number): unknown;
-  GetChildCount(): unknown;
-  GetChild(i: number): Panel;
-  BHasClass(name: string): unknown;
-  style: { backgroundImage?: unknown };
-  src?: unknown;
-  defaultsrc?: unknown;
-  image?: unknown;
-  paneltype?: unknown;
-  id?: unknown;
-  contentwidth?: unknown;
-  contentheight?: unknown;
-}
-/** Calls that may give an Image panel's source, tried in this order; the first whose answer names a file wins. */
-const IMAGE_READS: [string, (p: Panel) => unknown][] = [
-  ['GetImage', (p) => p.GetImage()],
-  ['src', (p) => p.src],
-  ['defaultsrc', (p) => p.defaultsrc],
-  ['GetAttributeString src', (p) => p.GetAttributeString('src', '')],
-  ['style.backgroundImage', (p) => p.style.backgroundImage],
-  ['GetImageSrc', (p) => p.GetImageSrc()],
-  ['image', (p) => p.image],
+/** Reads that may give an Image panel's source, tried in this order; the first whose answer names a file wins. */
+const IMAGE_READS: ((p: Panel) => unknown)[] = [
+  (p) => p.GetImage?.(),
+  (p) => p.src,
+  (p) => p.defaultsrc,
+  (p) => p.GetAttributeString('src', ''),
+  (p) => p.style.backgroundImage,
+  (p) => p.GetImageSrc?.(),
+  (p) => p.image,
 ];
-const safe = (fn: () => unknown): string => {
-  try {
-    const v = fn();
-    return v === undefined || v === null || typeof v === 'function' ? '' : String(v);
-  } catch (e) {
-    return '';
-  }
-};
-/** A bonus picture's source: the first read that names a file, and what every read gave (for the log). */
-export function imageSrcOf(img: Panel | null | undefined): { src: string; via: string; tried: Record<string, string> } {
-  const tried: Record<string, string> = {};
-  let src = '';
-  let via = '';
-  if (!img) return { src, via, tried };
-  for (const [name, fn] of IMAGE_READS) {
-    const v = safe(() => fn(img));
-    if (v) tried[name] = v.slice(0, 160);
-    if (!src && imageKey(v)) {
-      src = v;
-      via = name;
+/** A bonus picture's source file, or '' when no read names one (the game has given none so far). */
+export function imageSrcOf(img: Panel | null): string {
+  if (!img) return '';
+  for (const read of IMAGE_READS) {
+    let v: unknown;
+    try {
+      v = read(img);
+    } catch (e) {
+      // a read this panel type lacks throws: try the next
+      continue;
     }
+    const s = v === undefined || v === null || typeof v === 'function' ? '' : String(v);
+    if (imageKey(s)) return s;
   }
-  return { src, via, tried };
-}
-/**
- * Everything a script can read of a bonus picture, for the log when no source names an item: its reads, attributes,
- * classes and each child's type, id and classes.
- */
-export function bonusProbe(img: Panel | null | undefined, attrs: string[], classes: string[]): Record<string, unknown> {
-  if (!img) return { found: false };
-  const kidsOf = (p: Panel): Panel[] => {
-    const n = Number(safe(() => p.GetChildCount())) || 0;
-    const out: Panel[] = [];
-    for (let i = 0; i < n && i < 20; i++) {
-      try {
-        out.push(p.GetChild(i));
-      } catch (e) {
-        /* gone */
-      }
-    }
-    return out;
-  };
-  const cls = (p: Panel): string[] => classes.filter((c) => safe(() => p.BHasClass(c)) === 'true');
-  const at: Record<string, string> = {};
-  for (const k of attrs) {
-    const v = safe(() => img.GetAttributeString(k, ''));
-    const n = safe(() => img.GetAttributeInt(k, 0));
-    if (v || (n && n !== '0')) at[k] = `${v}/${n}`;
-  }
-  return {
-    found: true,
-    type: safe(() => img.paneltype),
-    id: safe(() => img.id),
-    reads: imageSrcOf(img).tried,
-    attrs: at,
-    cls: cls(img),
-    size: [safe(() => img.contentwidth), safe(() => img.contentheight)],
-    children: kidsOf(img).map((k) => ({ type: safe(() => k.paneltype), id: safe(() => k.id), cls: cls(k), bg: safe(() => k.style.backgroundImage) })),
-  };
+  return '';
 }
 
 /**

@@ -28,6 +28,14 @@ export interface PipPlan {
   budget: number;
   marks: { ability: number; tier: number; cost: number }[];
 }
+const cost = (i: number): number => PILL_COST[i % 3];
+/** The points to plan with: those handed out by this round less those spent, at least the dearest pill shown buyable. */
+function planStart(state: PipState[], round: number, ap: readonly number[]): PipPlan {
+  const owed = ap.slice(0, Math.max(0, round)).reduce((a, x) => a + x, 0);
+  const spent = state.reduce((a, s, i) => a + (s.bought ? cost(i) : 0), 0);
+  const shown = state.reduce((a, s, i) => (s.buyable && !s.bought ? Math.max(a, cost(i)) : a), 0);
+  return { owed, spent, budget: Math.max(owed - spent, shown), marks: [] };
+}
 export function pipPlan(
   pills: number[] | null,
   round: number,
@@ -36,12 +44,8 @@ export function pipPlan(
   ap: readonly number[] = AP_PER_ROUND,
 ): PipPlan {
   if (!state || state.length !== 12) return { owed: 0, spent: 0, budget: 0, marks: [] };
-  const cost = (i: number): number => PILL_COST[i % 3];
-  const owed = ap.slice(0, Math.max(0, round)).reduce((a, x) => a + x, 0);
-  const spent = state.reduce((a, s, i) => a + (s.bought ? cost(i) : 0), 0);
-  const shown = state.reduce((a, s, i) => (s.buyable && !s.bought ? Math.max(a, cost(i)) : a), 0);
-  let budget = Math.max(owed - spent, shown);
-  const plan: PipPlan = { owed, spent, budget, marks: [] };
+  const plan = planStart(state, round, ap);
+  let budget = plan.budget;
   const all = state.map((s, i) => ({ i, s, ability: Math.floor(i / 3), tier: (i % 3) + 1, at: pills ? pills[i] || 99 : 99 }));
   const have = state.map((s) => s.bought);
   const out: { ability: number; tier: number }[] = [];
@@ -76,12 +80,8 @@ export function roundsOfOrder(pills: number[], sums: readonly number[] = AP_SUMS
 /** The marks from a hero's high-elo order: walked by round, then cost, then slot, stopping at the first pill that does not fit. */
 export function orderPlan(rounds: number[], round: number, state: PipState[] | null, ap: readonly number[] = AP_PER_ROUND): PipPlan {
   if (!state || state.length !== 12 || rounds.length !== 12) return { owed: 0, spent: 0, budget: 0, marks: [] };
-  const cost = (i: number): number => PILL_COST[i % 3];
-  const owed = ap.slice(0, Math.max(0, round)).reduce((a, x) => a + x, 0);
-  const spent = state.reduce((a, s, i) => a + (s.bought ? cost(i) : 0), 0);
-  const shown = state.reduce((a, s, i) => (s.buyable && !s.bought ? Math.max(a, cost(i)) : a), 0);
-  let budget = Math.max(owed - spent, shown);
-  const plan: PipPlan = { owed, spent, budget, marks: [] };
+  const plan = planStart(state, round, ap);
+  let budget = plan.budget;
   const walk = rounds.map((r, i) => ({ r, i })).sort((a, b) => a.r - b.r || cost(a.i) - cost(b.i) || a.i - b.i);
   const have = state.map((s) => s.bought);
   for (const { i } of walk) {
