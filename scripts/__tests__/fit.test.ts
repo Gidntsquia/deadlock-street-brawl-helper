@@ -167,7 +167,7 @@ test('the penalty is chosen on the newest 20% of Fit matches, the final fit uses
   assert.deepEqual(
     logs.slice(L2_GRID.length).map((l) => l.replace(/\d+ iterations/, 'n iterations')),
     [
-      '0.5.9 fit: n iterations, converged',
+      'context fit: n iterations, converged',
       'per-card fit: n iterations, converged',
       ...SHUFFLE_SEEDS.map((seed) => `shuffled (seed ${seed}) fit: n iterations, converged`),
     ],
@@ -231,20 +231,20 @@ test("a card's context inputs: the rule score's rows as numbers, tier by round, 
   );
   const named = (x: FitCard): Record<string, number> => Object.fromEntries(x.x.map((v, j) => [CONTEXT[j], v] as const).filter(([, v]) => v !== 0));
   assert.deepEqual(named(cards[0]), {
-    "0.5.8's win rate row": 0.4,
-    "0.5.8's build fit row": 0.1,
+    "the rule's win rate row": 0.4,
+    "the rule's build fit row": 0.1,
     'a tier 1 card in round 3': 1,
     'a tier 1 card with 2 or more re-rolls left': 1,
     // 101 and 103 are weapon items like the card; 104 is spirit and 7 is unknown
     'owned items in the card category': 2,
   });
   assert.deepEqual(named(cards[1]), {
-    "0.5.8's item tier row": 1,
+    "the rule's item tier row": 1,
     'a tier 2 card in round 3': 1,
     'a tier 2 card with 2 or more re-rolls left': 1,
     'owned items in the card category': 1,
   });
-  assert.deepEqual(named(cards[2])["0.5.8's enhanced beats row"], 0.25);
+  assert.deepEqual(named(cards[2])["the rule's enhanced beats row"], 0.25);
   // no re-roll read counts as none left
   assert.equal(named(must(cardsOf(reads({ rerolls: null }), c, info))[0])['a tier 1 card with no re-roll left'], 1);
   assert.equal(new Set(CONTEXT).size, CONTEXT.length);
