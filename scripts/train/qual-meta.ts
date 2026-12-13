@@ -31,7 +31,7 @@ export interface MetaPick {
 }
 
 /** A line of build/train/picks.jsonl.gz. */
-export interface PicksRow {
+interface PicksRow {
   m: number;
   h: number;
   w: number;
@@ -106,7 +106,7 @@ async function main(): Promise<void> {
     const { get } = await import('./drafts-fetch.ts');
     for (let i = 0; i < todo.length; i += 500) {
       const b = todo.slice(i, i + 500);
-      const rows: any[] = await get(`${API}/players/rank?account_ids=${b.join(',')}`, true);
+      const rows = await get<{ account_id: number; badge?: number }[]>(`${API}/players/rank?account_ids=${b.join(',')}`, true);
       for (const a of b) more[a] = 0;
       for (const r of rows) more[r.account_id] = r.badge ?? 0;
       writeFileSync(RANKS2 + '.part', JSON.stringify(more));

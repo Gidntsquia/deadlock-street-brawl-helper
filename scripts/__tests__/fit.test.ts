@@ -23,6 +23,11 @@ import {
 } from '../train/fit.ts';
 import { rng, type GameFacts, type SetRow } from '../train/sets.ts';
 
+function must<T>(x: T | null | undefined): T {
+  assert.ok(x !== null && x !== undefined);
+  return x;
+}
+
 const zero = (): number[] => new Array<number>(CONTEXT.length).fill(0);
 const card = (key: string, x: Partial<Record<number, number>> = {}): FitCard => {
   const v = zero();
@@ -172,8 +177,8 @@ test('the penalty is chosen on the newest 20% of Fit matches, the final fit uses
   // matches 401 to 500 are held out for the choice: one set each
   assert.equal(t.holdSets, 100);
   const best = Math.max(...t.tried.map((x) => x.y1));
-  assert.equal(t.tried.find((x) => x.l2 === t.full.l2)!.y1, best);
-  assert.equal(t.tried.find((x) => x.l2 === t.perCard.l2)!.perCard, Math.max(...t.tried.map((x) => x.perCard)));
+  assert.equal(must(t.tried.find((x) => x.l2 === t.full.l2)).y1, best);
+  assert.equal(must(t.tried.find((x) => x.l2 === t.perCard.l2)).perCard, Math.max(...t.tried.map((x) => x.perCard)));
   assert.deepEqual(
     [t.sets, t.matches, t.newest, t.before, t.full.sets, t.perCard.sets, ...new Set(t.shuffles.map((m) => m.sets))],
     [500, 500, 500, 501, 500, 500, 500],
@@ -241,7 +246,7 @@ test("a card's context inputs: the rule score's rows as numbers, tier by round, 
   });
   assert.deepEqual(named(cards[2])["0.5.8's enhanced beats row"], 0.25);
   // no re-roll read counts as none left
-  assert.equal(named(cardsOf(reads({ rerolls: null }), c, info)![0])['a tier 1 card with no re-roll left'], 1);
+  assert.equal(named(must(cardsOf(reads({ rerolls: null }), c, info))[0])['a tier 1 card with no re-roll left'], 1);
   assert.equal(new Set(CONTEXT).size, CONTEXT.length);
   assert.equal(CONTEXT.length, ROW_KEYS.length + 20 + 12 + 1);
   // an unread card, or one the rule score did not score: no cards
@@ -263,7 +268,7 @@ test("the fitted call: the highest utility first, a second card within 0.10 of f
     c.plates.map((p) => p.score),
     [-2, 1, 1.2],
   );
-  const { p } = scoreSet(model, 1, cardsOf(reads(), a, info)!);
+  const { p } = scoreSet(model, 1, must(cardsOf(reads(), a, info)));
   assert.ok(p[2] - p[1] <= CLOSE_PROB);
   assert.equal(c.tie, 2);
   assert.deepEqual(
@@ -319,14 +324,14 @@ test('a replay set as the fit reads it: the kept card by its place among the car
     rer: 'no',
     s: 1,
   };
-  const s058 = (r: Reads): Call => baseCall(r.cards.map((c) => Number(c.name.slice(5))));
+  const ruled = (r: Reads): Call => baseCall(r.cards.map((c) => Number(c.name.slice(5))));
   assert.deepEqual(
-    [fitSetOf(row, g, s058, info)].map((s) => [s!.m, s!.hero, s!.kept, s!.cards.map((c) => c.key)]),
+    [must(fitSetOf(row, g, ruled, info))].map((s) => [s.m, s.hero, s.kept, s.cards.map((c) => c.key)]),
     [[9, 4, 2, ['101:0', '202:0', '303:0']]],
   );
-  assert.equal(fitSetOf({ ...row, kept: null }, g, s058, info), null);
+  assert.equal(fitSetOf({ ...row, kept: null }, g, ruled, info), null);
   // a set that offered one card has nothing to choose, so the fit leaves it out
-  assert.equal(fitSetOf({ ...row, cards: [{ id: 303, enhanced: false }], kept: 303 }, g, s058, info), null);
+  assert.equal(fitSetOf({ ...row, cards: [{ id: 303, enhanced: false }], kept: 303 }, g, ruled, info), null);
   assert.equal(
     fitSetOf(row, g, () => null, info),
     null,
@@ -350,7 +355,7 @@ test('two more inputs against the best other card, pair terms for the enemy team
   );
   assert.deepEqual(cards[1].pairs, ['e7|202:0', 'e8|202:0', 'o105|202:0']);
   // a lone card has nothing to stand above; a set with fewer plates than cards read is not scored
-  assert.deepEqual(pairedCardsOf(reads({ cards: three.slice(0, 1) }), baseCall([101]), info)![0].x.slice(-2), [0, 0]);
+  assert.deepEqual(must(pairedCardsOf(reads({ cards: three.slice(0, 1) }), baseCall([101]), info))[0].x.slice(-2), [0, 0]);
   assert.equal(pairedCardsOf(r, baseCall([101, 202]), info), null);
   const z = new Array<number>(PAIRED_FIT_INPUTS).fill(0);
   const model: Fitted = {

@@ -16,21 +16,46 @@ import { earlierFrom, readCaches, writeDrafts } from './drafts-read.ts';
 
 const API = 'https://api.deadlock-api.com/v1';
 /** The old window's start: 2026-11-29 00:00 ET (EST, UTC-5). */
-export const FROM = Date.UTC(2026, 10, 29, 5) / 1000;
-export const TO = Date.UTC(2026, 11, 7, 5) / 1000;
+const FROM = Date.UTC(2026, 10, 29, 5) / 1000;
+const TO = Date.UTC(2026, 11, 7, 5) / 1000;
 /** The fresh window starts where the old one ends. */
-export const FRESH_FROM = TO;
+const FRESH_FROM = TO;
 /** Matches ranked exactly. */
 const SPARE = 2000;
 const TRAIN = join(ROOT, 'build', 'train');
 /** The caches and restart state; `SBH_DRAFTS_DIR` points it elsewhere (the restart test uses a temporary folder). */
 export const DIR = process.env.SBH_DRAFTS_DIR ?? join(TRAIN, 'drafts');
-export const FRESH_DIR = `${DIR}-fresh`;
+const FRESH_DIR = `${DIR}-fresh`;
 const LOG = join(DIR, 'fetch.log');
 /** The research file's demo query ("Drafts inside replays"). */
-export const QUERY =
+const QUERY =
   'SELECT entity_index, "m_ItemDraftRoundState__m_nID" AS id, "m_ItemDraftRoundState__m_nDraftsRemaining" AS dr, "m_ItemDraftRoundState__m_nDraftsTotal" AS dt, "m_ItemDraftRoundState__m_nRoundsRemaining" AS rr, "m_ItemDraftRoundState__m_nRoundsTotal" AS rt, "m_ItemDraftRoundState__m_vecOptions__m_unItemID" AS items, "m_ItemDraftRoundState__m_vecOptions__m_bHasBeenDrafted" AS drafted, "m_ItemDraftRoundState__m_vecOptions__m_bRare" AS rare, "m_ItemDraftRoundState__m_vecOptions__m_nUpgradeBits" AS ub, "m_ItemDraftRoundState__m_vecOptions__m_nAbilityLevel" AS al, MIN(tick) AS t0, MAX(tick) AS t1 FROM CCitadelPlayerPawn GROUP BY 1,2,3,4,5,6,7,8,9,10,11 ORDER BY entity_index, t0';
 
+interface ApiMatch {
+  match_id: number;
+  start_time: string;
+  duration_s: number;
+  winning_team: number | string;
+  players?: { account_id?: number; hero_id: number; team: number | string; player_slot?: number }[];
+}
+interface ApiHeroStat {
+  account_id: number;
+  hero_id: number;
+  matches_played?: number;
+  wins?: number;
+  matches?: number[];
+}
+interface ApiDetail {
+  match_info?: {
+    players?: {
+      account_id?: number;
+      hero_id: number;
+      team: number | string;
+      player_slot: number;
+      items?: { game_time_s: number; item_id: number; sold_time_s?: number; upgrade_info?: number }[];
+    }[];
+  };
+}
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 function log(s: string): void {
   const line = `${etStamp(new Date())} ET  ${s}`;
@@ -53,15 +78,15 @@ const readGz = <T>(f: string): T => JSON.parse(gunzipSync(readFileSync(f)).toStr
  * for up to three hours of quota (hero-stats and metadata share a budget of 65,000 MB read per IP per hour; a hero-stats call of
  * 200 accounts reads about 22 MB), and retries network errors 10 times.
  */
-export async function get(url: string, okMissing = false, maxWait = 3 * 3600): Promise<any> {
+export async function get<T = never>(url: string, okMissing = false, maxWait = 3 * 3600): Promise<T> {
   let last = '';
   let errors = 0;
   let waited = 0;
   for (let busy = 0; ;) {
     try {
       const res = await fetch(url);
-      if (res.ok) return await res.json();
-      if (res.status === 404 && okMissing) return [];
+      if (res.ok) return (await res.json()) as T;
+      if (res.status === 404 && okMissing) return [] as T;
       const text = await res.text();
       last = `HTTP ${res.status} ${text.slice(0, 200)}`;
       if (res.status === 429 || res.status === 503) {
@@ -107,7 +132,7 @@ async function windowMatches(dir: string, from: number, to: number): Promise<Win
   const out: WindowMatch[] = [];
   let min = 0;
   for (;;) {
-    const page: any[] = await get(
+    const page = await get<ApiMatch[]>(
       `${API}/matches/metadata?game_mode=street_brawl&extra_player_columns=account_id,hero_id,team&min_unix_timestamp=${from}&max_unix_timestamp=${to - 1}&min_match_id=${min}&order_by=match_id&order_direction=asc&limit=10000`,
       true,
     );
@@ -118,7 +143,7 @@ async function windowMatches(dir: string, from: number, to: number): Promise<Win
         t: Math.round(Date.parse(`${m.start_time.replace(' ', 'T')}Z`) / 1000),
         dur: m.duration_s,
         win: teamOf(m.winning_team),
-        p: (m.players ?? []).map((p: any) => [p.account_id ?? 0, p.hero_id, teamOf(p.team), p.player_slot]),
+        p: (m.players ?? []).map((p): [number, number, number, number] => [p.account_id ?? 0, p.hero_id, teamOf(p.team), p.player_slot ?? 0]),
       });
     }
     min = Math.max(...page.map((m) => m.match_id)) + 1;
@@ -146,7 +171,7 @@ async function heroStats(dir: string, accounts: number[], lo: number, hi: number
   let done = 0;
   async function worker(): Promise<void> {
     for (let b = batches.shift(); b; b = batches.shift()) {
-      const rows: any[] = await get(`${API}/players/hero-stats?game_mode=street_brawl&account_ids=${b.join(',')}`, true);
+      const rows = await get<ApiHeroStat[]>(`${API}/players/hero-stats?game_mode=street_brawl&account_ids=${b.join(',')}`, true);
       for (const a of b) have[a] = have[a] ?? { games: 0, wins: 0, heroes: {} };
       for (const r of rows) {
         const s = have[r.account_id] ?? (have[r.account_id] = { games: 0, wins: 0, heroes: {} });
@@ -179,7 +204,7 @@ async function badges(dir: string, accounts: number[]): Promise<Map<number, numb
   const todo = accounts.filter((a) => !(a in have));
   for (let i = 0; i < todo.length; i += 500) {
     const b = todo.slice(i, i + 500);
-    const rows: any[] = await get(`${API}/players/rank?account_ids=${b.join(',')}`, true);
+    const rows = await get<{ account_id: number; badge?: number }[]>(`${API}/players/rank?account_ids=${b.join(',')}`, true);
     for (const a of b) have[a] = 0;
     for (const r of rows) have[r.account_id] = r.badge ?? 0;
     writeJson(f, have);
@@ -194,7 +219,7 @@ async function badges(dir: string, accounts: number[]): Promise<Map<number, numb
  * calls per 10 s per IP). The bulk metadata endpoint gives the same items (checked on match 149525546, all 8 players) but
  * draws on the 65,000 MB an hour read budget that hero-stats uses up. 4 calls at once, at most 8 a second.
  */
-export async function itemsOf(dir: string, ids: number[]): Promise<Record<string, MetaPlayer[]>> {
+async function itemsOf(dir: string, ids: number[]): Promise<Record<string, MetaPlayer[]>> {
   const f = join(dir, 'items.json.gz');
   const have: Record<string, MetaPlayer[]> = existsSync(f) ? readGz(f) : {};
   const todo = ids.filter((m) => !(m in have));
@@ -202,18 +227,18 @@ export async function itemsOf(dir: string, ids: number[]): Promise<Record<string
   async function worker(): Promise<void> {
     for (let m = todo.shift(); m !== undefined; m = todo.shift()) {
       // a match the API cannot serve answers 503 ("A needed request failed"), not 404: after 2 minutes it counts as missing
-      const d: any = await get(`${API}/matches/${m}/metadata`, true, 120).catch((e: unknown) => {
+      const d = await get<ApiDetail | null>(`${API}/matches/${m}/metadata`, true, 120).catch((e: unknown) => {
         log(`match ${m}: no metadata (${String(e).slice(-120)})`);
         return null;
       });
-      have[m] = (d?.match_info?.players ?? []).map((p: any) => ({
+      have[m] = (d?.match_info?.players ?? []).map((p) => ({
         acc: p.account_id ?? 0,
         hero: p.hero_id,
         team: teamOf(p.team),
         slot: p.player_slot,
         items: (p.items ?? [])
-          .map((i: any) => [i.game_time_s, i.item_id >>> 0, i.sold_time_s ?? 0, (i.upgrade_info ?? 0) >>> 16])
-          .sort((x: number[], y: number[]) => x[0] - y[0]),
+          .map((i): [number, number, number, number] => [i.game_time_s, i.item_id >>> 0, i.sold_time_s ?? 0, (i.upgrade_info ?? 0) >>> 16])
+          .sort((x, y) => x[0] - y[0]),
       }));
       if (++done % 50 === 0) writeGz(f, have);
       await sleep(500);
@@ -243,7 +268,7 @@ function posted(dir: string): number[] {
 }
 
 /** Epoch ms after which no demo query is sent. */
-export function deadlineOf(v: string | undefined): number {
+function deadlineOf(v: string | undefined): number {
   if (!v) return Infinity;
   const t = Date.parse(v);
   if (Number.isNaN(t)) throw new Error(`SBH_DEADLINE is not a time: ${v}`);
@@ -258,7 +283,7 @@ function decompress(buf: Buffer): string {
 /** Polls a job to its end and reads its rows. */
 async function finish(m: number, job: string): Promise<DemoResult> {
   for (let i = 0; i < 400; i++) {
-    const s: any = await get(`${API}/matches/demo/query/${job}`);
+    const s = await get<{ status: string; result_url: string; error?: string; estimated_wait_seconds?: number }>(`${API}/matches/demo/query/${job}`);
     if (s.status === 'done') {
       const res = await fetch(s.result_url);
       if (!res.ok) return { status: 'failed', job, error: `result HTTP ${res.status}` };
@@ -303,7 +328,7 @@ export async function demo(m: number, dir = DIR, deadline = Infinity): Promise<D
     }
     if (res.status === 404) return { status: 'missing', error: (await res.text()).slice(0, 200) };
     if (!res.ok) return { status: 'failed', error: `HTTP ${res.status} ${(await res.text()).slice(0, 200)}` };
-    const body: any = await res.json();
+    const body = (await res.json()) as { job_id: string };
     writeJson(pending, { m, job: body.job_id });
     return finish(m, body.job_id);
   }
@@ -346,10 +371,11 @@ async function rank(dir: string, from: number, to: number): Promise<[number, num
     if (!s || acc <= 0) return false;
     return isHigh(marksOf(ranks.get(acc) ?? 0, s.games, s.wins)) && earlier(acc, hero, m) >= HERO_GAMES_MIN;
   };
-  const exact = (m: number): number => byId.get(m)!.p.filter(([a, h]) => qualifies(a, h, m)).length;
+  const playersOf = (m: number): WindowMatch['p'] => byId.get(m)?.p ?? [];
+  const exact = (m: number): number => playersOf(m).filter(([a, h]) => qualifies(a, h, m)).length;
   const order = await boundedOrder(bounds, SPARE, async (ms) => {
     const need = new Set<number>();
-    for (const m of ms) for (const [acc, hero] of byId.get(m)!.p) if (acc > 0 && !wrMark(acc) && earlier(acc, hero, m) >= HERO_GAMES_MIN) need.add(acc);
+    for (const m of ms) for (const [acc, hero] of playersOf(m)) if (acc > 0 && !wrMark(acc) && earlier(acc, hero, m) >= HERO_GAMES_MIN) need.add(acc);
     ranks = await badges(dir, [...need]);
     return ms.map(exact);
   });

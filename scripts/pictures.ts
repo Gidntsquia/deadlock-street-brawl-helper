@@ -23,10 +23,13 @@ import { unpackFit } from '../src/draft/fitted.ts';
 import { gradesOf } from '../src/draft/items.ts';
 import type { Call, Reads } from '../src/draft/types.ts';
 import { CITADEL, ROOT, VERSION } from './lib.ts';
+
+/** The label on the app's half of the comparison picture: the app's last release. */
+const APP_LABEL = '0.4.0';
 import { chooseLog, parseLog, type Line } from './report.ts';
 import { fullData, fullInput, slimData, type FullData } from './slim.ts';
 
-export const OBS_DIR = '/mnt/d/OBS Videos';
+const OBS_DIR = '/mnt/d/OBS Videos';
 const FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf';
 const TEAL = '0x2ec4b6';
 const BG = '0x101314';
@@ -54,7 +57,7 @@ export interface Shot {
 }
 
 /** One shot per draft line, the redraws too (every row the report counts), `offset` seconds after its log line. */
-export function shots(lines: Line[], videoStart: number, offset: number): Shot[] {
+function shots(lines: Line[], videoStart: number, offset: number): Shot[] {
   const out: Shot[] = [];
   for (const l of lines) {
     if (l.kind !== 'draft' || !l.value || typeof l.value !== 'object') continue;
@@ -76,7 +79,7 @@ export function shots(lines: Line[], videoStart: number, offset: number): Shot[]
 }
 
 /** Seconds into the recording of each round's last draft line. */
-export function roundEnds(lines: Line[], videoStart: number): { round: number; t: number }[] {
+function roundEnds(lines: Line[], videoStart: number): { round: number; t: number }[] {
   const by = new Map<number, number>();
   for (const l of lines) {
     if ((l.kind !== 'draft' && l.kind !== 'pick') || !l.value || !(l.value.round >= 1)) continue;
@@ -86,14 +89,14 @@ export function roundEnds(lines: Line[], videoStart: number): { round: number; t
   return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([round, t]) => ({ round, t }));
 }
 
-export interface ImbueShot {
+interface ImbueShot {
   n: number;
   t: number;
   item: string;
   picker: boolean;
 }
 /** One shot per imbue suggestion line, and one per picker line. */
-export function imbueShots(lines: Line[], videoStart: number, offset: number): ImbueShot[] {
+function imbueShots(lines: Line[], videoStart: number, offset: number): ImbueShot[] {
   const out: ImbueShot[] = [];
   for (const l of lines) {
     if (l.kind !== 'imbue' || !l.value || !l.value.item) continue;
@@ -104,7 +107,7 @@ export function imbueShots(lines: Line[], videoStart: number, offset: number): I
 }
 
 /** The ability bar's part of the frame: the lower middle, where the pips show while Tab is held. */
-export const barCrop = (w: number, h: number): { x: number; y: number; w: number; h: number } => ({
+const barCrop = (w: number, h: number): { x: number; y: number; w: number; h: number } => ({
   x: Math.round(w * 0.25),
   y: Math.round(h * 0.5),
   w: Math.round(w * 0.5),
@@ -112,7 +115,7 @@ export const barCrop = (w: number, h: number): { x: number; y: number; w: number
 });
 const BAR_SCAN_S = 40;
 /** Teal (#2ec4b6, within 45 per channel) pixels in each second's bar crop from `t` on; [] when ffmpeg gives nothing. */
-export function tealPerSecond(video: string, t: number, w: number, h: number): number[] {
+function tealPerSecond(video: string, t: number, w: number, h: number): number[] {
   const c = barCrop(w, h);
   const sw = 160;
   const sh = Math.max(2, Math.round((sw * c.h) / c.w / 2) * 2);
@@ -156,7 +159,7 @@ export function tealPerSecond(video: string, t: number, w: number, h: number): n
 const esc = (s: string): string => s.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, '').replace(/%/g, '\\%');
 
 /** The ffmpeg filter that draws the app's plates for `call` on a `w`x`h` frame. */
-export function appFilter(call: Call, w: number, h: number): string {
+function appFilter(call: Call, w: number, h: number): string {
   const f: string[] = [];
   const text = (s: string, x: number, y: number, size: number, color: string): void =>
     void f.push(`drawtext=fontfile=${FONT}:text='${esc(s)}':x=${Math.round(x)}:y=${Math.round(y)}:fontsize=${size}:fontcolor=${color}`);
@@ -191,7 +194,7 @@ export function appFilter(call: Call, w: number, h: number): string {
 
 /** The ffmpeg filter that draws the current look for `call`: `slots` gives each card's category (weapon, vitality, spirit). */
 /** `at`: seconds into the clip each card's drawing starts, for the README GIF (fades in over 0.3 s like the mod). */
-export function newFilter(call: Call, w: number, h: number, slots: string[], at?: number[]): string {
+function newFilter(call: Call, w: number, h: number, slots: string[], at?: number[]): string {
   const all: string[] = [];
   let f: string[] = [];
   const font = existsSync(ORACLE) ? ORACLE : FONT;
@@ -247,7 +250,7 @@ export function newFilter(call: Call, w: number, h: number, slots: string[], at?
 }
 
 /** The newest recording that started before the first draft. */
-export function findVideo(dir: string, firstDraft: number): string | null {
+function findVideo(dir: string, firstDraft: number): string | null {
   if (!existsSync(dir)) return null;
   const ok = readdirSync(dir)
     .filter((f) => /\.(mkv|mp4)$/i.test(f) && clock(f) !== null && (clock(f) as number) <= firstDraft)
@@ -257,7 +260,7 @@ export function findVideo(dir: string, firstDraft: number): string | null {
 
 let full: FullData | null = null;
 let slim: ReturnType<typeof slimData> | null = null;
-export function appCall(reads: Reads): Call | null {
+function appCall(reads: Reads): Call | null {
   full ??= fullData();
   const input = fullInput(full, reads.hero);
   // as the game runs it: with the build-fit model and the item pictures
@@ -267,13 +270,13 @@ export function appCall(reads: Reads): Call | null {
     : null;
 }
 /** Each card's category for the glow colour, from the item's slot type. */
-export function slotsOf(reads: Reads): string[] {
-  full ??= fullData();
-  return reads.cards.map((c) => String((full!.items.find((i) => i.name === c.name) as any)?.item_slot_type ?? ''));
+function slotsOf(reads: Reads): string[] {
+  const items = (full ??= fullData()).items as { name: string; item_slot_type?: string }[];
+  return reads.cards.map((c) => String(items.find((i) => i.name === c.name)?.item_slot_type ?? ''));
 }
 
 /** Writes the pictures; returns their paths. `call` is the app's engine. */
-export function writePictures(logText: string, video: string, outDir: string, offset: number, call: (r: Reads) => Call | null = appCall): string[] {
+function writePictures(logText: string, video: string, outDir: string, offset: number, call: (r: Reads) => Call | null = appCall): string[] {
   const start = clock(video.split('/').pop() as string);
   if (start === null) throw new Error(`the recording's name carries no start time: ${video}`);
   const size = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', video], {
@@ -305,7 +308,7 @@ export function writePictures(logText: string, video: string, outDir: string, of
       grab(
         s.t,
         join(outDir, `draft-${nn}-compare.png`),
-        `split[a][b];[a]${appFilter(c, size[0], size[1])},drawtext=fontfile=${FONT}:text='0.4.0':x=20:y=20:fontsize=48:fontcolor=white[l];[b]${newFilter(c, size[0], size[1], slotsOf(s.reads))},drawtext=fontfile=${FONT}:text='${VERSION}':x=20:y=20:fontsize=48:fontcolor=white[r];[l][r]hstack`,
+        `split[a][b];[a]${appFilter(c, size[0], size[1])},drawtext=fontfile=${FONT}:text='${APP_LABEL}':x=20:y=20:fontsize=48:fontcolor=white[l];[b]${newFilter(c, size[0], size[1], slotsOf(s.reads))},drawtext=fontfile=${FONT}:text='${VERSION}':x=20:y=20:fontsize=48:fontcolor=white[r];[l][r]hstack`,
       );
   }
   const bar = barCrop(size[0], size[1]);

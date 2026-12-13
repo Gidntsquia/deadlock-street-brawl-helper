@@ -10,9 +10,9 @@ import { ROOT } from '../lib.ts';
 import { earlierGames, readMatch, type DemoRow, type DraftMatch, type MetaPlayer, type OutReason } from './drafts.ts';
 
 export const DIR = process.env.SBH_DRAFTS_DIR ?? join(ROOT, 'build', 'train', 'drafts');
-export const OUT = join(ROOT, 'build', 'train', 'drafts.jsonl.gz');
+const OUT = join(ROOT, 'build', 'train', 'drafts.jsonl.gz');
 /** A cap on the matches read; unset: as far as the fetch got (a cache without read.json: 500). */
-export const WANT = Number(process.env.SBH_DRAFTS ?? 0);
+const WANT = Number(process.env.SBH_DRAFTS ?? 0);
 
 interface WindowMatch {
   m: number;
@@ -35,7 +35,7 @@ const readGz = <T>(f: string): T => JSON.parse(gunzipSync(readFileSync(f)).toStr
 /** Earlier games on a hero from the kept form: the count below the window plus the ids inside it below this match. */
 export const earlierFrom = (kept: number[] | undefined, m: number): number => (kept?.length ? kept[0] + earlierGames(kept.slice(1), m) : 0);
 
-export interface ReadResult {
+interface ReadResult {
   lines: DraftMatch[];
   /** Cache files (or entries of one) the rebuild needed and did not find. */
   missing: string[];

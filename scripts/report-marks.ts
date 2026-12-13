@@ -4,17 +4,32 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { baseScores } from '@app/src/brawl/engine';
-import { itemByImage } from '../src/draft/items.ts';
+import { type AnyItem, itemByImage } from '../src/draft/items.ts';
 import { POPULARITY_WEIGHT, UNBACKED_SHARE, unbackedPopularity, withPopularity } from '../src/draft/scoring.ts';
 import { ROOT } from './lib.ts';
 import { fullInput, type FullData } from './slim.ts';
-import type { Line } from './report.ts';
+import type { Line, LogValue } from './report-log.ts';
 
-const json = (rel: string): any => (existsSync(join(ROOT, rel)) ? JSON.parse(readFileSync(join(ROOT, rel), 'utf8')) : null);
+interface Agreement {
+  top1: number;
+  top3: number;
+  n: number;
+}
+/** data/model-eval.json: the build model's held-out agreement. */
+interface ModelEval {
+  cutoff: number;
+  newest: number;
+  heroes: Record<string, unknown>;
+  total?: { all?: Agreement; items?: Agreement; abilities?: Agreement };
+}
+const modelEval = (): ModelEval | null => {
+  const file = join(ROOT, 'data', 'model-eval.json');
+  return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as ModelEval) : null;
+};
 
 /** True for logs written before the ability marks existed. */
 export const beforeMarks = (v: string | undefined | null): boolean => {
-  const [a, b] = String(v || '0.0.0')
+  const [a = 0, b = 0] = String(v || '')
     .split('.')
     .map(Number);
   return a === 0 && b < 5;
@@ -43,83 +58,105 @@ export interface MarkExtras {
 
 const BUYABLE = /canAffordUpgrade|canUnlock/;
 
-export function markExtras(lines: Line[], images: Record<string, number[]>, items: any[]): MarkExtras {
+/** Running counts while the lines are read. */
+interface Tally {
+  byClass: number;
+  byOrder: number;
+  byOpen: number;
+  counted: Set<number>;
+  version: string;
+  lastAt: number | null;
+  old: { ticks: number; ms: number; s: number };
+  hidden: { ticks: number; ms: number; s: number };
+}
+
+/** A bonus picture's item per card: a redraw of the same draft counts too, as the tooltip names a bonus item only once the cursor is on it. */
+function readBonus(out: MarkExtras, v: LogValue, images: Record<string, number[]>, items: AnyItem[]): void {
+  (v.cards ?? []).forEach((c, i) =>
+    (c.bonus ?? []).forEach((b, k) => {
+      const it = b.src ? itemByImage(images, items, b.src) : null;
+      const name = it ? it.name : b.name || 'not read';
+      const row = out.bonus.find((x) => x.draft === v.draft && x.slot === i + 1 && x.n === k + 1);
+      if (!row) out.bonus.push({ draft: v.draft, slot: i + 1, n: k + 1, name });
+      else if (row.name === 'not read') row.name = name;
+    }),
+  );
+}
+
+/** The first pips line of a draft: how many of the marked pills the game showed as buyable, and how that was told. */
+function readPips(out: MarkExtras, v: LogValue, where: { pip?: string; cls?: string }[], t: Tally): void {
+  t.counted.add(v.draft);
+  out.marked += where.length;
+  // at a draft the game shows no pill as buyable yet, and the marks are the whole round's plan, so the marks are the next
+  // open points in order and a pill above a marked one counts the same way
+  const openOnly = typeof v.state === 'string' && Array.isArray(v.buyable) && (!v.buyable.length || v.plan === true);
+  for (const w of where) {
+    const [ab, tier] = String(w.pip).split(':').map(Number);
+    if (openOnly) {
+      t.byOpen++;
+      if (tier === 1 || (v.state as string)[(ab - 1) * 3 + tier - 2] === 'b' || where.some((x) => x.pip === `${ab}:${tier - 1}`)) out.buyable++;
+    } else if (w.cls !== undefined || Array.isArray(v.buyable)) {
+      t.byClass++;
+      if (BUYABLE.test(String(w.cls ?? '')) || (Array.isArray(v.buyable) && v.buyable.includes(String(w.pip)))) out.buyable++;
+    } else {
+      // no class logged: a pill can be bought only when the one below it is bought (tier 1 always can)
+      t.byOrder++;
+      if (tier === 1 || (v.bought ?? []).includes(`${ab}:${tier - 1}`)) out.buyable++;
+    }
+  }
+}
+
+/** A perf line: ticks and script ms outside drafts, from the hidden counts or (old logs) the span before the first round. */
+function readPerf(v: LogValue, at: number | null, t: Tally): void {
+  if (typeof v.hiddenTicks === 'number') {
+    t.hidden.ticks += v.hiddenTicks;
+    t.hidden.ms += v.hiddenMs ?? 0;
+    t.hidden.s += v.hiddenS ?? 0;
+  } else if ((v.round as unknown) === '' && at !== null && t.lastAt !== null && beforeMarks(t.version)) {
+    // old logs have no hidden count; the span before the first round label is all outside drafts (panel hidden)
+    const steps = v.steps ?? 0;
+    t.old.ticks += steps;
+    t.old.ms += steps * (v.avgMs ?? 0);
+    t.old.s += (at - t.lastAt) / 1000;
+  }
+}
+
+export function markExtras(lines: Line[], images: Record<string, number[]>, items: AnyItem[]): MarkExtras {
   const out: MarkExtras = { bonus: [], marked: 0, buyable: 0, buyableBy: 'none marked', bought: 0, boughtMarked: 0, idle: null };
-  let byClass = 0;
-  let byOrder = 0;
-  let byOpen = 0;
-  const counted = new Set<number>();
-  let version = '';
-  let lastAt: number | null = null;
-  let oldTicks = 0;
-  let oldMs = 0;
-  let oldS = 0;
-  let newTicks = 0;
-  let newMs = 0;
-  let newS = 0;
+  const t: Tally = {
+    byClass: 0,
+    byOrder: 0,
+    byOpen: 0,
+    counted: new Set(),
+    version: '',
+    lastAt: null,
+    old: { ticks: 0, ms: 0, s: 0 },
+    hidden: { ticks: 0, ms: 0, s: 0 },
+  };
   for (const l of lines) {
     const v = l.value;
-    const t = clock(l.at);
+    const at = clock(l.at);
     if (l.kind === 'start') {
-      version = v?.version ?? '';
-      lastAt = t;
+      t.version = v?.version ?? '';
+      t.lastAt = at;
       continue;
     }
-    if (!v || typeof v !== 'object') continue;
-    if (l.kind === 'draft' && Array.isArray(v.cards))
-      // a redraw of the same draft counts too: the tooltip names a bonus item only once the cursor is on its picture
-      v.cards.forEach((c: any, i: number) =>
-        (c.bonus ?? []).forEach((b: any, k: number) => {
-          const it = b.src ? itemByImage(images, items, b.src) : null;
-          const name = it ? it.name : b.name || 'not read';
-          const row = out.bonus.find((x) => x.draft === v.draft && x.slot === i + 1 && x.n === k + 1);
-          if (!row) out.bonus.push({ draft: v.draft, slot: i + 1, n: k + 1, name });
-          else if (row.name === 'not read') row.name = name;
-        }),
-      );
-    else if (l.kind === 'pips' && Array.isArray(v.where) && Array.isArray(v.want) && !v.retry && !counted.has(v.draft)) {
-      counted.add(v.draft);
-      out.marked += v.where.length;
-      // at a draft the game shows no pill as buyable yet, and the marks are the whole round's plan, so the marks are the next
-      // open points in order and a pill above a marked one counts the same way
-      const openOnly = typeof v.state === 'string' && Array.isArray(v.buyable) && (!v.buyable.length || v.plan === true);
-      for (const w of v.where) {
-        if (openOnly) {
-          byOpen++;
-          const [ab, tier] = String(w.pip).split(':').map(Number);
-          if (tier === 1 || v.state[(ab - 1) * 3 + tier - 2] === 'b' || v.where.some((x: any) => x.pip === `${ab}:${tier - 1}`)) out.buyable++;
-        } else if (w.cls !== undefined || Array.isArray(v.buyable)) {
-          byClass++;
-          if (BUYABLE.test(String(w.cls ?? '')) || (Array.isArray(v.buyable) && v.buyable.includes(w.pip))) out.buyable++;
-        } else {
-          // no class logged: a pill can be bought only when the one below it is bought (tier 1 always can)
-          byOrder++;
-          const [ab, tier] = String(w.pip).split(':').map(Number);
-          if (tier === 1 || (v.bought ?? []).includes(`${ab}:${tier - 1}`)) out.buyable++;
-        }
-      }
-    } else if (l.kind === 'ability') {
+    if (!v) continue;
+    if (l.kind === 'draft' && Array.isArray(v.cards)) readBonus(out, v, images, items);
+    else if (l.kind === 'pips' && Array.isArray(v.where) && Array.isArray(v.want) && !v.retry && !t.counted.has(v.draft)) readPips(out, v, v.where, t);
+    else if (l.kind === 'ability') {
       out.bought++;
       if (v.marked) out.boughtMarked++;
-    } else if (l.kind === 'perf') {
-      if (typeof v.hiddenTicks === 'number') {
-        newTicks += v.hiddenTicks;
-        newMs += v.hiddenMs ?? 0;
-        newS += v.hiddenS ?? 0;
-      } else if (v.round === '' && t !== null && lastAt !== null && beforeMarks(version)) {
-        // old logs have no hidden count; the span before the first round label is all outside drafts (panel hidden)
-        oldTicks += v.steps;
-        oldMs += v.steps * v.avgMs;
-        oldS += (t - lastAt) / 1000;
-      }
-    }
-    if (t !== null && l.kind === 'perf') lastAt = t;
+    } else if (l.kind === 'perf') readPerf(v, at, t);
+    if (at !== null && l.kind === 'perf') t.lastAt = at;
   }
-  if (byOpen && !byClass && !byOrder) out.buyableBy = 'open in unlock order (the game showed no pill as buyable at the draft)';
-  else if (byClass || byOrder)
-    out.buyableBy = byOrder ? (byClass ? 'pill classes and unlock order' : 'unlock order (this log has no pill classes)') : "the game's pill classes";
-  if (newS > 0) out.idle = { ticksPerS: newTicks / newS, msPerS: newMs / newS, seconds: newS, how: 'hidden ticks of the perf lines' };
-  else if (oldS > 0) out.idle = { ticksPerS: oldTicks / oldS, msPerS: oldMs / oldS, seconds: oldS, how: 'the perf line before the first round' };
+  if (t.byOpen && !t.byClass && !t.byOrder) out.buyableBy = 'open in unlock order (the game showed no pill as buyable at the draft)';
+  else if (t.byClass || t.byOrder)
+    out.buyableBy = t.byOrder ? (t.byClass ? 'pill classes and unlock order' : 'unlock order (this log has no pill classes)') : "the game's pill classes";
+  if (t.hidden.s > 0)
+    out.idle = { ticksPerS: t.hidden.ticks / t.hidden.s, msPerS: t.hidden.ms / t.hidden.s, seconds: t.hidden.s, how: 'hidden ticks of the perf lines' };
+  else if (t.old.s > 0)
+    out.idle = { ticksPerS: t.old.ticks / t.old.s, msPerS: t.old.ms / t.old.s, seconds: t.old.s, how: 'the perf line before the first round' };
   return out;
 }
 
@@ -142,9 +179,10 @@ export function markExtraLines(e: MarkExtras): string[] {
 
 /** The build model's held-out agreement, from data/model-eval.json. */
 export function modelLines(): string[] {
-  const ev = json('data/model-eval.json');
+  const ev = modelEval();
   if (!ev) return ['Build model: not trained (data/model-eval.json missing)'];
-  const f = (x: any): string => (x ? `top-1 ${(100 * x.top1).toFixed(1)} percent, top-3 ${(100 * x.top3).toFixed(1)} percent over ${x.n} picks` : 'none');
+  const f = (x: Agreement | undefined): string =>
+    x ? `top-1 ${(100 * x.top1).toFixed(1)} percent, top-3 ${(100 * x.top3).toFixed(1)} percent over ${x.n} picks` : 'none';
   const day = (s: number): string => new Date(s * 1000).toISOString().slice(0, 10);
   return [
     `Build model held out: picks from ${day(ev.cutoff)} to ${day(ev.newest)}, ${Object.keys(ev.heroes).length} heroes`,
@@ -190,7 +228,12 @@ export function infernusTable(full: FullData): string[] {
   return out;
 }
 
-export interface Gap {
+/** data/winner-picks.json: how often each hero's winners picked each item. */
+interface WinnerPicks {
+  q75?: number | null;
+  heroes: Record<string, { top: Record<string, number>; picks: Record<string, number> } | undefined>;
+}
+interface Gap {
   hero: string;
   tier: number;
   item: string;
@@ -201,8 +244,9 @@ export interface Gap {
  * Per hero and tier, the items whose advised rank (the current build's) and winners' pick rank differ by 5 places or
  * more. Winners in the top quarter by badge when the data has a badge, else every winner.
  */
-export function gapList(full: FullData): { gaps: Gap[]; basis: string } {
-  const wp = json('data/winner-picks.json');
+function gapList(full: FullData): { gaps: Gap[]; basis: string } {
+  const file = join(ROOT, 'data', 'winner-picks.json');
+  const wp = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as WinnerPicks) : null;
   if (!wp) return { gaps: [], basis: 'data/winner-picks.json missing (npm run train)' };
   const useTop = wp.q75 !== null && wp.q75 !== undefined;
   const gaps: Gap[] = [];

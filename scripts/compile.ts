@@ -1,9 +1,11 @@
-// Writes compiled Panorama files without Valve's compiler (R3's second route): the layout tree (LaCo block) of a
+// Writes compiled Panorama files without Valve's compiler: the layout tree (LaCo block) of a
 // copy of the game's own compiled layout gains our nodes; our stylesheet and script are wrapped in the same container.
-import { T, get, obj, readKV3, remove, set, str, writeKV3, type Node } from './kv3.ts';
+import { T, get, obj, remove, set, str, type Node } from './kv3.ts';
+import { readKV3 } from './kv3-read.ts';
+import { writeKV3 } from './kv3-write.ts';
 import { block, crc32, panoramaData, readResource, writeResource, type Resource } from './resource.ts';
 
-export interface AstPatch {
+interface AstPatch {
   /** Resource name of the stylesheet to include, e.g. panorama/styles/sb_proof.vcss_c. */
   style?: string;
   script?: string;
@@ -23,7 +25,7 @@ const unescape = (s: string): string =>
   s.replace(/&(lt|gt|quot|apos|amp);/g, (_, e: string) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' })[e] ?? '');
 
 /** A parser for the small XML subset the snippets use: elements and double-quoted attributes. */
-export function parseXml(xml: string): XmlEl[] {
+function parseXml(xml: string): XmlEl[] {
   const top: XmlEl[] = [];
   const stack: XmlEl[] = [];
   const re = /<!--[^]*?-->|<\/([\w:]+)\s*>|<([\w:]+)((?:\s+[\w:-]+="[^"]*")*)\s*(\/?)>|([^<]+)/g;
@@ -59,36 +61,82 @@ function walk(n: Node, visit: (n: Node) => void): void {
   for (const c of n.items ?? []) walk(c, visit);
 }
 
-/** Adds nodes to a layout tree in place. Array and line/column node shapes are cloned from the tree itself. */
-export function patchAst(doc: Node, p: AstPatch): void {
-  const root = get(get(doc, 'm_AST') ?? obj([]), 'm_pRoot');
-  if (!root || typeOf(root) !== 'ROOT') throw new Error('layout: no m_AST.m_pRoot');
-  let listShape: Node | undefined;
-  let lineShape: Node | undefined;
+interface Shapes {
+  lists: Node;
+  lines: Node;
+  lineSub: { t: number; flag: number };
+  maxLine: number;
+}
+
+/** The list and line/column shapes to clone, and the highest source line in use. */
+function findShapes(root: Node): Shapes {
+  let lists: Node | undefined;
+  let lines: Node | undefined;
   let maxLine = 0;
   walk(root, (n) => {
     if (n.t !== T.OBJECT) return;
     const list = get(n, 'vecChildren');
     const line = get(n, 'sourceLineColumn');
-    if (list && !listShape) listShape = list;
+    if (list && !lists) lists = list;
     if (line?.items?.length === 2 && line.sub) {
-      lineShape ??= line;
+      lines ??= line;
       maxLine = Math.max(maxLine, Number(line.items?.[0]?.v ?? 0));
     }
   });
-  if (!listShape || !lineShape) throw new Error('layout: no child list or line marker to copy the shape of');
-  const lines = lineShape;
-  const lists = listShape;
-  const lineCol = (col: number): Node => ({
-    t: lines.t,
-    flag: lines.flag,
-    sub: lines.sub,
-    items: [maxLine++ + 1, col].map((v) => ({ t: lines.sub!.t, flag: 0, v })),
-  });
-  const add = (parent: Node, child: Node, at?: number): void => {
+  if (!lists || !lines?.sub) throw new Error('layout: no child list or line marker to copy the shape of');
+  return { lists, lines, lineSub: lines.sub, maxLine };
+}
+
+const attrNode = (name: string, value: string): Node =>
+  obj([
+    ['eType', str('PANEL_ATTRIBUTE')],
+    ['name', str(name)],
+    [
+      'child',
+      obj([
+        ['eType', str('PANEL_ATTRIBUTE_VALUE')],
+        ['name', str(value)],
+      ]),
+    ],
+  ]);
+
+const includeNode = (name: string, line: Node): Node =>
+  obj([
+    ['eType', str('INCLUDE')],
+    [
+      'child',
+      obj([
+        ['eType', str('REFERENCE_COMPILED')],
+        ['name', str(name)],
+      ]),
+    ],
+    ['sourceLineColumn', line],
+  ]);
+
+/** Builds nodes shaped like the ones already in the tree, numbering new source lines after the last one. */
+class NodeMaker {
+  constructor(private readonly shapes: Shapes) {}
+
+  lineCol(col: number): Node {
+    const { lines, lineSub } = this.shapes;
+    return {
+      t: lines.t,
+      flag: lines.flag,
+      sub: lines.sub,
+      items: [this.shapes.maxLine++ + 1, col].map((v) => ({ t: lineSub.t, flag: 0, v })),
+    };
+  }
+
+  list(items: Node[]): Node {
+    const { lists } = this.shapes;
+    return { t: lists.t, flag: lists.flag, sub: lists.sub, items };
+  }
+
+  add(parent: Node, child: Node, at?: number): void {
     const many = get(parent, 'vecChildren');
     if (many) {
-      many.items!.splice(at ?? many.items!.length, 0, child);
+      if (!many.items) throw new Error('layout: a child list has no items');
+      many.items.splice(at ?? many.items.length, 0, child);
       return;
     }
     const one = get(parent, 'child');
@@ -97,114 +145,57 @@ export function patchAst(doc: Node, p: AstPatch): void {
       return;
     }
     const items = at === 0 ? [child, one] : [one, child];
-    set(parent, 'vecChildren', { t: lists.t, flag: lists.flag, sub: lists.sub, items }, 'child');
+    set(parent, 'vecChildren', this.list(items), 'child');
     remove(parent, 'child');
-  };
-  const include = (name: string): Node =>
-    obj([
-      ['eType', str('INCLUDE')],
-      [
-        'child',
-        obj([
-          ['eType', str('REFERENCE_COMPILED')],
-          ['name', str(name)],
-        ]),
-      ],
-      ['sourceLineColumn', lineCol(4)],
-    ]);
-  const panel = (el: XmlEl, depth: number): Node => {
-    const subs: Node[] = [
-      ...el.attrs.map(([name, value]) =>
-        obj([
-          ['eType', str('PANEL_ATTRIBUTE')],
-          ['name', str(name)],
-          [
-            'child',
-            obj([
-              ['eType', str('PANEL_ATTRIBUTE_VALUE')],
-              ['name', str(value)],
-            ]),
-          ],
-        ]),
-      ),
-    ];
+  }
+
+  include(name: string): Node {
+    return includeNode(name, this.lineCol(4));
+  }
+
+  panel(el: XmlEl, depth: number): Node {
+    const subs: Node[] = el.attrs.map(([name, value]) => attrNode(name, value));
     const members: [string, Node][] = [
       ['eType', str('PANEL')],
       ['name', str(el.tag)],
     ];
-    const line = lineCol(3 + depth);
-    for (const c of el.children) subs.push(panel(c, depth + 1));
+    const line = this.lineCol(3 + depth);
+    for (const c of el.children) subs.push(this.panel(c, depth + 1));
     if (subs.length === 1) members.push(['child', subs[0]]);
-    else if (subs.length > 1) members.push(['vecChildren', { t: lists.t, flag: lists.flag, sub: lists.sub, items: subs }]);
+    else if (subs.length > 1) members.push(['vecChildren', this.list(subs)]);
     members.push(['sourceLineColumn', line]);
     return obj(members);
-  };
+  }
+}
+
+/** Adds nodes to a layout tree in place. Array and line/column node shapes are cloned from the tree itself. */
+function patchAst(doc: Node, p: AstPatch): void {
+  const root = get(get(doc, 'm_AST') ?? obj([]), 'm_pRoot');
+  if (!root || typeOf(root) !== 'ROOT') throw new Error('layout: no m_AST.m_pRoot');
+  const make = new NodeMaker(findShapes(root));
 
   const top = subNodes(root);
   const styles = top.find((n) => typeOf(n) === 'STYLES');
   if (!styles) throw new Error('layout: no styles node');
   if (p.style) {
     if (subNodes(styles).some((n) => get(get(n, 'child') ?? obj([]), 'name')?.v === p.style)) throw new Error('layout is already patched');
-    add(styles, include(p.style));
+    make.add(styles, make.include(p.style));
   }
   for (const script of [...(p.script ? [p.script] : []), ...(p.scripts ?? [])]) {
     const scripts = subNodes(root).find((n) => typeOf(n) === 'SCRIPTS');
-    if (scripts) add(scripts, include(script));
+    if (scripts) make.add(scripts, make.include(script));
     else {
       const node = obj([
         ['eType', str('SCRIPTS')],
-        ['child', include(script)],
-        ['sourceLineColumn', lineCol(3)],
+        ['child', make.include(script)],
+        ['sourceLineColumn', make.lineCol(3)],
       ]);
-      add(root, node, subNodes(root).indexOf(styles) + 1);
+      make.add(root, node, subNodes(root).indexOf(styles) + 1);
     }
   }
   const panels = subNodes(root).filter((n) => typeOf(n) === 'PANEL');
   if (panels.length !== 1) throw new Error(`layout: expected one top panel, found ${panels.length}`);
-  for (const el of parseXml((p.snippet ?? '').trim())) add(panels[0], panel(el, 1));
-}
-
-export interface NewLayout {
-  /** File name without extension, e.g. sb_probe_lazy. */
-  name: string;
-  /** The layout's source text (only its CRC is stored). */
-  source: string;
-  style: string;
-  scripts: string[];
-  /** Children of the top `<Panel hittest="false">`. */
-  snippet: string;
-}
-
-/**
- * A new compiled layout made from a small compiled game layout with one style include and one top panel
- * (hud_screen_effects_muted): its include is renamed, its top panel's child panels are dropped, ours are added.
- */
-export function newLayoutFile(template: Buffer, n: NewLayout): Buffer {
-  const res = readResource(template);
-  const laco = res.blocks.find((b) => b.type === 'LaCo');
-  const red2 = res.blocks.find((b) => b.type === 'RED2');
-  if (!laco || !red2) throw new Error('template layout: no LaCo or RED2 block');
-  const { doc } = readKV3(laco.data);
-  const root = get(get(doc.root, 'm_AST') ?? obj([]), 'm_pRoot');
-  if (!root) throw new Error('template layout: no m_AST.m_pRoot');
-  const styles = subNodes(root).find((x) => typeOf(x) === 'STYLES');
-  const includes = styles ? subNodes(styles) : [];
-  const name = includes.length === 1 ? get(get(includes[0], 'child') ?? obj([]), 'name') : undefined;
-  if (!name) throw new Error('template layout: expected one style include');
-  name.v = n.style;
-  const tops = subNodes(root).filter((x) => typeOf(x) === 'PANEL');
-  if (tops.length !== 1) throw new Error('template layout: expected one top panel');
-  const list = get(tops[0], 'vecChildren');
-  if (!list?.items) throw new Error('template layout: the top panel has no child list');
-  list.items = list.items.filter((x) => typeOf(x) !== 'PANEL');
-  patchAst(doc.root, { scripts: n.scripts, snippet: n.snippet });
-  laco.data = writeKV3(doc);
-  red2.data = dependencies(red2.data, {
-    source: `panorama/layout/${n.name}.xml`,
-    resource: `panorama/layout/${n.name}.vxml`,
-    sourceCrc: crc32(Buffer.from(n.source, 'utf8')),
-  });
-  return writeResource(res);
+  for (const el of parseXml((p.snippet ?? '').trim())) make.add(panels[0], make.panel(el, 1));
 }
 
 /** A copy of a compiled layout with the patch applied to its layout tree. The other blocks stay as they were. */
@@ -262,8 +253,9 @@ function dependencies(templateRed2: Buffer, d: DepNames): Buffer {
   const inputs = get(doc.root, 'm_InputDependencies');
   const specials = get(doc.root, 'm_SpecialDependencies');
   if (!inputs?.items || inputs.items.length !== 2 || !specials?.items) throw new Error('template: unexpected dependency block');
+  const inputItems = inputs.items;
   const byExists = (want: number): Node => {
-    const n = inputs.items!.find((x) => get(x, 'm_bFileExists')?.t === want);
+    const n = inputItems.find((x) => get(x, 'm_bFileExists')?.t === want);
     if (!n) throw new Error('template: input dependency not found');
     return n;
   };

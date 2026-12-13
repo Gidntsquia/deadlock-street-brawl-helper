@@ -47,7 +47,7 @@ export interface AbilityOrdersFile {
   };
 }
 /** How often the marks on the ability pills were the pills bought, the model's marks against the order's. */
-export function abilityScreen(o: AbilityOrdersFile): Screen {
+function abilityScreen(o: AbilityOrdersFile): Screen {
   const a = o.agreement;
   const pct = (x: number): string => `${f1(x * 100)}%`;
   const counts = Object.values(o.heroes).map((h) => h.matches);

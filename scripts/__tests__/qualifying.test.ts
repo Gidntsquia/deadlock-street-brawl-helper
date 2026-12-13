@@ -249,9 +249,9 @@ test('the 50 rules: a pick rate from 50 offers, a win rate and every other table
   assert.deepEqual(coverage(tables([20, 50], [30, 50])), { cards: 2, cardsRated: 2, items: 1, itemsRated: 1, pairsRated: 1, vsRated: 1, enhancedRated: 2 });
 });
 
-test("the qualifying tables read no table of players at large: the port and the table builder name no analytics file or data/model.json; only the fit step reads the rule score's rows", () => {
+test("the qualifying tables read no table of players at large: the table builder name no analytics file or data/model.json; only the fit step reads the rule score's rows", () => {
   const FIT_STEP = '// The fitted scorer, from the Fit replays';
-  for (const f of ['port.ts', 'qualifying.ts', 'qual-meta.ts']) {
+  for (const f of ['qualifying.ts', 'qual-meta.ts']) {
     let text = readFileSync(join(import.meta.dirname, '..', 'train', f), 'utf8');
     if (f === 'qualifying.ts') {
       // the fit of the fitted scorer takes the rule score's rows as inputs, so that step alone loads their data

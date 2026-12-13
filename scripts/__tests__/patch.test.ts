@@ -33,7 +33,7 @@ test('adds the style, a scripts block and the snippet as the last children', () 
 test('appends to an existing scripts block', () => {
   const withScripts = layout.replace('</styles>', '</styles>\n\t<scripts>\n\t\t<include src="s2r://old.vts" />\n\t</scripts>');
   const out = patchLayout(withScripts, { rootTag: 'Top', style: 's2r://x.vcss_c', script: 's2r://y.vjs_c', snippet: '<Label />' });
-  assert.equal(out.match(/<scripts>/g)!.length, 1);
+  assert.equal(out.match(/<scripts>/g)?.length, 1);
   assert.match(out, /old\.vts" \/>\n\t\t<include src="s2r:\/\/y\.vjs_c" \/>\n\t<\/scripts>/);
 });
 

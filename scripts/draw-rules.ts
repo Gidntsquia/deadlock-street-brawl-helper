@@ -4,7 +4,7 @@ import type { DrawRound, DrawRules } from '../src/draft/draw.ts';
 import type { Kv3 } from './kv3text.ts';
 
 /** Players a side. Not in the game's files: every match in build/train/picks.jsonl.gz has 4 players per team. */
-export const TEAM_PLAYERS = 4;
+const TEAM_PLAYERS = 4;
 /** Cards one player sees in a round: 3 sets of 3. */
 const CARDS_PER_SET = 3;
 
@@ -30,17 +30,8 @@ const expected = (w: Record<string, number>): number => {
 };
 const PHASES = ['ECitadelItemGamePhase_EarlyGame', 'ECitadelItemGamePhase_MidGame', 'ECitadelItemGamePhase_LateGame'];
 
-/**
- * The table. `items`: the app's item list (id, class_name, item_tier and the draftable test's fields); `heroIds`
- * comes from each hero's m_HeroID. An item is Good for a hero when its pick rate in any phase of the hero's
- * m_PopularItems is above its tier's threshold (the highest phase fit the 858 logged cards best: 335 Good cards
- * against 338 expected; early, mid or late alone fit worse).
- */
-export function drawRules(generic: Kv3, heroes: Kv3, items: { id: number; class_name: string; item_tier: number }[], players = TEAM_PLAYERS): DrawRules {
-  const sb = obj(obj(generic, 'generic data').m_StreetBrawl, 'm_StreetBrawl');
-  const idOf = new Map(items.map((i) => [i.class_name, i.id]));
-  const tierOfItem = new Map(items.map((i) => [i.id, i.item_tier]));
-  const rounds: DrawRound[] = arr(sb.m_vecItemDraftRoundsPerGameRound, 'm_vecItemDraftRoundsPerGameRound').map((rv, k) => {
+function roundsOf(sb: Obj, players: number): DrawRound[] {
+  return arr(sb.m_vecItemDraftRoundsPerGameRound, 'm_vecItemDraftRoundsPerGameRound').map((rv, k) => {
     const r = obj(rv, `round ${k + 1}`);
     const sets = arr(r.m_vecItemDraftRounds, `round ${k + 1} sets`).map((sv) => {
       const s = obj(sv, 'set');
@@ -63,6 +54,9 @@ export function drawRules(generic: Kv3, heroes: Kv3, items: { id: number; class_
       enhancedPerCard: expected(enhancedCount) / (setCards * sets.length),
     };
   });
+}
+
+function bucketsOf(sb: Obj): DrawRules['buckets'] {
   const buckets: DrawRules['buckets'] = {};
   for (const [k, bv] of Object.entries(obj(sb.m_mapItemTierToItemDraftBuckets, 'm_mapItemTierToItemDraftBuckets'))) {
     const b = obj(bv, k);
@@ -73,6 +67,21 @@ export function drawRules(generic: Kv3, heroes: Kv3, items: { id: number; class_
       threshold: b.m_flGoodItemPickRateThreshold === undefined ? null : Number(b.m_flGoodItemPickRateThreshold),
     };
   }
+  return buckets;
+}
+
+/**
+ * The table. `items`: the app's item list (id, class_name, item_tier and the draftable test's fields); `heroIds`
+ * comes from each hero's m_HeroID. An item is Good for a hero when its pick rate in any phase of the hero's
+ * m_PopularItems is above its tier's threshold (the highest phase fit the 858 logged cards best: 335 Good cards
+ * against 338 expected; early, mid or late alone fit worse).
+ */
+export function drawRules(generic: Kv3, heroes: Kv3, items: { id: number; class_name: string; item_tier: number }[], players = TEAM_PLAYERS): DrawRules {
+  const sb = obj(obj(generic, 'generic data').m_StreetBrawl, 'm_StreetBrawl');
+  const idOf = new Map(items.map((i) => [i.class_name, i.id]));
+  const tierOfItem = new Map(items.map((i) => [i.id, i.item_tier]));
+  const rounds = roundsOf(sb, players);
+  const buckets = bucketsOf(sb);
   const hs = obj(heroes, 'heroes');
   const base = obj(hs.hero_base, 'hero_base');
   const weightsOf = (h: Obj): Record<string, number> => {

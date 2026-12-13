@@ -10,7 +10,7 @@ const enhancedText = (bonus: number): string => `Enhanced +${(Math.round(bonus *
 
 /** The plate's signs, lowest first. The minus is U+2212, as `formatSigned` writes it. */
 export const SIGNS = ['−', '~', '+', '++', '+++'] as const;
-export const SIGN_CUTS = [-1.5, 0, 1, 2.5];
+const SIGN_CUTS = [-1.5, 0, 1, 2.5];
 export function signOf(score: number): string {
   let k = 0;
   while (k < SIGN_CUTS.length && score >= SIGN_CUTS[k]) k++;

@@ -6,9 +6,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APP, ROOT } from './lib.ts';
 
-export const IMBUE_SINCE = 1795651200;
-export const IMBUE_FILE = join(ROOT, 'data', 'imbue.json');
-export const imbueUrl = (hero: number): string =>
+const IMBUE_SINCE = 1795651200;
+const IMBUE_FILE = join(ROOT, 'data', 'imbue.json');
+const imbueUrl = (hero: number): string =>
   `https://api.deadlock-api.com/v1/analytics/item-stats?hero_id=${hero}&game_mode=street_brawl&bucket=imbued_ability&min_unix_timestamp=${IMBUE_SINCE}`;
 
 export interface ImbueRow {

@@ -7,25 +7,11 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { draftLog, pipsLog, plateCells, rerollLines, tipLines } from '../src/draft/display.ts';
 import { orderPlan, type PipState } from '../src/draft/pips.ts';
-import type { Reads } from '../src/draft/types.ts';
+import { readsOf } from './report-choices.ts';
 import { ROOT } from './lib.ts';
 import { callAs, parseLog } from './report.ts';
 
 const GOLDEN = join(ROOT, 'build', 'golden-0514.json');
-
-function readsOf(v: Record<string, any>): Reads {
-  return {
-    hero: v.hero,
-    enemies: v.enemies ?? [],
-    cards: v.cards,
-    round: v.round,
-    choice: v.choice,
-    rerolls: v.rerolls ?? null,
-    owned: v.owned ?? [],
-    ownedEnhanced: v.ownedEnhanced ?? [],
-    seq: Array.isArray(v.seq) ? v.seq : undefined,
-  } as Reads;
-}
 
 const stateOf = (sig: string): PipState[] => [...sig].map((c) => ({ bought: c === 'b', buyable: c === 'a' }));
 

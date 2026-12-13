@@ -135,7 +135,7 @@ test("an owned slot is named by class, then by the icon's own name, then by a na
     { id: id('Battle Vest'), cls: 'bulletShield', type: 'vitality', tier: 2, active: false },
     { id: id('Express Shot'), cls: '', type: 'weapon', tier: 3, active: false },
   ];
-  const nameOf = (i: number): string => full.items.find((x) => x.id === i).name;
+  const nameOf = (i: number): string => full.items.find((x) => x.id === i)?.name ?? '';
   const slot = (i: number, cls: string, type: string, tier: number, localized = ''): SlotRead => ({
     i,
     cls,

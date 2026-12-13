@@ -14,7 +14,7 @@
 // (scripts/train/train-qual.py), for each hero with 50 or more such winners. Everything is written under build/train/
 // and holds no account id.  npm run qualifying
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { BrawlAnalytics } from '@app/src/brawl/types';
@@ -26,23 +26,18 @@ import type { XModel } from './fit-pairs.ts';
 import { readMeta, type MetaPick } from './qual-meta.ts';
 import { cardKey, rowsOf, tokensOf, type GameFacts, type SetRow } from './sets.ts';
 
-export const QUALIFYING = join(ROOT, 'build', 'train', 'qualifying.json');
-export const QUAL_SEQS = join(ROOT, 'build', 'train', 'qual-seqs.json');
-export const PLAIN_MODEL_BUILD = join(ROOT, 'build', 'train', 'model-059.json');
-/** The fitted table, and the Fit sets it was fitted on (no account id). */
-export const PLAIN_FIT_BUILD = join(ROOT, 'build', 'train', 'fit-059.json');
-/** The shipped table as the mod carries it (committed; no account id). */
-export const FIT_DATA = join(ROOT, 'data', 'fit-059.json');
-export const FIT_SETS = join(ROOT, 'build', 'train', 'fit-sets.json.gz');
+const QUALIFYING = join(ROOT, 'build', 'train', 'qualifying.json');
+const QUAL_SEQS = join(ROOT, 'build', 'train', 'qual-seqs.json');
+const PLAIN_MODEL_BUILD = join(ROOT, 'build', 'train', 'model-059.json');
 /** Offers a hero-card needs for a pick rate. */
 export const MIN_OFFERS = 50;
 /** Picks a hero-item (or enhanced or plain copy, enemy, pair) needs for a win rate. */
-export const MIN_PICKS = 50;
+const MIN_PICKS = 50;
 /** Qualifying Fit winners a hero needs for a build-fit model (train.py's rows: one winner's ordered picks). */
-export const MIN_MODEL_ROWS = 50;
+const MIN_MODEL_ROWS = 50;
 
 /** Wins and picks. */
-export type WinPicks = [number, number];
+type WinPicks = [number, number];
 export interface HeroCounts {
   /** cardKey (`<id>:0` plain, `<id>:1` enhanced) -> [picks, offers]. */
   cards: Record<string, [number, number]>;
@@ -78,7 +73,7 @@ const add = (t: Record<string, WinPicks>, k: string, won: boolean): void => {
 };
 
 /** The kept copy of a set: the first card with the kept id. */
-export function keptCard(r: SetRow): { id: number; enhanced: boolean } | null {
+function keptCard(r: SetRow): { id: number; enhanced: boolean } | null {
   return r.kept === null ? null : (r.cards.find((c) => c.id === r.kept) ?? null);
 }
 
@@ -95,12 +90,30 @@ function addPicks(h: HeroCounts, won: boolean, picked: Map<number, boolean>, ene
 }
 
 /** Upgrade bits of an owned item: 1 plain, 3 enhanced (the replays' kept copies agree on 18,123 of 19,096). */
-export const enhancedBits = (bits: number): boolean => (bits & 2) !== 0;
+const enhancedBits = (bits: number): boolean => (bits & 2) !== 0;
 
 /** The qualifying metadata the pick tables are counted from, and the match id they stop below (the first Test match). */
-export interface MetaSource {
+interface MetaSource {
   rows: MetaPick[];
   before: number;
+}
+
+/** Adds a player's offers to the hero's per-card counts and returns the cards he kept (id to whether enhanced). */
+function countOffers(h: HeroCounts, t: Tables, rows: ReturnType<typeof rowsOf>, pi: number): Map<number, boolean> {
+  const picked = new Map<number, boolean>();
+  for (const r of rows) {
+    if (r.p !== pi) continue;
+    t.sets++;
+    const k = keptCard(r);
+    if (k) picked.set(k.id, (picked.get(k.id) ?? false) || k.enhanced);
+    if (!k && r.rer !== 'yes') continue;
+    for (const c of r.cards) {
+      const v = (h.cards[cardKey(c)] ??= [0, 0]);
+      v[1]++;
+      if (c === k) v[0]++;
+    }
+  }
+  return picked;
 }
 
 /**
@@ -139,19 +152,7 @@ export function buildTables(ds: DraftMatch[], g: GameFacts, fit: Set<number>, se
       t.players++;
       if (!meta) h.players++;
       if (!meta && p.won) winner(h, p.hero, p.items);
-      const picked = new Map<number, boolean>();
-      for (const r of rows) {
-        if (r.p !== pi) continue;
-        t.sets++;
-        const k = keptCard(r);
-        if (k) picked.set(k.id, (picked.get(k.id) ?? false) || k.enhanced);
-        if (!k && r.rer !== 'yes') continue;
-        for (const c of r.cards) {
-          const v = (h.cards[cardKey(c)] ??= [0, 0]);
-          v[1]++;
-          if (c === k) v[0]++;
-        }
-      }
+      const picked = countOffers(h, t, rows, pi);
       if (!meta)
         addPicks(
           h,
@@ -161,8 +162,9 @@ export function buildTables(ds: DraftMatch[], g: GameFacts, fit: Set<number>, se
         );
     }
   }
+  const before = meta?.before ?? 0;
   for (const r of meta?.rows ?? []) {
-    if (r.m >= meta!.before) continue;
+    if (r.m >= before) continue;
     const h = (t.heroes[String(r.h)] ??= emptyHero());
     h.players++;
     t.metaPlayers++;
@@ -246,12 +248,8 @@ export function coverage(t: Tables): {
   return out;
 }
 
-export function readTables(file = QUALIFYING): Tables | null {
-  return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Tables) : null;
-}
-
 /** What the fits record of themselves (build/train/fit-0510.json). */
-export interface Facts {
+interface Facts {
   fitSets: number;
   fitMatches: number;
   newest: number;
@@ -264,10 +262,10 @@ export interface Facts {
 }
 
 /** The fits (no account id): models, the trees' scores on the Test sets, and the report's facts. */
-export const PAIRED_FIT_BUILD = join(ROOT, 'build', 'train', 'fit-0510.json');
+const PAIRED_FIT_BUILD = join(ROOT, 'build', 'train', 'fit-0510.json');
 const TREES_IN = join(ROOT, 'build', 'train', 'trees-in.json');
 const TREES_OUT = join(ROOT, 'build', 'train', 'trees-out.json');
-export interface PairedFit {
+interface PairedFit {
   made: string;
   facts: Facts;
   refit: XModel;
@@ -277,16 +275,6 @@ export interface PairedFit {
   shuffles: XModel[];
   trees: { rounds: number; holdY1: number; bytes: number; packed?: number; scores: Record<string, number[]> };
 }
-/** The logit as the mod carries it; npm run yardstick writes it and keeps it only when its verdict ships it. */
-export const PAIRED_FIT_DATA = join(ROOT, 'data', 'fit-0510.json');
-export async function writePairedFitData(f: PairedFit, before: number, file = PAIRED_FIT_DATA): Promise<void> {
-  const { pairedFitData } = await import('./fit-pairs.ts');
-  writeFileSync(file, JSON.stringify(pairedFitData(f.logit, { made: f.made, matches: f.facts.fitMatches, newest: f.facts.newest, before })) + '\n');
-}
-export function readPairedFit(file = PAIRED_FIT_BUILD): PairedFit | null {
-  return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as PairedFit) : null;
-}
-
 // The fitted scorer, from the Fit replays
 
 /**

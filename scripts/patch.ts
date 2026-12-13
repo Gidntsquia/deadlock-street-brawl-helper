@@ -1,6 +1,6 @@
 /** Pure text edits on a decompiled Panorama layout. Nothing of Valve's is stored in the repo: the edits are applied to the user's own extracted copy at build time. */
 
-export interface LayoutPatch {
+interface LayoutPatch {
   /** Tag of the layout's top panel, e.g. CitadelItemDraftPanel. */
   rootTag: string;
   /** s2r:// path of the stylesheet to add to <styles>. */
@@ -15,7 +15,7 @@ export interface LayoutPatch {
 
 function indentOf(xml: string, at: number): string {
   const lineStart = xml.lastIndexOf('\n', at - 1) + 1;
-  return /^[\t ]*/.exec(xml.slice(lineStart, at))![0];
+  return /^[\t ]*/.exec(xml.slice(lineStart, at))?.[0] ?? '';
 }
 
 function reindent(snippet: string, indent: string): string {

@@ -7,18 +7,30 @@ import { join } from 'node:path';
 import { createGzip } from 'node:zlib';
 import { ROOT } from '../lib.ts';
 
-export const SINCE = 1795651200;
+const SINCE = 1795651200;
 const BASE = `https://api.deadlock-api.com/v1/matches/metadata?include_player_items=true&game_mode=street_brawl&min_unix_timestamp=${SINCE}&order_by=match_id&limit=1000`;
 export const TRAIN = join(ROOT, 'build', 'train');
 const WORKERS = 8;
+interface MatchPlayer {
+  hero_id: number;
+  team: number;
+  items?: { game_time_s: number; item_id: number; upgrade_info?: number }[];
+}
+interface MatchRow {
+  match_id: number;
+  start_time: string;
+  winning_team: number;
+  average_badge?: number | null;
+  players?: MatchPlayer[];
+}
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-async function get(url: string): Promise<any[]> {
+async function get(url: string): Promise<MatchRow[]> {
   let last = '';
   for (let attempt = 1; attempt <= 8; attempt++) {
     try {
       const res = await fetch(url);
-      if (res.ok) return (await res.json()) as any[];
+      if (res.ok) return (await res.json()) as MatchRow[];
       // an id range with no Street Brawl match answers 404
       if (res.status === 404) return [];
       last = `HTTP ${res.status}`;
@@ -31,16 +43,16 @@ async function get(url: string): Promise<any[]> {
   throw new Error(`${url}: ${last}`);
 }
 
-function rows(m: any): string[] {
+function rows(m: MatchRow): string[] {
   const t = Math.round(Date.parse(`${m.start_time.replace(' ', 'T')}Z`) / 1000);
-  return (m.players ?? []).map((p: any) =>
+  return (m.players ?? []).map((p) =>
     JSON.stringify({
       m: m.match_id,
       h: p.hero_id,
       w: p.team === m.winning_team ? 1 : 0,
       t,
       b: m.average_badge ?? null,
-      p: (p.items ?? []).map((i: any) => [i.game_time_s, i.item_id, (i.upgrade_info ?? 0) >>> 16]).sort((a: number[], b: number[]) => a[0] - b[0]),
+      p: (p.items ?? []).map((i) => [i.game_time_s, i.item_id, (i.upgrade_info ?? 0) >>> 16]).sort((a, b) => a[0] - b[0]),
     }),
   );
 }

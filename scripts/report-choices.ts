@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Call, Reads } from '../src/draft/types.ts';
 import type { Rules } from './old-rules.ts';
-import type { Line } from './report.ts';
+import type { Line, LogValue } from './report-log.ts';
 
 /** One set of three cards the player answered: by taking a card or by re-rolling. */
 export interface Choice {
@@ -17,6 +17,21 @@ export interface Choice {
   did: string;
 }
 
+/** What a logged draft line read, in the shape the engine takes. */
+export function readsOf(v: LogValue): Reads {
+  return {
+    hero: v.hero,
+    enemies: v.enemies ?? [],
+    cards: v.cards ?? [],
+    round: v.round,
+    choice: v.choice,
+    rerolls: v.rerolls ?? null,
+    owned: v.owned ?? [],
+    ownedEnhanced: v.ownedEnhanced ?? [],
+    seq: Array.isArray(v.seq) ? (v.seq as Reads['seq']) : undefined,
+  };
+}
+
 /**
  * The choices of one log with a known outcome. A set's last `draft` line is its reads (a later redraw carries the
  * owned items and bonus names read since). The outcome is the `pick` line of that draft, or a re-roll when the next
@@ -25,11 +40,11 @@ export interface Choice {
 export function choicesOf(lines: Line[], log: string): Choice[] {
   const out: Choice[] = [];
   let version = '';
-  let sets: { n: number; at: string; v: any; pick: string | null }[] = [];
+  let sets: { n: number; at: string; v: LogValue; pick: string | null }[] = [];
   const close = (): void => {
     sets.forEach((s, k) => {
       const next = sets[k + 1];
-      const names = (v: any): string => (v.cards ?? []).map((c: any) => c.name).join('|');
+      const names = (v: LogValue): string => (v.cards ?? []).map((c) => c.name).join('|');
       const rerolled = !s.pick && !!next && next.v.round === s.v.round && next.v.choice === s.v.choice && names(next.v) !== names(s.v);
       if (!s.pick && !rerolled) return;
       const v = s.v;
@@ -38,17 +53,7 @@ export function choicesOf(lines: Line[], log: string): Choice[] {
         version,
         at: s.at,
         draft: s.n,
-        reads: {
-          hero: v.hero,
-          enemies: v.enemies ?? [],
-          cards: v.cards ?? [],
-          round: v.round,
-          choice: v.choice,
-          rerolls: v.rerolls ?? null,
-          owned: v.owned ?? [],
-          ownedEnhanced: v.ownedEnhanced ?? [],
-          seq: Array.isArray(v.seq) ? v.seq : undefined,
-        },
+        reads: readsOf(v),
         did: s.pick ? `take ${s.pick}` : 're-roll',
       });
     });
@@ -68,7 +73,7 @@ export function choicesOf(lines: Line[], log: string): Choice[] {
       else sets.push({ n: v.draft, at: l.at, v, pick: null });
     } else if (l.kind === 'pick') {
       const s = sets.find((x) => x.n === v.draft);
-      if (s && s.v.cards.some((c: any) => c.name === v.name)) s.pick = String(v.name);
+      if (s && (s.v.cards ?? []).some((c) => c.name === v.name)) s.pick = String(v.name);
     }
   }
   close();
@@ -89,7 +94,7 @@ const nums = (c: Call): string => c.plates.map((p) => (p.score === null ? '?' : 
 const cards = (r: Reads): string => r.cards.map((c) => c.name + (c.enhanced ? ' (enhanced)' : '')).join(', ');
 
 /** One choice the same in any log that holds it: its time, hero, cards and what was done. */
-export const choiceKey = (c: Choice): string => `${c.at}|${c.reads.hero}|${cards(c.reads)}|${c.did}`;
+const choiceKey = (c: Choice): string => `${c.at}|${c.reads.hero}|${cards(c.reads)}|${c.did}`;
 
 /**
  * The saved choices with a log kept elsewhere (the plan's, under plans/) added once: a choice both hold takes the named
@@ -118,7 +123,7 @@ export function savedChoices(dir: string, parse: (text: string) => Line[]): Choi
   return out;
 }
 
-export interface Played {
+interface Played {
   /** The two builds' rules, earlier first. */
   rules: [Rules, Rules];
   choices: number;
@@ -131,7 +136,7 @@ export interface Played {
   byLog: { log: string; version: string; hero: number; choices: number; a: number; b: number }[];
 }
 /** A build's name by its rules number. */
-export const buildName = (r: Rules): string => `0.5.${r}`;
+const buildName = (r: Rules): string => `0.5.${r}`;
 export function asPlayed(all: Choice[], callAs: CallAs, rules: [Rules, Rules] = [6, 7]): Played {
   const p: Played = { rules, choices: 0, a: 0, b: 0, topA: 0, topB: 0, moved: [], byLog: [] };
   for (const c of all) {

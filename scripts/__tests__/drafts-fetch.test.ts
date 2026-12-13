@@ -7,6 +7,11 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { zstdCompressSync } from 'node:zlib';
 
+function must<T>(x: T | null | undefined): T {
+  assert.ok(x !== null && x !== undefined);
+  return x;
+}
+
 const dir = mkdtempSync(join(tmpdir(), 'sbh-drafts-'));
 process.env.SBH_DRAFTS_DIR = dir;
 const { demo } = await import('../train/drafts-fetch.ts');
@@ -28,7 +33,7 @@ function stub(state: Record<string, 'done' | 'failed'>): { posts: string[]; poll
       return new Response(JSON.stringify({ job_id: job }), { status: 200 });
     }
     if (url === 'https://results/x.ndjson.zst') return new Response(zstdCompressSync(Buffer.from(JSON.stringify(ROW) + '\n')));
-    const job = String(url).split('/').at(-1)!;
+    const job = must(String(url).split('/').at(-1));
     seen.polls.push(job);
     const status = state[job] ?? 'done';
     return new Response(JSON.stringify(status === 'done' ? { status, result_url: 'https://results/x.ndjson.zst' } : { status, error: 'stopped' }));

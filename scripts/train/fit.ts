@@ -5,7 +5,7 @@
 // and how many owned items share its category. One L2 penalty on every weight, chosen among L2_GRID by Y1 on the
 // newest 20% of Fit matches; the final fit then uses every Fit match. Nothing here reads a file: `fitTable` gets its
 // sets from the caller, which hands it Fit matches only (npm run qualifying, below the first Test match).
-import { cardsOf, FIT_INPUTS, type FitCard, type Fitted, type ItemInfo, type PackedFit, packFit, roundFit, scoreSet } from '../../src/draft/fitted.ts';
+import { cardsOf, FIT_INPUTS, type FitCard, type Fitted, type ItemInfo, roundFit, scoreSet } from '../../src/draft/fitted.ts';
 import { ROW_KEYS } from '../../src/draft/types.ts';
 import { minimize } from '../lbfgs.ts';
 import { readsOf, rng, type GameFacts, type Scorer, type SetRow } from './sets.ts';
@@ -74,10 +74,10 @@ export function infoOf(items: { id: number; item_tier: number; item_slot_type: s
  * A replay set with a known kept card as the fit reads it; null when the kept card is unknown, a card is unread, or the
  * set offered one card (nothing to choose, so nothing to fit).
  */
-export function fitSetOf(r: SetRow, g: GameFacts, s058: Scorer, info: ItemInfo): FitSet | null {
+export function fitSetOf(r: SetRow, g: GameFacts, ruled: Scorer, info: ItemInfo): FitSet | null {
   if (r.kept === null) return null;
   const reads = readsOf(r, g);
-  const c = reads ? s058(reads) : null;
+  const c = reads ? ruled(reads) : null;
   const cards = reads && c ? cardsOf(reads, c, info) : null;
   const kept = r.cards.findIndex((x) => x.id === r.kept);
   return cards && cards.length >= 2 && kept >= 0 ? { m: r.m, hero: r.hero, cards, kept } : null;
@@ -93,9 +93,12 @@ export interface Model extends Fitted {
   converged: boolean;
 }
 
-/** Maximum-likelihood fit with the penalty l2 / 2 x the sum of squared weights. `context: false` is the per-card fit. */
-export function fit(sets: FitSet[], l2: number, context = true, maxIter = MAX_ITER): Model {
-  const nx = context ? CONTEXT.length : 0;
+interface Spread {
+  hero: number;
+  cards: { key: string; x: number[] }[];
+}
+/** The mean and spread of each of a card's first `nx` inputs over every card of the sets. */
+export function spreadOf(sets: Spread[], nx: number): { mean: number[]; sd: number[] } {
   const mean = new Array<number>(nx).fill(0);
   const sd = new Array<number>(nx).fill(0);
   let n = 0;
@@ -107,6 +110,10 @@ export function fit(sets: FitSet[], l2: number, context = true, maxIter = MAX_IT
   for (let j = 0; j < nx; j++) mean[j] /= Math.max(1, n);
   for (const s of sets) for (const c of s.cards) for (let j = 0; j < nx; j++) sd[j] += (c.x[j] - mean[j]) ** 2;
   for (let j = 0; j < nx; j++) sd[j] = Math.sqrt(sd[j] / Math.max(1, n));
+  return { mean, sd };
+}
+/** An index for each hero-card and each card, in the order the sets first show them. */
+export function cardIndexes(sets: Spread[]): { hc: Map<string, number>; cd: Map<string, number> } {
   const hc = new Map<string, number>();
   const cd = new Map<string, number>();
   for (const s of sets)
@@ -115,45 +122,65 @@ export function fit(sets: FitSet[], l2: number, context = true, maxIter = MAX_IT
       if (!hc.has(k)) hc.set(k, hc.size);
       if (!cd.has(c.key)) cd.set(c.key, cd.size);
     }
+  return { hc, cd };
+}
+
+/** The sets as the loss reads them: per card, the table indexes its utility adds up and its standardized inputs. */
+interface LossSets {
+  flat: { kept: number; at: Int32Array[]; z: Float64Array[] }[];
+  nx: number;
+  /** Where the input weights start in x. */
+  ow: number;
+  l2: number;
+}
+/** The penalized negative log-likelihood of the kept cards at weights x, its gradient written into g. */
+export function logitLoss(x: Float64Array, g: Float64Array, { flat, nx, ow, l2 }: LossSets): number {
+  let f = 0;
+  for (let i = 0; i < x.length; i++) {
+    f += (l2 / 2) * x[i] * x[i];
+    g[i] = l2 * x[i];
+  }
+  const u = [0, 0, 0, 0];
+  for (const s of flat) {
+    const k = s.at.length;
+    let top = -Infinity;
+    for (let c = 0; c < k; c++) {
+      let v = 0;
+      const a = s.at[c];
+      for (let i = 0; i < a.length; i++) v += x[a[i]];
+      const z = s.z[c];
+      for (let j = 0; j < nx; j++) v += x[ow + j] * z[j];
+      u[c] = v;
+      if (v > top) top = v;
+    }
+    let sum = 0;
+    for (let c = 0; c < k; c++) sum += Math.exp(u[c] - top);
+    f -= u[s.kept] - top - Math.log(sum);
+    for (let c = 0; c < k; c++) {
+      const d = Math.exp(u[c] - top) / sum - (c === s.kept ? 1 : 0);
+      const a = s.at[c];
+      for (let i = 0; i < a.length; i++) g[a[i]] += d;
+      const z = s.z[c];
+      for (let j = 0; j < nx; j++) g[ow + j] += d * z[j];
+    }
+  }
+  return f;
+}
+
+/** Maximum-likelihood fit with the penalty l2 / 2 x the sum of squared weights. `context: false` is the per-card fit. */
+export function fit(sets: FitSet[], l2: number, context = true, maxIter = MAX_ITER): Model {
+  const nx = context ? CONTEXT.length : 0;
+  const { mean, sd } = spreadOf(sets, nx);
+  const { hc, cd } = cardIndexes(sets);
   const oc = hc.size;
   const ow = oc + cd.size;
   // per card: its two table indexes and its standardized inputs
   const flat = sets.map((s) => ({
     kept: s.kept,
-    a: s.cards.map((c) => hc.get(`${s.hero}|${c.key}`) as number),
-    b: s.cards.map((c) => oc + (cd.get(c.key) as number)),
+    at: s.cards.map((c) => Int32Array.from([hc.get(`${s.hero}|${c.key}`) as number, oc + (cd.get(c.key) as number)])),
     z: s.cards.map((c) => Float64Array.from({ length: nx }, (_, j) => (sd[j] > 0 ? (c.x[j] - mean[j]) / sd[j] : 0))),
   }));
-  const fg = (x: Float64Array, g: Float64Array): number => {
-    let f = 0;
-    for (let i = 0; i < x.length; i++) {
-      f += (l2 / 2) * x[i] * x[i];
-      g[i] = l2 * x[i];
-    }
-    const u = [0, 0, 0, 0];
-    for (const s of flat) {
-      const k = s.a.length;
-      let top = -Infinity;
-      for (let c = 0; c < k; c++) {
-        let v = x[s.a[c]] + x[s.b[c]];
-        const z = s.z[c];
-        for (let j = 0; j < nx; j++) v += x[ow + j] * z[j];
-        u[c] = v;
-        if (v > top) top = v;
-      }
-      let sum = 0;
-      for (let c = 0; c < k; c++) sum += Math.exp(u[c] - top);
-      f -= u[s.kept] - top - Math.log(sum);
-      for (let c = 0; c < k; c++) {
-        const d = Math.exp(u[c] - top) / sum - (c === s.kept ? 1 : 0);
-        g[s.a[c]] += d;
-        g[s.b[c]] += d;
-        const z = s.z[c];
-        for (let j = 0; j < nx; j++) g[ow + j] += d * z[j];
-      }
-    }
-    return f;
-  };
+  const fg = (x: Float64Array, g: Float64Array): number => logitLoss(x, g, { flat, nx, ow, l2 });
   const r = minimize(fg, new Float64Array(ow + nx), { maxIter, gradTol: 1e-4, relTol: 1e-9 });
   // at the steps the mod carries (FIT_STEP, FIT_INPUT_STEP), so the table scored here is the table shipped
   return roundFit({
@@ -190,7 +217,7 @@ export function shuffled(sets: FitSet[], seed = 11): FitSet[] {
 }
 
 /** What npm run qualifying writes to build/train/fit-059.json. */
-export interface FitTable {
+interface FitTable {
   made: string;
   /** The first Test match: every set fitted comes from a match below it. */
   before: number;
@@ -254,21 +281,4 @@ export function topWeights(m: Model, n = 5): { name: string; w: number }[] {
     .map((name, j) => ({ name, w: m.sd[j] > 0 ? m.w[j] : 0 }))
     .sort((a, b) => Math.abs(b.w) - Math.abs(a.w))
     .slice(0, n);
-}
-
-/**
- * What the mod carries of the fit (data/fit-059.json, written by npm run qualifying): the table packed, and where
- * it came from. No account id and no match beyond the newest fitted and the first Test one.
- */
-export interface FitFile {
-  made: string;
-  sets: number;
-  matches: number;
-  newest: number;
-  before: number;
-  l2: number;
-  table: PackedFit;
-}
-export function fitFile(t: FitTable): FitFile {
-  return { made: t.made, sets: t.sets, matches: t.matches, newest: t.newest, before: t.before, l2: t.full.l2, table: packFit(t.full) };
 }

@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CITADEL, ROOT, etStamp } from './lib.ts';
 
-export const LIVE_LOG = join(ROOT, 'logs', 'sbh-live.log');
+const LIVE_LOG = join(ROOT, 'logs', 'sbh-live.log');
 const HEAD_BYTES = 64;
 const CHUNK = 4 * 1024 * 1024;
 
@@ -22,7 +22,7 @@ interface State {
 }
 
 /** Follows one file by polling. Each `poll` copies the new whole lines worth keeping; a file that was cut short or replaced starts a new section. */
-export class LogFollower {
+class LogFollower {
   private state: State | null = null;
   /** Lines kept since this follower was made. */
   kept = 0;

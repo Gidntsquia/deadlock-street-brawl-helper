@@ -1,6 +1,6 @@
 // The block container of a compiled Source 2 resource file (`*_c`): a 16-byte header, a block table, the blocks.
 
-export interface Block {
+interface Block {
   type: string;
   data: Buffer;
 }

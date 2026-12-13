@@ -28,7 +28,7 @@ s2v(['-i', join(CITADEL, 'pak01_dir.vpk'), '-f', 'panorama/scripts/', '-e', 'vts
 // The item table: each item's icon class, type, tier and whether it is an active.
 rmSync(join(EXTRACTED, 'vdata'), { recursive: true, force: true });
 s2v(['-i', join(CITADEL, 'pak01_dir.vpk'), '-f', 'scripts/abilities.vdata_c', '-o', join(EXTRACTED, 'vdata') + '/', '-d', '-q']);
-// The draft's draw (R13, R14): rare and enhanced chances, buckets and thresholds, item and counter weights.
+// The draft's draw: rare and enhanced chances, buckets and thresholds, item and counter weights.
 for (const f of ['generic_data', 'heroes'])
   s2v(['-i', join(CITADEL, 'pak01_dir.vpk'), '-f', `scripts/${f}.vdata_c`, '-o', join(EXTRACTED, 'vdata') + '/', '-d', '-q']);
 const vdata = (f: string) => parseKv3(readFileSync(join(EXTRACTED, 'vdata', 'scripts', `${f}.vdata`), 'utf8'));

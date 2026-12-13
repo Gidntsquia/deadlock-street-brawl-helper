@@ -1,15 +1,15 @@
 // Candidate scorers: the conditional logit of fit.ts with a wider L2 grid and more inputs,
 // and the data the LightGBM trees (scripts/train/trees.py) read. Sets come from the caller, Fit matches only for a fit.
-import { FIT_STEP, type Fitted, type ItemInfo, type PackedFit, packFit, PAIRED_FIT_INPUTS, pairedCardsOf, roundFit } from '../../src/draft/fitted.ts';
+import { FIT_STEP, type Fitted, type ItemInfo, PAIRED_FIT_INPUTS, pairedCardsOf, roundFit } from '../../src/draft/fitted.ts';
 import type { Call, Reads } from '../../src/draft/types.ts';
 import { minimize } from '../lbfgs.ts';
-import { HOLD_SHARE, MAX_ITER, shuffled, tiedTop } from './fit.ts';
+import { cardIndexes, HOLD_SHARE, logitLoss, MAX_ITER, shuffled, spreadOf, tiedTop } from './fit.ts';
 import { cardKey, readsOf, type GameFacts, type Scorer, type SetRow } from './sets.ts';
 
 /** L2 penalties tried. */
 export const WIDE_L2 = [0.1, 0.5, 2, 4, 8, 16];
 /** Fit sets a pair term needs. */
-export const MIN_PAIR_SETS = 200;
+const MIN_PAIR_SETS = 200;
 /** x = the shipped fit's inputs, then the two new inputs the mod could read, then game time and the rare flag, which it does not. */
 export const MOD_INPUTS = PAIRED_FIT_INPUTS;
 export const ALL_INPUTS = MOD_INPUTS + 2;
@@ -17,7 +17,7 @@ export const NEW_INPUT_NAMES = ["the card's tier above the best other card", "0.
 /** The oldest shares of the Fit matches the curve's logits are fitted on. */
 export const CURVE_SHARES = [0.25, 0.5, 1];
 
-export interface XCard {
+interface XCard {
   key: string;
   x: number[];
   /** `e<enemy hero>|<card>` and `o<owned item>|<card>`. */
@@ -42,31 +42,16 @@ export interface XModel extends Fitted {
  * The cards of a draft as the candidates read them, from what the mod read and the rule call on it; null when a card is
  * unread or unscored. `min` and `rare` are the replay's game time and rare flags, which the mod does not read.
  */
-export function xCards(reads: Reads, c: Call, info: ItemInfo, min = 0, rare: boolean[] = []): XCard[] | null {
+function xCards(reads: Reads, c: Call, info: ItemInfo, min = 0, rare: boolean[] = []): XCard[] | null {
   // the mod's own reading (src/draft/fitted.ts), then the two inputs it does not read
   const base = pairedCardsOf(reads, c, info);
   return base ? base.map((card, i) => ({ key: card.key, x: [...card.x, min, rare[i] ? 1 : 0], pairs: card.pairs as string[] })) : null;
 }
 
-/** What the mod carries of the logit (data/fit-0510.json): the table packed, and where it came from. */
-export interface PairedFitData {
-  made: string;
-  sets: number;
-  matches: number;
-  newest: number;
-  before: number;
-  l2: number;
-  pairs: number;
-  table: PackedFit;
-}
-export function pairedFitData(m: XModel, f: { made: string; matches: number; newest: number; before: number }): PairedFitData {
-  if (m.w.length !== MOD_INPUTS) throw new Error(`the mod's table reads ${MOD_INPUTS} inputs, this one ${m.w.length}`);
-  return { ...f, sets: m.sets, l2: m.l2, pairs: Object.keys(m.pair).length, table: packFit(m) };
-}
 /** A replay set as the candidates read it. */
-export function xSetOf(r: SetRow, g: GameFacts, s058: Scorer, info: ItemInfo, call?: Call | null): XSet | null {
+export function xSetOf(r: SetRow, g: GameFacts, ruled: Scorer, info: ItemInfo, call?: Call | null): XSet | null {
   const reads = readsOf(r, g);
-  const c = reads ? (call ?? s058(reads)) : null;
+  const c = reads ? (call ?? ruled(reads)) : null;
   const cards =
     reads && c
       ? xCards(
@@ -92,7 +77,7 @@ export function pairsOf(sets: XSet[], min = MIN_PAIR_SETS): string[] {
     .sort();
 }
 
-export interface Options {
+interface Options {
   l2: number;
   /** How many of a card's x are read. */
   inputs: number;
@@ -103,25 +88,8 @@ export interface Options {
 /** Maximum-likelihood fit with the penalty l2 / 2 x the sum of squared weights, as fit.ts's, plus the pair terms. */
 export function fitX(sets: XSet[], o: Options): XModel {
   const nx = o.inputs;
-  const mean = new Array<number>(nx).fill(0);
-  const sd = new Array<number>(nx).fill(0);
-  let n = 0;
-  for (const s of sets)
-    for (const c of s.cards) {
-      n++;
-      for (let j = 0; j < nx; j++) mean[j] += c.x[j];
-    }
-  for (let j = 0; j < nx; j++) mean[j] /= Math.max(1, n);
-  for (const s of sets) for (const c of s.cards) for (let j = 0; j < nx; j++) sd[j] += (c.x[j] - mean[j]) ** 2;
-  for (let j = 0; j < nx; j++) sd[j] = Math.sqrt(sd[j] / Math.max(1, n));
-  const hc = new Map<string, number>();
-  const cd = new Map<string, number>();
-  for (const s of sets)
-    for (const c of s.cards) {
-      const k = `${s.hero}|${c.key}`;
-      if (!hc.has(k)) hc.set(k, hc.size);
-      if (!cd.has(c.key)) cd.set(c.key, cd.size);
-    }
+  const { mean, sd } = spreadOf(sets, nx);
+  const { hc, cd } = cardIndexes(sets);
   const pairNames = o.pairs ? pairsOf(sets, o.minPairSets) : [];
   const oc = hc.size;
   const op = oc + cd.size;
@@ -139,38 +107,7 @@ export function fitX(sets: XSet[], o: Options): XModel {
     ),
     z: s.cards.map((c) => Float64Array.from({ length: nx }, (_, j) => (sd[j] > 0 ? (c.x[j] - mean[j]) / sd[j] : 0))),
   }));
-  const fg = (x: Float64Array, g: Float64Array): number => {
-    let f = 0;
-    for (let i = 0; i < x.length; i++) {
-      f += (o.l2 / 2) * x[i] * x[i];
-      g[i] = o.l2 * x[i];
-    }
-    const u = [0, 0, 0, 0];
-    for (const s of flat) {
-      const k = s.at.length;
-      let top = -Infinity;
-      for (let c = 0; c < k; c++) {
-        let v = 0;
-        const a = s.at[c];
-        for (let i = 0; i < a.length; i++) v += x[a[i]];
-        const z = s.z[c];
-        for (let j = 0; j < nx; j++) v += x[ow + j] * z[j];
-        u[c] = v;
-        if (v > top) top = v;
-      }
-      let sum = 0;
-      for (let c = 0; c < k; c++) sum += Math.exp(u[c] - top);
-      f -= u[s.kept] - top - Math.log(sum);
-      for (let c = 0; c < k; c++) {
-        const d = Math.exp(u[c] - top) / sum - (c === s.kept ? 1 : 0);
-        const a = s.at[c];
-        for (let i = 0; i < a.length; i++) g[a[i]] += d;
-        const z = s.z[c];
-        for (let j = 0; j < nx; j++) g[ow + j] += d * z[j];
-      }
-    }
-    return f;
-  };
+  const fg = (x: Float64Array, g: Float64Array): number => logitLoss(x, g, { flat, nx, ow, l2: o.l2 });
   const r = minimize(fg, new Float64Array(ow + nx), { maxIter: o.maxIter ?? MAX_ITER, gradTol: 1e-4, relTol: 1e-9 });
   return roundFit({
     l2: o.l2,
@@ -209,7 +146,7 @@ export function holdOut(sets: XSet[], share = HOLD_SHARE): { old: XSet[]; hold: 
   const cut = ms[Math.round(ms.length * (1 - share))] ?? Infinity;
   return { old: sets.filter((s) => s.m < cut), hold: sets.filter((s) => s.m >= cut) };
 }
-export interface Chosen {
+interface Chosen {
   model: XModel;
   tried: { l2: number; y1: number }[];
   holdSets: number;

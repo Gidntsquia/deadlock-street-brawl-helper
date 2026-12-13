@@ -11,7 +11,7 @@ import { ROOT } from '../lib.ts';
 export const SAMPLE = join(ROOT, 'data', 'yardstick-sample.json');
 const LISTED = 5;
 
-export interface StoredCall {
+interface StoredCall {
   take: number | null;
   tie: number | null;
   reroll: boolean;
@@ -22,7 +22,7 @@ export interface SampleSet {
   kept: number;
   call: StoredCall | null;
 }
-export interface SampleFile {
+interface SampleFile {
   seed: number;
   from: number;
   heroes: number;
@@ -35,7 +35,7 @@ export function storedCall(c: Call | null): StoredCall | null {
 }
 
 /** What a hit reads of a call: the item ids tied for its first card at 2 decimals and the close call's second card. */
-export interface FirstCard {
+interface FirstCard {
   tied: number[];
   second: number | null;
 }

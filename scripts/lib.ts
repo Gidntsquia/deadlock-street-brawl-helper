@@ -8,7 +8,7 @@ export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const VERSION: string = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 
 /** Deadlock's install folder, as WSL sees it. Override with DEADLOCK_DIR. */
-export const GAME = process.env.DEADLOCK_DIR ?? '/mnt/d/SteamLibrary/steamapps/common/Deadlock';
+const GAME = process.env.DEADLOCK_DIR ?? '/mnt/d/SteamLibrary/steamapps/common/Deadlock';
 export const CITADEL = join(GAME, 'game', 'citadel');
 export const ADDONS = join(CITADEL, 'addons');
 /** The one file a direct install adds. */
@@ -54,11 +54,11 @@ export function sha256(file: string): string {
 }
 
 /** Hash of a big file without loading it whole. */
-export function sha256Big(file: string): string {
+function sha256Big(file: string): string {
   return execFileSync('sha256sum', [file], { encoding: 'utf8' }).split(' ')[0];
 }
 
-export interface AddonState {
+interface AddonState {
   [name: string]: { size: number; sha256: string };
 }
 
@@ -72,11 +72,6 @@ export function addonState(): AddonState {
     out[name] = { size: st.size, sha256: sha256Big(p) };
   }
   return out;
-}
-
-/** WSL path -> Windows path (D:\...). */
-export function winPath(p: string): string {
-  return execFileSync('wslpath', ['-w', p], { encoding: 'utf8' }).trim();
 }
 
 /** Names whose size or hash differ between two states of the addons folder, plus names only in one. */

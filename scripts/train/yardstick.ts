@@ -13,10 +13,10 @@ import { firstCard, hitOf, type Hit } from './yardstick-quick.ts';
 import { DRAFTS, FRESH, gameFactsOf, readDrafts, readsOf, rng, rowsOf, splitAt, type GameFacts, type SetRow } from './sets.ts';
 import type { DraftMatch } from './drafts.ts';
 
-export const YARDSTICK = join(ROOT, 'data', 'yardstick.json');
+const YARDSTICK = join(ROOT, 'data', 'yardstick.json');
 const RESAMPLES = 200;
 
-export interface Rate {
+interface Rate {
   value: number;
   se: number;
 }

@@ -9,6 +9,11 @@ import { ROOT } from '../lib.ts';
 import { abilityOrders, fullData } from '../slim.ts';
 import { ORDER_MIN, ORDERS, OrderTally, lowerSlotsFirst, roundsPlayed, setsOf } from '../train/abilities.ts';
 
+function must<T>(x: T | null | undefined): T {
+  assert.ok(x !== null && x !== undefined);
+  return x;
+}
+
 const pill = (name: string): number => {
   const [slot, tier] = name.split('.').map(Number);
   return (slot - 1) * 3 + tier - 1;
@@ -39,18 +44,18 @@ test('two orders with the same count: more wins leads, then the one with the low
   const wins = new OrderTally();
   add(wins, A, 40, 18);
   add(wins, B, 40, 19);
-  assert.deepEqual(wins.lead()!.rounds, roundsOfOrder(order(B)));
+  assert.deepEqual(must(wins.lead()).rounds, roundsOfOrder(order(B)));
   const slots = new OrderTally();
   add(slots, A, 40, 20);
   add(slots, B, 40, 20);
   // B buys slot 3 in round 1 where A buys slot 4
-  assert.ok(lowerSlotsFirst(roundsOfOrder(order(B))!, roundsOfOrder(order(A))!) < 0);
-  assert.deepEqual(slots.lead()!.rounds, roundsOfOrder(order(B)));
+  assert.ok(lowerSlotsFirst(must(roundsOfOrder(order(B))), must(roundsOfOrder(order(A)))) < 0);
+  assert.deepEqual(must(slots.lead()).rounds, roundsOfOrder(order(B)));
   // the count comes before either
   const count = new OrderTally();
   add(count, A, 41, 0);
   add(count, B, 40, 40);
-  assert.deepEqual(count.lead()!.rounds, roundsOfOrder(order(A)));
+  assert.deepEqual(must(count.lead()).rounds, roundsOfOrder(order(A)));
 });
 
 test('the cut: a leading order with 30 matches ships, with 29 the hero keeps the model marking', () => {
@@ -60,7 +65,7 @@ test('the cut: a leading order with 30 matches ships, with 29 the hero keeps the
   add(under, B, 28, 0);
   assert.equal(under.lead(), null);
   under.add(order(A), false);
-  assert.equal(under.lead()!.matches, 30);
+  assert.equal(must(under.lead()).matches, 30);
   assert.equal(new OrderTally().lead(), null);
 });
 
@@ -81,7 +86,8 @@ test('rounds as played, for the agreement figure: a round counts once a later ro
 test("the file the mod carries: Solomon's five sets, every hero with an order or named as on the model's marking", { skip: !existsSync(ORDERS) }, () => {
   const f = JSON.parse(readFileSync(ORDERS, 'utf8'));
   const full = fullData();
-  const solomon = full.heroes.find((h: any) => h.name === 'Solomon');
+  const solomon = (full.heroes as { id: number; name: string }[]).find((h) => h.name === 'Solomon');
+  assert.ok(solomon);
   // the plan's names for Solomon's four slots
   const names = ['Bishop', 'Knight', 'Rook', 'Queen'];
   const named = (f.heroes[String(solomon.id)].sets as string[][]).map((s) => s.map((p) => `${names[Number(p[0]) - 1]}${p[2]}`).join(' '));

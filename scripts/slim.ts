@@ -3,7 +3,8 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { abilityPanelFor, brawlAbilityOrder } from '@app/src/brawl/abilities';
-import type { BrawlInput } from '@app/src/brawl/types';
+import type { Ability, Hero, Item } from '@app/src/types';
+import type { BrawlAnalytics, BrawlConfig, BrawlInput } from '@app/src/brawl/types';
 import type { ClassRow, Packed, SlimData, SlimHeroStats } from '../src/draft/data.ts';
 import type { ImbueFile } from './fetch-imbue.ts';
 import type { PackedFit } from '../src/draft/fitted.ts';
@@ -11,7 +12,7 @@ import { imageKey } from '../src/draft/items.ts';
 import { APP, EXTRACTED, ROOT, VERSION } from './lib.ts';
 
 type Row = { item_id: number; wins: number; matches: number };
-const json = (...rel: string[]): any => JSON.parse(readFileSync(join(APP, 'public', 'data', ...rel), 'utf8'));
+const json = (...rel: string[]): unknown => JSON.parse(readFileSync(join(APP, 'public', 'data', ...rel), 'utf8'));
 
 /** Item class name -> its top-level `m_strCSSClass` in a decompiled abilities.vdata ('' when it has none). */
 export function cssClasses(vdata: string): Map<string, string> {
@@ -57,7 +58,7 @@ const IMBUE_FLAGS = [
   'CITADEL_TARGET_ABILITY_BEHAVIOR_IMBUE_MODIFIER_VALUE',
 ];
 /** Item class name -> true when it cannot go on ability 4, for every item whose `m_TargetAbilityEffectsToApply` is an imbue flag. */
-export function imbueFlags(vdata: string): Map<string, boolean> {
+function imbueFlags(vdata: string): Map<string, boolean> {
   const out = new Map<string, boolean>();
   let key = '';
   for (const line of vdata.split('\n')) {
@@ -74,14 +75,14 @@ export function imbueFlags(vdata: string): Map<string, boolean> {
   return out;
 }
 
-export const IMBUE_JSON = join(ROOT, 'data', 'imbue.json');
-export function imbueFile(): ImbueFile {
+const IMBUE_JSON = join(ROOT, 'data', 'imbue.json');
+function imbueFile(): ImbueFile {
   if (!existsSync(IMBUE_JSON)) throw new Error(`${IMBUE_JSON} is missing: run npm run fetch-imbue`);
-  return JSON.parse(readFileSync(IMBUE_JSON, 'utf8'));
+  return JSON.parse(readFileSync(IMBUE_JSON, 'utf8')) as ImbueFile;
 }
 
 /** The imbue part of the script's data: only imbue items, only the hero's own four abilities, by bar number. */
-export function imbueData(full: FullData, vdata: string, file: ImbueFile): Pick<SlimData, 'imbue' | 'imbueItems' | 'imbueNonUlt'> {
+function imbueData(full: FullData, vdata: string, file: ImbueFile): Pick<SlimData, 'imbue' | 'imbueItems' | 'imbueNonUlt'> {
   const flags = imbueFlags(vdata);
   const items = full.items.filter((i) => flags.has(i.class_name) && !i.disabled);
   const ids = new Set<number>(items.map((i) => i.id));
@@ -99,42 +100,42 @@ export function imbueData(full: FullData, vdata: string, file: ImbueFile): Pick<
   return { imbue, imbueItems: items.map((i) => i.id), imbueNonUlt: items.filter((i) => flags.get(i.class_name)).map((i) => i.id) };
 }
 
-export const MODEL = join(ROOT, 'data', 'model.json');
+const MODEL = join(ROOT, 'data', 'model.json');
 /** The fitted table the mod carries, packed: the new logit's (npm run qualifying writes it), else the older table. */
 export const PLAIN_FIT_FILE = join(ROOT, 'data', 'fit-059.json');
-export const PAIRED_FIT_FILE = join(ROOT, 'data', 'fit-0510.json');
-export const fittedFile = (): string => (existsSync(PAIRED_FIT_FILE) ? PAIRED_FIT_FILE : PLAIN_FIT_FILE);
-export const VDATA = join(EXTRACTED, 'vdata', 'scripts', 'abilities.vdata');
+const PAIRED_FIT_FILE = join(ROOT, 'data', 'fit-0510.json');
+const fittedFile = (): string => (existsSync(PAIRED_FIT_FILE) ? PAIRED_FIT_FILE : PLAIN_FIT_FILE);
+const VDATA = join(EXTRACTED, 'vdata', 'scripts', 'abilities.vdata');
 
 /** The items a draft can deal or the grid can hold, with what the grid shows for each. */
-export function classRows(items: any[], css: Map<string, string>): ClassRow[] {
+export function classRows(items: Item[], css: Map<string, string>): ClassRow[] {
   return items
     .filter((i) => !i.disabled && i.item_tier >= 1 && i.shopable !== false && !/^upgrade_|Disabled/.test(i.name))
     .map((i) => ({ id: i.id, cls: css.get(i.class_name) ?? '', type: String(i.item_slot_type ?? ''), tier: i.item_tier, active: !!i.is_active_item }));
 }
 
 export interface FullData {
-  items: any[];
-  heroes: any[];
-  abilities: any[];
-  config: any;
-  tiers: any;
-  analytics: Record<string, any>;
+  items: Item[];
+  heroes: Hero[];
+  abilities: Ability[];
+  config: BrawlConfig;
+  tiers: { hero_games: number; items: Row[] };
+  analytics: Record<string, BrawlAnalytics>;
 }
 
 /** The app's data files, whole. */
 export function fullData(): FullData {
-  const analytics: Record<string, any> = {};
+  const analytics: Record<string, BrawlAnalytics> = {};
   for (const f of readdirSync(join(APP, 'public', 'data', 'analytics', 'brawl'))) {
     const m = /^(\d+)\.json$/.exec(f);
-    if (m) analytics[m[1]] = json('analytics', 'brawl', f);
+    if (m) analytics[m[1]] = json('analytics', 'brawl', f) as BrawlAnalytics;
   }
   return {
-    items: json('items.json'),
-    heroes: json('heroes.json'),
-    abilities: json('abilities.json'),
-    config: json('brawl-config.json'),
-    tiers: json('analytics', 'brawl', 'tier-list.json'),
+    items: json('items.json') as Item[],
+    heroes: json('heroes.json') as Hero[],
+    abilities: json('abilities.json') as Ability[],
+    config: json('brawl-config.json') as BrawlConfig,
+    tiers: json('analytics', 'brawl', 'tier-list.json') as FullData['tiers'],
     analytics,
   };
 }
@@ -173,14 +174,14 @@ export function pillRoundsOf(input: BrawlInput): number[] | null {
   return any ? out : null;
 }
 
-export function slimData(full: FullData = fullData(), vdata?: string, imbue: ImbueFile = imbueFile()): SlimData {
-  if (vdata === undefined) {
-    if (!existsSync(VDATA)) throw new Error(`${VDATA} is missing: run npm run extract`);
-    vdata = readFileSync(VDATA, 'utf8');
-  }
+type Pack = (rows: Row[] | undefined | null) => Packed;
+type IndexOf = (id: number) => number;
+
+/** Hands out each item id's place in the shared id list the packed rows point into. */
+function idIndex(): { ids: number[]; ix: IndexOf; pack: Pack } {
   const ids: number[] = [];
   const at = new Map<number, number>();
-  const ix = (id: number): number => {
+  const ix: IndexOf = (id) => {
     let i = at.get(id);
     if (i === undefined) {
       i = ids.length;
@@ -189,7 +190,12 @@ export function slimData(full: FullData = fullData(), vdata?: string, imbue: Imb
     }
     return i;
   };
-  const pack = (rows: Row[] | undefined | null): Packed => (rows ?? []).flatMap((r) => [ix(r.item_id), r.wins, r.matches]);
+  const pack: Pack = (rows) => (rows ?? []).flatMap((r) => [ix(r.item_id), r.wins, r.matches]);
+  return { ids, ix, pack };
+}
+
+/** The item, ability and hero fields the script reads, nothing else. */
+function trimmedGame(full: FullData): Pick<SlimData, 'items' | 'heroes' | 'abilities' | 'config'> {
   const items = full.items.map((i) => ({
     id: i.id,
     class_name: i.class_name,
@@ -199,9 +205,9 @@ export function slimData(full: FullData = fullData(), vdata?: string, imbue: Imb
     disabled: i.disabled,
     is_active_item: i.is_active_item,
     component_items: i.component_items,
-    properties: Object.fromEntries(Object.entries(i.properties ?? {}).map(([k, p]: [string, any]) => [k, { value: p?.value }])),
+    properties: Object.fromEntries(Object.entries(i.properties ?? {}).map(([k, p]) => [k, { value: p?.value }])),
   }));
-  const sigClasses = new Set<string>(full.heroes.flatMap((h) => h.abilities as string[]));
+  const sigClasses = new Set<string>(full.heroes.flatMap((h) => h.abilities));
   const abilities = full.abilities
     .filter((a) => sigClasses.has(a.class_name))
     .map((a) => ({
@@ -211,8 +217,8 @@ export function slimData(full: FullData = fullData(), vdata?: string, imbue: Imb
       description: a.description,
       properties: Object.fromEntries(
         Object.entries(a.properties ?? {})
-          .filter(([, p]: [string, any]) => p && p.scale !== undefined && p.scale !== null)
-          .map(([k, p]: [string, any]) => [k, { scale: p.scale }]),
+          .filter(([, p]) => p && p.scale !== undefined && p.scale !== null)
+          .map(([k, p]) => [k, { scale: p.scale }]),
       ),
     }));
   const heroes = full.heroes.map((h) => ({ id: h.id, name: h.name, abilities: h.abilities, standard_level_up_upgrades: h.standard_level_up_upgrades }));
@@ -221,6 +227,11 @@ export function slimData(full: FullData = fullData(), vdata?: string, imbue: Imb
     item_draft_rounds_per_game_round: full.config.item_draft_rounds_per_game_round,
     item_drafts: full.config.item_drafts,
   };
+  return { items, heroes, abilities, config };
+}
+
+/** Every hero's packed stats, and the enhanced rows pooled over all heroes (stored once). */
+function heroStats(full: FullData, ix: IndexOf, pack: Pack): { po: Packed | null; pp: Packed | null; stats: Record<string, SlimHeroStats> } {
   let po: Packed | null = null;
   let pp: Packed | null = null;
   let pooledKey = '';
@@ -239,20 +250,28 @@ export function slimData(full: FullData = fullData(), vdata?: string, imbue: Imb
     const input = fullInput(full, Number(id));
     stats[id] = {
       is: pack(a.item_stats),
-      pm: (a.permutation_stats as any[]).filter((p) => p.item_ids.length === 2).flatMap((p) => [ix(p.item_ids[0]), ix(p.item_ids[1]), p.wins, p.matches]),
-      vs: Object.fromEntries(Object.entries(a.vs ?? {}).map(([e, rows]) => [e, pack(rows as Row[])])),
+      pm: a.permutation_stats.filter((p) => p.item_ids.length === 2).flatMap((p) => [ix(p.item_ids[0]), ix(p.item_ids[1]), p.wins, p.matches]),
+      vs: Object.fromEntries(Object.entries(a.vs ?? {}).map(([e, rows]) => [e, pack(rows)])),
       eo: es ? pack(es.only) : null,
       ep: es ? pack(es.plain) : null,
       pills: input ? pillRoundsOf(input) : null,
     };
   }
+  return { po, pp, stats };
+}
+
+export function slimData(full: FullData = fullData(), vdata?: string, imbue: ImbueFile = imbueFile()): SlimData {
+  if (vdata === undefined) {
+    if (!existsSync(VDATA)) throw new Error(`${VDATA} is missing: run npm run extract`);
+    vdata = readFileSync(VDATA, 'utf8');
+  }
+  const { ids, ix, pack } = idIndex();
+  const game = trimmedGame(full);
+  const { po, pp, stats } = heroStats(full, ix, pack);
   return {
     version: VERSION,
     ids,
-    items,
-    heroes,
-    abilities,
-    config,
+    ...game,
     tierGames: full.tiers.hero_games,
     tierItems: pack(full.tiers.items),
     po,
