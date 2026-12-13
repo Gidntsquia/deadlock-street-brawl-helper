@@ -24,7 +24,7 @@ import {
   type PawnSets,
   type Purchase,
 } from '../train/drafts.ts';
-import { gameFactsOf } from '../train/yardstick.ts';
+import { gameFactsOf } from '../train/sets.ts';
 
 const FIX = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'match-149525546.json'), 'utf8')) as {
   match: number;

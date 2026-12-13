@@ -106,7 +106,7 @@ export function writeDrafts(lines: DraftMatch[], file = OUT): void {
 
 async function main(): Promise<void> {
   const { fullData } = await import('../slim.ts');
-  const { gameFactsOf } = await import('./yardstick.ts');
+  const { gameFactsOf } = await import('./sets.ts');
   const draftable = gameFactsOf(fullData()).draftable;
   const windows = [
     [DIR, OUT],

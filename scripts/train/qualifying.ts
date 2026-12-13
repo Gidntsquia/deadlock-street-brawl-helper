@@ -24,7 +24,7 @@ import type { DraftMatch } from './drafts.ts';
 import type * as X from './fit-pairs.ts';
 import type { XModel } from './fit-pairs.ts';
 import { readMeta, type MetaPick } from './qual-meta.ts';
-import { cardKey, rowsOf, tokensOf, type Facts, type GameFacts, type SetRow } from './yardstick.ts';
+import { cardKey, rowsOf, tokensOf, type GameFacts, type SetRow } from './sets.ts';
 
 export const QUALIFYING = join(ROOT, 'build', 'train', 'qualifying.json');
 export const QUAL_SEQS = join(ROOT, 'build', 'train', 'qual-seqs.json');
@@ -250,6 +250,19 @@ export function readTables(file = QUALIFYING): Tables | null {
   return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Tables) : null;
 }
 
+/** What the fits record of themselves (build/train/fit-0510.json). */
+export interface Facts {
+  fitSets: number;
+  fitMatches: number;
+  newest: number;
+  holdSets: number;
+  refit: { l2: number };
+  logit: { l2: number; tried: { l2: number; y1: number }[]; pairs: number; weights: { name: string; w: number }[] };
+  offline: { l2: number };
+  /** `packed`: the smallest JSON the mod could carry the trees in (trees.py). */
+  trees: { rounds: number; holdY1: number; bytes: number; packed?: number };
+}
+
 /** The fits (no account id): models, the trees' scores on the Test sets, and the report's facts. */
 export const PAIRED_FIT_BUILD = join(ROOT, 'build', 'train', 'fit-0510.json');
 const TREES_IN = join(ROOT, 'build', 'train', 'trees-in.json');
@@ -281,7 +294,7 @@ export function readPairedFit(file = PAIRED_FIT_BUILD): PairedFit | null {
  * data/fit-059.json, the shipped table, is not written. SBH_TABLE_SWAP=1 also rebuilds the withdrawn tables.
  */
 async function main(): Promise<void> {
-  const { gameFactsOf, readDrafts, DRAFTS, FRESH, FIRST_TEST } = await import('./yardstick.ts');
+  const { gameFactsOf, readDrafts, DRAFTS, FRESH, FIRST_TEST } = await import('./sets.ts');
   const ds = readDrafts();
   if (!ds.length) {
     console.log(`no drafts at ${DRAFTS}: run npm run drafts:read first`);
@@ -365,7 +378,7 @@ async function main(): Promise<void> {
 
 /** The withdrawn table-swap scorer's tables and build-fit model (uv with torch). */
 async function tableSwap(ds: DraftMatch[], g: GameFacts): Promise<void> {
-  const { splitAt, FIRST_TEST } = await import('./yardstick.ts');
+  const { splitAt, FIRST_TEST } = await import('./sets.ts');
   const { fit } = splitAt(ds.map((d) => d.m));
   const seqs: Record<string, number[][]> = {};
   const t = buildTables(ds, g, fit, seqs, { rows: readMeta(), before: FIRST_TEST });

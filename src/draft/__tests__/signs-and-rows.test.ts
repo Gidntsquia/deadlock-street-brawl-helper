@@ -1,5 +1,5 @@
 // The plate shows a sign for the model score, the hover box rows sum to it, and the call is unchanged.
-// The yardstick's tally of every Test card is asserted in the letters tests (it runs the mod under the later rules).
+
 import { callForAs } from '../../../scripts/old-rules.ts';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';

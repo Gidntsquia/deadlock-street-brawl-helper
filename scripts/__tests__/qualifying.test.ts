@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import type { DraftMatch, DraftPlayer, DraftSet } from '../train/drafts.ts';
 import { MIN_OFFERS, analyticsOf, buildTables, coverage, offersOf, pickRate, type HeroCounts, type Tables } from '../train/qualifying.ts';
 import { markWindow, metaPickOf } from '../train/qual-meta.ts';
-import type { GameFacts } from '../train/yardstick.ts';
+import type { GameFacts } from '../train/sets.ts';
 
 const g: GameFacts = { name: (id) => `card ${id}`, draftable: () => true, bar: () => [], rerollsPerRound: [1, 1, 1, 1, 1] };
 const set = (o: number[], kept: number | null, t0: number, rer: 'yes' | 'no' = 'no', ub = [2, 2, 2]): DraftSet => ({

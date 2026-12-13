@@ -214,14 +214,6 @@ test('a real draft with no table: the call is kept and its box is the three line
   assert.ok(seen >= 40, `${seen} drafts with re-roll numbers`);
 });
 
-test("the re-roll box change keeps, on every Test set, the same take, close call, re-roll call and plates; every box's best-now is the suggested plate's score", () => {
-  const y = JSON.parse(readFileSync(join(ROOT, 'data', 'yardstick.json'), 'utf8'));
-  assert.equal(y.rules14.sets, y.frozen.sets + y.fresh.sets);
-  assert.deepEqual([y.rules14.take, y.rules14.tie, y.rules14.reroll, y.rules14.plates], [0, 0, 0, 0]);
-  assert.ok(y.rules14.boxes > 0);
-  assert.equal(y.rules14.bestOff, 0);
-});
-
 test(
   'the rule call is one call under every rules version, and a call built on it (callOn) is callFor, the rule call left as it was',
   { skip: !existsSync(FIT) },

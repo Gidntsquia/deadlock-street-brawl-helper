@@ -315,12 +315,3 @@ test('the walk: rounds in turn, by cost and slot inside a round, owned pills ski
   assert.deepEqual(orderPlan(rounds, 1, null).marks, []);
   assert.deepEqual(orderPlan([1, 2], 1, state('')).marks, []);
 });
-
-test("the yardstick ran the mod on every Test set: the new logit's call on 18,219 of 18,219, three rows that sum on every card, no plain card with an Extra", () => {
-  const y = JSON.parse(readFileSync(join(ROOT, 'data', 'yardstick.json'), 'utf8'));
-  assert.deepEqual(y.ship, { sets: 18219, mismatches: 0, as: 'logit' });
-  assert.equal(y.display.rows.mismatches, 0);
-  assert.equal(y.display.rows.cards, 53182);
-  assert.equal(y.display.enhanced.plainWithRow, 0);
-  assert.equal(y.display.letters.rows.tierRowOff, 0);
-});

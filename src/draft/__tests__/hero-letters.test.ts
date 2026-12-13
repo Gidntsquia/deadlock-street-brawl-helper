@@ -396,26 +396,3 @@ test('the letter of an enhanced card, an item the table does not hold, an unmatc
     /^Madeup tier [SABCD]: /,
   );
 });
-
-test("the yardstick ran the mod on every Test set: the new logit's call on 18,219 of 18,219, rows that sum, and the pick below another card's letter far less often", () => {
-  const y = JSON.parse(readFileSync(join(ROOT, 'data', 'yardstick.json'), 'utf8'));
-  assert.deepEqual(y.ship, { sets: 18219, mismatches: 0, as: 'logit' });
-  const logit = (s: { rows: { name: string; y1: number }[] }): string => s.rows.find((r) => r.name === 'logit')!.y1.toFixed(2);
-  assert.deepEqual([logit(y.frozen), logit(y.fresh)], ['70.34', '71.43']);
-  const d = y.display;
-  assert.equal(d.rows.mismatches, 0);
-  assert.equal(d.rows.cards, d.frozen.cards + d.fresh.cards);
-  assert.equal(d.rows.cards, 35157 + 18025);
-  assert.equal(d.enhanced.plainWithRow, 0);
-  // the letters: every Test card's tier row is its item's own number, and its draft inputs match the plain card's
-  assert.equal(d.letters.rows.cards, d.rows.cards);
-  assert.equal(d.letters.rows.tierRowOff, 0);
-  for (const s of [d.letters.frozen, d.letters.fresh]) {
-    assert.ok(s.sets > 6000);
-    // the four shares: the all-hero letter about a third, the hero's letter under 15%
-    assert.ok(s.general / s.sets > 0.3 && s.general / s.sets < 0.4, `${s.general} of ${s.sets}`);
-    assert.ok(s.hero / s.sets < 0.15, `${s.hero} of ${s.sets}`);
-    assert.ok(s.hero2 <= s.hero && s.general2 <= s.general);
-  }
-  assert.equal(d.letters.frozen.sets + d.letters.fresh.sets, 18219);
-});

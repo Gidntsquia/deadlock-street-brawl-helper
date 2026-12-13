@@ -8,7 +8,7 @@
 import { cardsOf, FIT_INPUTS, type FitCard, type Fitted, type ItemInfo, type PackedFit, packFit, roundFit, scoreSet } from '../../src/draft/fitted.ts';
 import { ROW_KEYS } from '../../src/draft/types.ts';
 import { minimize } from '../lbfgs.ts';
-import { readsOf, rng, type GameFacts, type Scorer, type SetRow } from './yardstick.ts';
+import { readsOf, rng, type GameFacts, type Scorer, type SetRow } from './sets.ts';
 
 // the scorer itself is the mod's (src/draft/fitted.ts): the yardstick scores what ships
 export { CLOSE_PROB, cardsOf, scoreSet, utility, type FitCard, type ItemInfo } from '../../src/draft/fitted.ts';

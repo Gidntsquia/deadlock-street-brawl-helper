@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { callFor } from '../src/draft/call.ts';
-import { type Fitted, rankCall, unpackFit } from '../src/draft/fitted.ts';
+import { type Fitted, unpackFit } from '../src/draft/fitted.ts';
 import { imbueStats, suggestImbue } from '../src/draft/imbue.ts';
 import { gradesOf, itemByName } from '../src/draft/items.ts';
 import { ruleCall } from '../src/draft/rule.ts';
@@ -16,11 +16,8 @@ import { withPopularity } from '../src/draft/scoring.ts';
 import type { Call, Extras, Reads } from '../src/draft/types.ts';
 import { callForAs, callOnAs as callOnAsRules, CURRENT_RULES, ruleCallAs, type Rules } from './old-rules.ts';
 import type { ModelFile } from '../src/draft/model.ts';
-import { MAX_HIGH_ELO_SCREENS, PLAN_DRAFTS, highEloScreens, screensMd, type AbilityOrdersFile, type Call059, type Screen } from './report-drafts.ts';
+import { MAX_HIGH_ELO_SCREENS, PLAN_DRAFTS, highEloScreens, screensMd, type AbilityOrdersFile, type Screen } from './report-drafts.ts';
 import { readYardstick } from './train/yardstick.ts';
-import { softmax, utilities, xCards } from './train/fit-pairs.ts';
-import { infoOf } from './train/fit.ts';
-import { readPairedFit } from './train/qualifying.ts';
 import { asPlayed, asPlayedMd, choicesOf, draftMd, savedChoices, withNamedLog, type CallAs } from './report-choices.ts';
 import { beforeMarks, markExtras, markExtraLines, gapMd, infernusTable, modelLines, type MarkExtras } from './report-marks.ts';
 import { CITADEL, ROOT, VERSION, etStamp } from './lib.ts';
@@ -146,8 +143,6 @@ export function callOnAs(reads: Reads, rules: Rules, rule: Call): Call | null {
   const s = sideOf(reads);
   return s && callOnAsRules(rules, { input: s.input, grades: s.grades, r: reads, extras: { ...s.extras, fitted: rules >= 9 ? shipped(rules) : null } }, rule);
 }
-/** The call with the older fitted table, as the mod makes it: that table on the base rows; null before npm run qualifying. */
-export const callAs059: Call059 = (reads) => (shipped(9) ? callAs(reads, 9) : null);
 /** The match whose draft called enhanced Vampiric Burst over Witchmail (Solomon). */
 export const WITCHMAIL_DRAFT = { log: 'console-2026-12-08-2328.log', draft: 16 };
 /** The same match's draft where a re-roll was called on Prism Blast. */
@@ -537,34 +532,13 @@ export function pipVerdict(a: Analysis): string {
 const cell = (s: string): string => s.replace(/\|/g, '/').replace(/\n/g, ' ');
 /** REPORT.md: the verdict lines, then every draft. */
 /** The new logit on a logged draft (build/train/fit-0510.json); a null call without the fit or for an unread card. */
-function callAs0510(): Call059 {
-  const f = readPairedFit();
-  if (!f) return () => null;
-  full ??= fullData();
-  const info = infoOf(full.items);
-  return (reads) => {
-    const c = callAs(reads, 8);
-    const cards = c ? xCards(reads, c, info) : null;
-    if (!c || !cards) return null;
-    const u = utilities(f.logit, { m: 0, hero: reads.hero, cards, kept: -1 });
-    return rankCall(c, u, softmax(u));
-  };
-}
 /**
  * The High-elo drafts screens and the date of the yardstick run they show. The log they name may be kept
  * only under plans/ (gitignored); its drafts 1 and 8 are read from there then.
  */
-export function highElo(
-  as: CallAs = callAs,
-  logsDir = process.env.SBH_LOGS ?? join(ROOT, 'logs'),
-  as059: Call059 = callAs059,
-): { screens: Screen[]; date: string } {
+export function highElo(as: CallAs = callAs, logsDir = process.env.SBH_LOGS ?? join(ROOT, 'logs')): { screens: Screen[]; date: string } {
   const saved = savedChoices(logsDir, parseLog);
   full ??= fullData();
-  const names = {
-    hero: (id: number) => full!.heroes.find((h) => h.id === id)?.name ?? `hero ${id}`,
-    itemId: (n: string) => itemByName(full!.items, n)?.id ?? null,
-  };
   const planLog = join(ROOT, 'plans', PLAN_DRAFTS.log);
   // the plan's log may also be kept in logs/ inside a longer copy of the same game session: its choices count once
   const withPlan =
@@ -574,7 +548,7 @@ export function highElo(
   const y = readYardstick();
   const ordersFile = join(ROOT, 'data', 'ability-orders.json');
   const orders = existsSync(ordersFile) ? (JSON.parse(readFileSync(ordersFile, 'utf8')) as AbilityOrdersFile) : null;
-  const screens = highEloScreens(y, withPlan, as, as059, names, callAs0510(), orders);
+  const screens = highEloScreens(y, withPlan, as, orders);
   if (screens.length > MAX_HIGH_ELO_SCREENS) throw new Error(`${screens.length} high-elo screens`);
   return { screens, date: (y?.made ?? etStamp(new Date())).slice(0, 10) };
 }

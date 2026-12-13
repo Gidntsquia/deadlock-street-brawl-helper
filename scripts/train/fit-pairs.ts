@@ -4,7 +4,7 @@ import { FIT_STEP, type Fitted, type ItemInfo, type PackedFit, packFit, PAIRED_F
 import type { Call, Reads } from '../../src/draft/types.ts';
 import { minimize } from '../lbfgs.ts';
 import { HOLD_SHARE, MAX_ITER, shuffled, tiedTop } from './fit.ts';
-import { cardKey, readsOf, type GameFacts, type Scorer, type SetRow } from './yardstick.ts';
+import { cardKey, readsOf, type GameFacts, type Scorer, type SetRow } from './sets.ts';
 
 /** L2 penalties tried. */
 export const WIDE_L2 = [0.1, 0.5, 2, 4, 8, 16];

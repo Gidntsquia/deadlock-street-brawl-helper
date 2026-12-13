@@ -21,7 +21,7 @@ import {
   type FitSet,
   type ItemInfo,
 } from '../train/fit.ts';
-import { rng, type GameFacts, type SetRow } from '../train/yardstick.ts';
+import { rng, type GameFacts, type SetRow } from '../train/sets.ts';
 
 const zero = (): number[] => new Array<number>(CONTEXT.length).fill(0);
 const card = (key: string, x: Partial<Record<number, number>> = {}): FitCard => {

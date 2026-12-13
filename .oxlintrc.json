@@ -57,7 +57,6 @@
     {
       "files": [
         "scripts/__tests__/abilities.test.ts",
-        "scripts/__tests__/report-drafts.test.ts",
         "scripts/golden.ts",
         "scripts/pictures.ts",
         "scripts/report-choices.ts",
@@ -68,7 +67,6 @@
         "scripts/train/drafts-fetch.ts",
         "scripts/train/fetch.ts",
         "scripts/train/qual-meta.ts",
-        "scripts/train/yardstick.ts",
         "src/draft/__tests__/reads-and-pills.test.ts",
         "src/draft/main.ts"
       ],
@@ -83,18 +81,15 @@
         "scripts/__tests__/drafts.test.ts",
         "scripts/__tests__/fit.test.ts",
         "scripts/__tests__/patch.test.ts",
-        "scripts/__tests__/yardstick.test.ts",
         "scripts/boxes-page.ts",
         "scripts/compile.ts",
         "scripts/kv3.ts",
         "scripts/patch.ts",
         "scripts/pictures.ts",
-        "scripts/report-drafts.ts",
         "scripts/report.ts",
         "scripts/train/abilities.ts",
         "scripts/train/drafts-fetch.ts",
         "scripts/train/qualifying.ts",
-        "scripts/train/yardstick.ts",
         "src/draft/__tests__/core.test.ts",
         "src/draft/__tests__/fitted-table.test.ts",
         "src/draft/__tests__/hero-letters.test.ts",
@@ -114,14 +109,7 @@
       }
     },
     {
-      "files": [
-        "scripts/__tests__/drafts.test.ts",
-        "scripts/kv3.ts",
-        "scripts/report-drafts.ts",
-        "scripts/report.ts",
-        "scripts/train/port.ts",
-        "src/draft/draw.ts"
-      ],
+      "files": ["scripts/__tests__/drafts.test.ts", "scripts/kv3.ts", "scripts/report.ts", "scripts/train/port.ts", "src/draft/draw.ts"],
       "rules": {
         "max-params": "off"
       }
@@ -134,13 +122,11 @@
         "scripts/kv3.ts",
         "scripts/kv3text.ts",
         "scripts/lbfgs.ts",
-        "scripts/report-drafts.ts",
         "scripts/report.ts",
         "scripts/slim.ts",
         "scripts/train/abilities.ts",
         "scripts/train/fit-pairs.ts",
         "scripts/train/port.ts",
-        "scripts/train/yardstick.ts",
         "src/draft/main.ts"
       ],
       "rules": {
@@ -148,20 +134,13 @@
       }
     },
     {
-      "files": ["scripts/kv3.ts", "scripts/report.ts", "scripts/train/drafts.ts", "scripts/train/yardstick.ts", "src/draft/main.ts"],
+      "files": ["scripts/kv3.ts", "scripts/report.ts", "scripts/train/drafts.ts", "src/draft/main.ts"],
       "rules": {
         "max-lines": "off"
       }
     },
     {
-      "files": [
-        "scripts/report-marks.ts",
-        "scripts/train/abilities.ts",
-        "scripts/train/drafts.ts",
-        "scripts/train/qualifying.ts",
-        "scripts/train/yardstick.ts",
-        "src/draft/main.ts"
-      ],
+      "files": ["scripts/report-marks.ts", "scripts/train/abilities.ts", "scripts/train/drafts.ts", "scripts/train/qualifying.ts", "src/draft/main.ts"],
       "rules": {
         "max-depth": "off"
       }

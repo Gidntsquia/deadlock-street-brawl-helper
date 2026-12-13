@@ -404,7 +404,7 @@ async function demos(dir: string, order: [number, number][], deadline: number, s
 /** The drafts file, read from the caches just written, the same way npm run drafts:read reads them. */
 async function write(dir: string, out: string): Promise<void> {
   const { fullData } = await import('../slim.ts');
-  const { gameFactsOf } = await import('./yardstick.ts');
+  const { gameFactsOf } = await import('./sets.ts');
   const read = readCaches(dir, gameFactsOf(fullData()).draftable, Infinity);
   if (read.missing.length) throw new Error(`cache files missing after the fetch: ${read.missing.slice(0, 5).join(', ')}`);
   writeDrafts(read.lines, out);
