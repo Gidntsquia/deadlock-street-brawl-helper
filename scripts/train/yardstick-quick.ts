@@ -66,8 +66,11 @@ const sameStored = (a: StoredCall | null, b: StoredCall | null): boolean => JSON
 
 async function main(): Promise<void> {
   const t = Date.now();
-  const { callAs } = await import('../report.ts');
+  const { callAs, loadCommittedOnly } = await import('../report-engine.ts');
   const file = JSON.parse(readFileSync(SAMPLE, 'utf8')) as SampleFile;
+  // the shop pictures come from the extracted game files, which a clean checkout lacks; replayed drafts read none
+  if (file.sets.some((s) => s.reads.cards.some((c) => c.bonus?.some((b) => b.src)))) throw new Error(`${SAMPLE} has a draft with a pictured bonus item`);
+  loadCommittedOnly();
   const changed: string[] = [];
   const hits: Hit[] = [];
   const now = file.sets.map((s, i) => {

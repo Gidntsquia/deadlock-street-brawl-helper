@@ -24,6 +24,15 @@ let model: ModelFile | null | undefined;
 let plainFit: Fitted | null | undefined;
 let fitNow: Fitted | null | undefined;
 
+/**
+ * Load the data from the committed files alone, with no extracted game files: the class table and the shop pictures
+ * stay empty, so only drafts with no pictured bonus item are called as the mod calls them.
+ */
+export function loadCommittedOnly(): void {
+  full ??= fullData();
+  slim ??= slimData(full, '');
+}
+
 function loaded(): { full: FullData; slim: ReturnType<typeof slimData> } {
   full ??= fullData();
   slim ??= slimData(full);
