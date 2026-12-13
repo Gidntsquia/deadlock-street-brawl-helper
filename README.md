@@ -4,7 +4,7 @@
   <img alt="One Street Brawl draft: the three cards land, a plate fades in above each one, and the card to take glows in its category colour." src="docs/mod-draft.gif">
 </p>
 
-A mod for [Deadlock](https://store.steampowered.com/app/1422450/Deadlock/)'s Street Brawl mode. When you're picking items, it rates the three cards, shows which one to take and tells you when you should re-roll. The picks are based on what high-elo players took in their replays, using data from [deadlock-api.com](https://deadlock-api.com). It works for all 44 heroes. The current version is 0.5.14, which is still a pre-release.
+A mod for [Deadlock](https://store.steampowered.com/app/1422450/Deadlock/)'s Street Brawl mode. When you're picking items, it rates the three cards, shows which one to take and tells you when you should re-roll. The picks are based on what high-elo players took in their replays, using data from [deadlock-api.com](https://deadlock-api.com). It works for all 44 heroes.
 
 I also made an older [desktop app](https://github.com/Gidntsquia/deadlock-street-brawl-helper/tree/electron-app) that does this with an overlay.
 
@@ -37,7 +37,7 @@ npm run check      # Runs the tests and lint
 - If you hover a card's rating, you can see where its score comes from. There's the item's base value, the context (your build, your items and the enemy team) and any extra for enhanced or bonus items.
 - When two cards are about as good as each other, both get marked.
 - A gold RE-ROLL THIS SET label shows up when you're better off re-rolling.
-- New in 0.5.14, hovering that label shows the best card you have now, the best you can expect after re-rolling and the difference. These use the same scores as the cards.
+- Hovering that label shows the best card you have now, the best you can expect after re-rolling and the difference. These use the same scores as the cards.
 - Your ability points for the round are marked in the order high-elo players usually buy them.
 - For imbue items, it suggests which ability to put it on.
 
