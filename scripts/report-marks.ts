@@ -12,7 +12,7 @@ import type { Line } from './report.ts';
 const json = (rel: string): any => (existsSync(join(ROOT, rel)) ? JSON.parse(readFileSync(join(ROOT, rel), 'utf8')) : null);
 
 /** `0.4.0` < `0.5.0`. */
-export const before05 = (v: string | undefined | null): boolean => {
+export const beforeMarks = (v: string | undefined | null): boolean => {
   const [a, b] = String(v || '0.0.0')
     .split('.')
     .map(Number);
@@ -24,7 +24,7 @@ const clock = (at: string): number | null => {
   return m ? Date.UTC(2026, Number(m[1]) - 1, Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5])) : null;
 };
 
-export interface Extra05 {
+export interface MarkExtras {
   /** Per card with a bonus picture: the item it names, or 'not read'. */
   bonus: { draft: number; slot: number; n: number; name: string }[];
   /** Pills marked (first pips line of each draft) and how many of them the game showed as buyable. */
@@ -42,8 +42,8 @@ export interface Extra05 {
 
 const BUYABLE = /canAffordUpgrade|canUnlock/;
 
-export function extra05(lines: Line[], images: Record<string, number[]>, items: any[]): Extra05 {
-  const out: Extra05 = { bonus: [], marked: 0, buyable: 0, buyableBy: 'none marked', bought: 0, boughtMarked: 0, idle: null };
+export function markExtras(lines: Line[], images: Record<string, number[]>, items: any[]): MarkExtras {
+  const out: MarkExtras = { bonus: [], marked: 0, buyable: 0, buyableBy: 'none marked', bought: 0, boughtMarked: 0, idle: null };
   let byClass = 0;
   let byOrder = 0;
   let byOpen = 0;
@@ -105,7 +105,7 @@ export function extra05(lines: Line[], images: Record<string, number[]>, items: 
         newTicks += v.hiddenTicks;
         newMs += v.hiddenMs ?? 0;
         newS += v.hiddenS ?? 0;
-      } else if (v.round === '' && t !== null && lastAt !== null && before05(version)) {
+      } else if (v.round === '' && t !== null && lastAt !== null && beforeMarks(version)) {
         // 0.4.0: no hidden count; the span before the first round label is all outside drafts (panel hidden)
         oldTicks += v.steps;
         oldMs += v.steps * v.avgMs;
@@ -122,7 +122,7 @@ export function extra05(lines: Line[], images: Record<string, number[]>, items: 
   return out;
 }
 
-export function extra05Lines(e: Extra05): string[] {
+export function markExtraLines(e: MarkExtras): string[] {
   const out = [
     `Advised points buyable: ${e.buyable} of ${e.marked}`,
     `Buyable told by: ${e.buyableBy}`,

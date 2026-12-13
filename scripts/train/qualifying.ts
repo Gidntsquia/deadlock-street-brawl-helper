@@ -21,16 +21,16 @@ import type { BrawlAnalytics } from '@app/src/brawl/types';
 import { FIT_INPUTS } from '../../src/draft/core.ts';
 import { ROOT, etStamp } from '../lib.ts';
 import type { DraftMatch } from './drafts.ts';
-import type * as X from './fit0510.ts';
-import type { XModel } from './fit0510.ts';
+import type * as X from './fit-pairs.ts';
+import type { XModel } from './fit-pairs.ts';
 import { readMeta, type MetaPick } from './qual-meta.ts';
 import { cardKey, rowsOf, tokensOf, type Facts, type GameFacts, type SetRow } from './yardstick.ts';
 
 export const QUALIFYING = join(ROOT, 'build', 'train', 'qualifying.json');
 export const QUAL_SEQS = join(ROOT, 'build', 'train', 'qual-seqs.json');
-export const MODEL_059 = join(ROOT, 'build', 'train', 'model-059.json');
+export const PLAIN_MODEL_BUILD = join(ROOT, 'build', 'train', 'model-059.json');
 /** 0.5.9's fitted table, and the Fit sets it was fitted on (no account id). */
-export const FIT_059 = join(ROOT, 'build', 'train', 'fit-059.json');
+export const PLAIN_FIT_BUILD = join(ROOT, 'build', 'train', 'fit-059.json');
 /** The 0.5.9 table as the mod carries it (committed; no account id). */
 export const FIT_DATA = join(ROOT, 'data', 'fit-059.json');
 export const FIT_SETS = join(ROOT, 'build', 'train', 'fit-sets.json.gz');
@@ -251,10 +251,10 @@ export function readTables(file = QUALIFYING): Tables | null {
 }
 
 /** The fits of 0.5.10 (no account id): models, the trees' scores on the Test sets, and the report's facts. */
-export const FIT_0510 = join(ROOT, 'build', 'train', 'fit-0510.json');
+export const PAIRED_FIT_BUILD = join(ROOT, 'build', 'train', 'fit-0510.json');
 const TREES_IN = join(ROOT, 'build', 'train', 'trees-in.json');
 const TREES_OUT = join(ROOT, 'build', 'train', 'trees-out.json');
-export interface Fit0510 {
+export interface PairedFit {
   made: string;
   facts: Facts;
   refit: XModel;
@@ -265,13 +265,13 @@ export interface Fit0510 {
   trees: { rounds: number; holdY1: number; bytes: number; packed?: number; scores: Record<string, number[]> };
 }
 /** 0.5.10's logit as the mod carries it; npm run yardstick writes it and keeps it only when its verdict ships it. */
-export const FIT_DATA_0510 = join(ROOT, 'data', 'fit-0510.json');
-export async function writeData0510(f: Fit0510, before: number, file = FIT_DATA_0510): Promise<void> {
-  const { fitData0510 } = await import('./fit0510.ts');
-  writeFileSync(file, JSON.stringify(fitData0510(f.logit, { made: f.made, matches: f.facts.fitMatches, newest: f.facts.newest, before })) + '\n');
+export const PAIRED_FIT_DATA = join(ROOT, 'data', 'fit-0510.json');
+export async function writePairedFitData(f: PairedFit, before: number, file = PAIRED_FIT_DATA): Promise<void> {
+  const { pairedFitData } = await import('./fit-pairs.ts');
+  writeFileSync(file, JSON.stringify(pairedFitData(f.logit, { made: f.made, matches: f.facts.fitMatches, newest: f.facts.newest, before })) + '\n');
 }
-export function read0510(file = FIT_0510): Fit0510 | null {
-  return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Fit0510) : null;
+export function readPairedFit(file = PAIRED_FIT_BUILD): PairedFit | null {
+  return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as PairedFit) : null;
 }
 
 // 0.5.9: the fitted scorer, from the Fit replays
@@ -289,8 +289,8 @@ async function main(): Promise<void> {
   }
   const { fullData } = await import('../slim.ts');
   const { callAs } = await import('../report.ts');
-  const { infoOf, topWeights, CONTEXT, L2_GRID, SHUFFLE_SEEDS } = await import('./fit059.ts');
-  const x = await import('./fit0510.ts');
+  const { infoOf, topWeights, CONTEXT, L2_GRID, SHUFFLE_SEEDS } = await import('./fit.ts');
+  const x = await import('./fit-pairs.ts');
   const full = fullData();
   const g = gameFactsOf(full);
   const info = infoOf(full.items);
@@ -331,9 +331,9 @@ async function main(): Promise<void> {
     ['run', '--offline', '--with', 'lightgbm', '--with', 'scipy', '--with', 'numpy', 'python', join(ROOT, 'scripts', 'train', 'trees.py'), TREES_IN, TREES_OUT],
     { stdio: 'inherit' },
   );
-  const trees = JSON.parse(readFileSync(TREES_OUT, 'utf8')) as Fit0510['trees'];
+  const trees = JSON.parse(readFileSync(TREES_OUT, 'utf8')) as PairedFit['trees'];
   const names = [...CONTEXT, ...x.NEW_INPUT_NAMES];
-  const out: Fit0510 = {
+  const out: PairedFit = {
     made: `${etStamp(new Date())} ET`,
     facts: {
       fitSets: fitSets.length,
@@ -357,8 +357,8 @@ async function main(): Promise<void> {
     shuffles,
     trees,
   };
-  writeFileSync(FIT_0510, JSON.stringify(out) + '\n');
-  log(`${FIT_0510} written`);
+  writeFileSync(PAIRED_FIT_BUILD, JSON.stringify(out) + '\n');
+  log(`${PAIRED_FIT_BUILD} written`);
 
   if (process.env.SBH_TABLE_SWAP === '1') await tableSwap(ds, g);
 }
@@ -388,7 +388,7 @@ async function tableSwap(ds: DraftMatch[], g: GameFacts): Promise<void> {
       'python',
       join(ROOT, 'scripts', 'train', 'train-qual.py'),
       QUAL_SEQS,
-      MODEL_059,
+      PLAIN_MODEL_BUILD,
     ],
     { stdio: 'inherit' },
   );

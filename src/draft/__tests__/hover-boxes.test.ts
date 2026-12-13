@@ -10,7 +10,7 @@ import { fullInput } from '../../../scripts/slim.ts';
 import {
   AP_SUMS,
   BUCKETS,
-  FIT_INPUTS_10,
+  PAIRED_FIT_INPUTS,
   ROW_KEYS,
   bucketRows,
   callFor,
@@ -190,8 +190,8 @@ test('an unmatched card and a draft with no table keep the box of 0.5.12 (R10)',
   const odd: Reads = { ...reads, cards: [{ name: 'No such item', enhanced: false }, ...reads.cards.slice(1)] };
   assert.deepEqual(tipLines(callFor(input, grades, odd, { fitted: m }).plates[0]), ['Name not matched to an item']);
   const none = callFor(input, grades, reads);
-  const none12 = withRules(12, () => callFor(input, grades, reads));
-  assert.deepEqual(none.plates.map(tipLines), none12.plates.map(tipLines));
+  const noneBefore = withRules(12, () => callFor(input, grades, reads));
+  assert.deepEqual(none.plates.map(tipLines), noneBefore.plates.map(tipLines));
   assert.ok(none.plates.every((p) => p.box === undefined));
 });
 
@@ -200,15 +200,15 @@ test('three rows, always all three, that sum to the model score on 20,000 random
   const around = (size: number): number => (next() - 0.5) * 2 * size;
   for (let n = 0; n < 20000; n++) {
     const m: Fitted = {
-      mean: Array.from({ length: FIT_INPUTS_10 }, () => around(1)),
-      sd: Array.from({ length: FIT_INPUTS_10 }, () => (next() < 0.1 ? 0 : 0.01 + next())),
-      w: Array.from({ length: FIT_INPUTS_10 }, () => (n % 40 === 0 ? 0 : around(0.6))),
+      mean: Array.from({ length: PAIRED_FIT_INPUTS }, () => around(1)),
+      sd: Array.from({ length: PAIRED_FIT_INPUTS }, () => (next() < 0.1 ? 0 : 0.01 + next())),
+      w: Array.from({ length: PAIRED_FIT_INPUTS }, () => (n % 40 === 0 ? 0 : around(0.6))),
       card: { '5:0': around(1), '5:1': around(1) },
       heroCard: { '7|5:0': around(1), '7|5:1': around(1) },
       pair: { 'e3|5:1': around(1), 'o9|5:1': around(1), 'e3|5:0': around(1) },
     };
     const key = n % 2 ? '5:1' : '5:0';
-    const c: FitCard = { key, x: Array.from({ length: FIT_INPUTS_10 }, () => around(2)), pairs: [`e3|${key}`, `e4|${key}`, `o9|${key}`] };
+    const c: FitCard = { key, x: Array.from({ length: PAIRED_FIT_INPUTS }, () => around(2)), pairs: [`e3|${key}`, `e4|${key}`, `o9|${key}`] };
     const rows = bucketRows(m, 7, c);
     assert.deepEqual(
       rows.map((r) => r.label),
@@ -221,9 +221,9 @@ test('three rows, always all three, that sum to the model score on 20,000 random
   }
   // one weight at a time, against rules 12's rows: which of the three rows the input moves
   const zero = (): Fitted => ({
-    mean: new Array<number>(FIT_INPUTS_10).fill(0),
-    sd: new Array<number>(FIT_INPUTS_10).fill(1),
-    w: new Array<number>(FIT_INPUTS_10).fill(0),
+    mean: new Array<number>(PAIRED_FIT_INPUTS).fill(0),
+    sd: new Array<number>(PAIRED_FIT_INPUTS).fill(1),
+    w: new Array<number>(PAIRED_FIT_INPUTS).fill(0),
     card: {},
     heroCard: {},
     pair: {},
@@ -231,10 +231,10 @@ test('three rows, always all three, that sum to the model score on 20,000 random
   const bucketOf: Record<string, number> = { 'Vs enemy team': 1, 'With your items': 1, 'Build fit': 1, Enhanced: 2, 'Round and cost': 0, Other: 0 };
   const bonus = ROW_KEYS.indexOf('bonus');
   assert.equal(bonus, 12);
-  for (let j = 0; j < FIT_INPUTS_10; j++) {
+  for (let j = 0; j < PAIRED_FIT_INPUTS; j++) {
     const m = zero();
     m.w[j] = 1;
-    const c: FitCard = { key: '5:1', x: new Array<number>(FIT_INPUTS_10).fill(0), pairs: [] };
+    const c: FitCard = { key: '5:1', x: new Array<number>(PAIRED_FIT_INPUTS).fill(0), pairs: [] };
     c.x[j] = 2;
     const old = heroRows(m, 7, c, 'Hero', { grade: 'B', h: 0 });
     const rows = bucketRows(m, 7, c);
@@ -250,7 +250,7 @@ test('three rows, always all three, that sum to the model score on 20,000 random
   m.card = { '5:0': 0.5, '5:1': 0.8 };
   m.heroCard = { '7|5:0': 0.1, '7|5:1': 0.3 };
   m.pair = { 'e3|5:1': 0.25, 'o9|5:1': -0.05 };
-  const c: FitCard = { key: '5:1', x: new Array<number>(FIT_INPUTS_10).fill(0), pairs: ['e3|5:1', 'o9|5:1'] };
+  const c: FitCard = { key: '5:1', x: new Array<number>(PAIRED_FIT_INPUTS).fill(0), pairs: ['e3|5:1', 'o9|5:1'] };
   assert.deepEqual(
     bucketRows(m, 7, c).map((r) => r.cents),
     [60, 20, 50],

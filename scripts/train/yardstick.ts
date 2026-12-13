@@ -13,7 +13,7 @@ import { gunzipSync } from 'node:zlib';
 import { rankCall, type Call, type Reads } from '../../src/draft/core.ts';
 import { ROOT, etStamp } from '../lib.ts';
 import type { DraftMatch, RerollMark } from './drafts.ts';
-import type { Fit0510 } from './qualifying.ts';
+import type { PairedFit } from './qualifying.ts';
 
 export const DRAFTS = join(ROOT, 'build', 'train', 'drafts.jsonl.gz');
 export const YARDSTICK = join(ROOT, 'data', 'yardstick.json');
@@ -305,9 +305,9 @@ export interface CurvePoint {
   covered: number;
 }
 /** A fitted scorer's call on a draft, given 0.5.8's call on it. */
-export type Fitted = (reads: Reads, c058: Call) => Call | null;
+export type Fitted = (reads: Reads, ruled: Call) => Call | null;
 /** A candidate's utilities for a set's cards, given 0.5.8's call on it; null when it cannot score the set. */
-export type Utilities = (r: SetRow, c058: Call) => number[] | null;
+export type Utilities = (r: SetRow, ruled: Call) => number[] | null;
 export interface Builds {
   firstTest?: number;
   s058: Scorer;
@@ -468,13 +468,13 @@ export const NAMES = ['random', '0.5.8', '0.5.9'];
 const sameCall = (a: Call, b: Call): boolean =>
   a.take === b.take && a.reroll === b.reroll && a.tie === b.tie && a.plates.every((p, i) => p.score === b.plates[i]?.score);
 const usable = (c: Call | null): Call | null => (c && c.call !== 'none' && firstOf(c) !== null ? c : null);
-const ranked = (c058: Call, u: number[] | null): Call | null => {
-  if (!u || u.length !== c058.plates.length) return null;
+const ranked = (ruled: Call, u: number[] | null): Call | null => {
+  if (!u || u.length !== ruled.plates.length) return null;
   const top = Math.max(...u);
   const e = u.map((v) => Math.exp(v - top));
   const z = e.reduce((a, b) => a + b, 0);
   return rankCall(
-    c058,
+    ruled,
     u,
     e.map((v) => v / z),
   );
@@ -873,25 +873,25 @@ function modCallsFromWorkers(n: number): Promise<Map<string, ModCalls>> {
 
 /** npm run yardstick. Not awaited at the top level: report.ts imports this module, so the module has to finish loading first. */
 async function main(): Promise<void> {
-  const { fullData, FITTED_059 } = await import('../slim.ts');
+  const { fullData, PLAIN_FIT_FILE } = await import('../slim.ts');
   const { callOnAs } = await import('../report.ts');
-  const { read0510, writeData0510, FIT_0510, FIT_DATA_0510 } = await import('./qualifying.ts');
-  const { callFitted, infoOf } = await import('./fit059.ts');
-  const { setKey, utilities, xSetOf, CURVE_SHARES } = await import('./fit0510.ts');
+  const { readPairedFit, writePairedFitData, PAIRED_FIT_BUILD, PAIRED_FIT_DATA } = await import('./qualifying.ts');
+  const { callFitted, infoOf } = await import('./fit.ts');
+  const { setKey, utilities, xSetOf, CURVE_SHARES } = await import('./fit-pairs.ts');
   const { unpackFit, HERO_INPUTS, ROW_KEYS } = await import('../../src/draft/core.ts');
   const full = fullData();
   const g = gameFactsOf(full);
   const ds = readDrafts();
   const fresh = readDrafts(FRESH);
-  const f10: Fit0510 | null = read0510();
+  const f10: PairedFit | null = readPairedFit();
   if (!ds.length || !f10) {
-    console.log(`no drafts at ${DRAFTS} or no fits at ${FIT_0510}: run npm run drafts:read and npm run qualifying first`);
+    console.log(`no drafts at ${DRAFTS} or no fits at ${PAIRED_FIT_BUILD}: run npm run drafts:read and npm run qualifying first`);
     process.exit(1);
   }
   // the mod carries data/fit-0510.json when it is there (scripts/slim.ts): written now, so that the mod's own call with it
   // is checked, and removed below unless the verdict ships it (R12)
-  await writeData0510(f10, FIRST_TEST);
-  const shipped059 = unpackFit(JSON.parse(readFileSync(join(ROOT, 'data', 'fit-059.json'), 'utf8')).table);
+  await writePairedFitData(f10, FIRST_TEST);
+  const shippedPlain = unpackFit(JSON.parse(readFileSync(join(ROOT, 'data', 'fit-059.json'), 'utf8')).table);
   const info = infoOf(full.items);
   const cache = new Map<SetRow, ReturnType<typeof xSetOf>>();
   const x = (r: SetRow, c: Call) => {
@@ -932,7 +932,7 @@ async function main(): Promise<void> {
   if (made.size) console.log(`the mod's calls on ${made.size} Test sets from ${workerCount()} processes in ${Math.round((Date.now() - t) / 1000)} s`);
   const y = yardstick(ds, fresh, g, {
     s058: (reads) => mod(reads).rule,
-    s059: (reads, c) => callFitted(shipped059, reads, c, info),
+    s059: (reads, c) => callFitted(shippedPlain, reads, c, info),
     scorers: [
       { name: 'refit', u: u(f10.refit) },
       { name: 'logit', u: u(f10.logit) },
@@ -953,7 +953,7 @@ async function main(): Promise<void> {
     shipped14: process.env.SBH_RULES14 === '0' ? undefined : (reads) => mod(reads).r14,
     // the tier row against the hero part worked out again from the inputs 0.5.8's call handed the table in this draft
     tierRowOff: (reads, c) => {
-      const m = (tableNow ??= unpackFit(JSON.parse(readFileSync(FIT_DATA_0510, 'utf8')).table));
+      const m = (tableNow ??= unpackFit(JSON.parse(readFileSync(PAIRED_FIT_DATA, 'utf8')).table));
       let off = 0;
       for (const p of c.plates) {
         if (p.heroTier === undefined || !p.nums || p.itemId === null) continue;
@@ -964,13 +964,13 @@ async function main(): Promise<void> {
       }
       return off;
     },
-    room: VPK_CAP - (VPK_059 - statSync(FITTED_059).size),
+    room: VPK_CAP - (VPK_059 - statSync(PLAIN_FIT_FILE).size),
     heroName: (id) => full.heroes.find((h: any) => h.id === id)?.name ?? `hero ${id}`,
     facts: f10.facts,
   });
   const ships = y.verdict.better && y.verdict.candidate === 'logit';
-  if (!ships) rmSync(FIT_DATA_0510, { force: true });
-  console.log(ships ? `${FIT_DATA_0510} kept: the mod carries 0.5.10's table` : `${FIT_DATA_0510} removed: the mod stays on 0.5.9's table`);
+  if (!ships) rmSync(PAIRED_FIT_DATA, { force: true });
+  console.log(ships ? `${PAIRED_FIT_DATA} kept: the mod carries 0.5.10's table` : `${PAIRED_FIT_DATA} removed: the mod stays on 0.5.9's table`);
   writeFileSync(YARDSTICK, JSON.stringify(y, null, 1) + '\n');
   console.log(`${YARDSTICK} written in ${Math.round((Date.now() - t) / 1000)} s: ${y.matches} matches`);
   if (made.size && missed) console.log(`${missed} sets were not among the processes' sets and were worked out here`);

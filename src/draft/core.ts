@@ -207,7 +207,7 @@ export interface Scoring {
   pair: number;
 }
 /** 0.5.7's rows as a setting: rules 8 with it scores as rules 7. */
-export const SCORING_057: Scoring = {
+export const UNIT_SCORING: Scoring = {
   win: 'below',
   perPoint: 0.1,
   k: WIN_PRIOR_MATCHES,
@@ -220,7 +220,7 @@ export const SCORING_057: Scoring = {
  * points per win-rate point of the shrunk rate (500 matches of prior) over or under the hero's average item, with no
  * pick-share multiplier. C's row weights and pair row were left out.
  */
-export const SCORING_058: Scoring = {
+export const SHIPPED_SCORING: Scoring = {
   win: 'flat',
   perPoint: 0.3,
   k: 500,
@@ -228,7 +228,7 @@ export const SCORING_058: Scoring = {
   rows: { above: 1, below: 1, pick: 1, kit: 1, unbacked: 1 },
   pair: 0,
 };
-let scoring: Scoring = SCORING_058;
+let scoring: Scoring = SHIPPED_SCORING;
 /** Runs `fn` under rules 8 with this setting (the held-out measure, the approaches' grids). */
 export function withScoring<T>(s: Scoring, fn: () => T): T {
   const was = scoring;
@@ -334,7 +334,7 @@ export function winParts(input: BrawlInput, itemId: number, s: Scoring = scoring
  * multiplier per row): with nothing owned, a card scores tier + the sum of each row times its multiplier in
  * `Scoring.rows`. 0.5.7's setting by default. Null for an item the engine has no row for.
  */
-export function rowValues(input: BrawlInput, itemId: number, s: Scoring = SCORING_057): Scoring['rows'] | null {
+export function rowValues(input: BrawlInput, itemId: number, s: Scoring = UNIT_SCORING): Scoring['rows'] | null {
   const b = basesOf(input).get(itemId);
   if (!b) return null;
   const w = winParts(input, itemId, s) ?? { above: 0, below: 0 };
@@ -852,7 +852,7 @@ function bonusAdjust(input: BrawlInput, r: Reads, at: number, item: AnyItem, bon
 // ---- 0.5.9: the fitted scorer -----------------------------------------------------------------------------------
 
 /**
- * 0.5.9. A table fitted on high-elo players' replay drafts to predict the card they kept (scripts/train/fit059.ts, a
+ * 0.5.9. A table fitted on high-elo players' replay drafts to predict the card they kept (scripts/train/fit.ts, a
  * conditional logit over a set's cards). A card's utility is `heroCard[<hero>|<key>] + card[<key>]` plus, for each
  * context input j, `w[j] * (x[j] - mean[j]) / sd[j]`; the key is `<item id>:1` for an enhanced copy and `<item id>:0`
  * for a plain one. The context inputs are 0.5.8's rows as numbers (ROW_KEYS), the card's tier by the round, its tier by
@@ -866,7 +866,7 @@ export interface Fitted {
   heroCard: Record<string, number>;
   /**
    * 0.5.10: pair terms, `e<enemy hero>|<key>` and `o<owned item id>|<key>`, added to the utility of the card `key` when
-   * that hero is on the enemy team or that item is owned. A table with `pair` reads FIT_INPUTS_10 inputs (`cardsOf10`).
+   * that hero is on the enemy team or that item is owned. A table with `pair` reads PAIRED_FIT_INPUTS inputs (`pairedCardsOf`).
    */
   pair?: Record<string, number>;
 }
@@ -880,7 +880,7 @@ const FIT_REROLLS = 3;
 export const FIT_INPUTS = ROW_KEYS.length + FIT_TIERS.length * FIT_ROUNDS.length + FIT_TIERS.length * FIT_REROLLS + 1;
 
 /** 0.5.10 adds two inputs: the card's tier and its 0.5.8 score, each minus the best among the other offered cards. */
-export const FIT_INPUTS_10 = /* @__PURE__ */ (() => FIT_INPUTS + 2)();
+export const PAIRED_FIT_INPUTS = /* @__PURE__ */ (() => FIT_INPUTS + 2)();
 
 /** What the context reads of an item: its tier and its category (weapon, vitality, spirit). */
 export type ItemInfo = (id: number) => { tier: number; slot: string } | null;
@@ -896,9 +896,9 @@ export interface FitCard {
  * The cards of a draft as the fitted table reads them, from what the mod read and 0.5.8's call on it; null when a card
  * is unread or 0.5.8 could not score it.
  */
-export function cardsOf(r: Reads, c058: Call, info: ItemInfo): FitCard[] | null {
+export function cardsOf(r: Reads, ruled: Call, info: ItemInfo): FitCard[] | null {
   const out: FitCard[] = [];
-  for (const p of c058.plates) {
+  for (const p of ruled.plates) {
     const it = p.itemId === null ? null : info(p.itemId);
     if (p.itemId === null || !it || !p.nums) return null;
     const x = new Array<number>(FIT_INPUTS).fill(0);
@@ -921,11 +921,11 @@ export function cardsOf(r: Reads, c058: Call, info: ItemInfo): FitCard[] | null 
  * the best other card on offer (0 for a lone card), and the pair names of the enemy heroes and the owned items. Null
  * when a card is unread or unscored.
  */
-export function cardsOf10(r: Reads, c058: Call, info: ItemInfo): FitCard[] | null {
-  const base = cardsOf(r, c058, info);
+export function pairedCardsOf(r: Reads, ruled: Call, info: ItemInfo): FitCard[] | null {
+  const base = cardsOf(r, ruled, info);
   if (!base || base.length !== r.cards.length) return null;
-  const tier = c058.plates.map((p) => info(p.itemId as number)!.tier);
-  const score = c058.plates.map((p) => p.score);
+  const tier = ruled.plates.map((p) => info(p.itemId as number)!.tier);
+  const score = ruled.plates.map((p) => p.score);
   if (score.some((v) => v === null)) return null;
   const above = (v: number[], i: number): number => (v.length < 2 ? 0 : v[i] - Math.max(...v.filter((_, j) => j !== i)));
   return base.map((card, i) => ({
@@ -957,36 +957,36 @@ const CLOSE_NOTE = 'Close call with ';
  * stay under two new ones (the share of high-elo players the table expects to keep the card, and 0.5.8's score), and
  * 0.5.8's re-roll call stands. Null when a card is unread or unscored: 0.5.8's call then stands whole.
  */
-export function callFitted(m: Fitted, r: Reads, c058: Call, info: ItemInfo): Call | null {
-  const cards = m.pair ? cardsOf10(r, c058, info) : cardsOf(r, c058, info);
+export function callFitted(m: Fitted, r: Reads, ruled: Call, info: ItemInfo): Call | null {
+  const cards = m.pair ? pairedCardsOf(r, ruled, info) : cardsOf(r, ruled, info);
   if (!cards) return null;
   const { u, p } = scoreSet(m, r.hero, cards);
-  return rankCall(c058, u, p);
+  return rankCall(ruled, u, p);
 }
 
 /** 0.5.8's call with its cards ordered by the utilities `u`, `p` their fitted probabilities (what `callFitted` returns). */
-export function rankCall(c058: Call, u: number[], p: number[]): Call {
+export function rankCall(ruled: Call, u: number[], p: number[]): Call {
   const order = u.map((_, i) => i).sort((a, b) => u[b] - u[a] || a - b);
   const [first, second] = order;
-  const take = c058.reroll ? 0 : first + 1;
+  const take = ruled.reroll ? 0 : first + 1;
   const tie = take && second !== undefined && p[first] - p[second] <= CLOSE_PROB ? second + 1 : 0;
   return {
-    ...c058,
-    plates: c058.plates.map((pl, i) => {
+    ...ruled,
+    plates: ruled.plates.map((pl, i) => {
       const notes = pl.notes.filter((n) => !n.startsWith(CLOSE_NOTE));
-      if (tie && i === first) notes.unshift(CLOSE_NOTE + c058.plates[second].name);
-      if (tie && i === second) notes.unshift(CLOSE_NOTE + c058.plates[first].name);
+      if (tie && i === first) notes.unshift(CLOSE_NOTE + ruled.plates[second].name);
+      if (tie && i === second) notes.unshift(CLOSE_NOTE + ruled.plates[first].name);
       return {
         ...pl,
         score: Math.round(u[i] * 100) / 100,
         rows: [`Kept by high-elo players: ${Math.round(p[i] * 100)}%`, `Rule score: ${(pl.score as number).toFixed(2)}, from the rows below`, ...pl.rows],
         notes,
-        look: c058.reroll ? 'other' : i === first || i + 1 === tie ? 'take' : 'other',
+        look: ruled.reroll ? 'other' : i === first || i + 1 === tie ? 'take' : 'other',
       };
     }),
     take,
     tie,
-    call: c058.reroll ? 're-roll' : `take ${c058.plates[first].name}`,
+    call: ruled.reroll ? 're-roll' : `take ${ruled.plates[first].name}`,
   };
 }
 
@@ -1073,7 +1073,7 @@ export function heroGradeAt(r: number, n: number): string {
 }
 /** The context inputs that are the same for a hero and item in every draft: win rate, pick rate, hero fit, tier, unbacked popularity. */
 export const HERO_INPUTS = (['winLift', 'pop', 'kit', 'tier', 'unbacked'] as RowKey[]).map((k) => ROW_KEYS.indexOf(k));
-/** Those inputs for a plain card with nothing owned, as `call058` hands them to the table (the engine's parts plus the setting's moves). */
+/** Those inputs for a plain card with nothing owned, as `baseCall` hands them to the table (the engine's parts plus the setting's moves). */
 function heroInputs(input: BrawlInput, item: AnyItem): number[] {
   const b = basesOf(input).get(item.id);
   const v: Partial<Record<RowKey, number>> = {
@@ -1263,7 +1263,7 @@ function explained(input: BrawlInput, m: Fitted, r: Reads, call: Call, cards: Fi
   };
 }
 /** Rules 11 with no model score (no fitted table, or a card it cannot read): 0.5.8's call, each scored plate at `?` over 0.5.8's rows. */
-function unexplained(c058: Call, input: BrawlInput, m: Fitted | null | undefined): Call {
+function unexplained(ruled: Call, input: BrawlInput, m: Fitted | null | undefined): Call {
   // 0.5.12: a matched card keeps its letter on the hero when there is a table; `?` with none (the letter comes from it)
   const tiers = rules >= 12 && m ? heroTiersOf(input, m) : null;
   const letter = (pl: Plate): Partial<Plate> => {
@@ -1272,8 +1272,8 @@ function unexplained(c058: Call, input: BrawlInput, m: Fitted | null | undefined
     return { grade: pl.itemId === null || !tiers ? '?' : (t?.grade ?? '-'), general: pl.grade };
   };
   return {
-    ...c058,
-    plates: c058.plates.map((pl) =>
+    ...ruled,
+    plates: ruled.plates.map((pl) =>
       pl.score === null
         ? { ...pl, ...letter(pl), sign: '?' }
         : { ...pl, ...letter(pl), sign: '?', rows: [`Rule score: ${pl.score.toFixed(2)}, from the rows below`, ...pl.rows] },
@@ -1409,20 +1409,20 @@ export interface Extras {
   draw?: DrawRules | null;
 }
 export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras = {}): Call {
-  return callOn(input, grades, r, extras, call058(input, grades, r, extras));
+  return callOn(input, grades, r, extras, baseCall(input, grades, r, extras));
 }
 /** The rule call every later rules' call starts from; the same under rules 8 and up. Scripts work it out once a set. */
-export const ruleCall = (input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras = {}): Call => call058(input, grades, r, extras);
-/** `callFor` from the rule call on; `c058` is read, never changed. */
-export function callOn(input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras, c058: Call): Call {
+export const ruleCall = (input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras = {}): Call => baseCall(input, grades, r, extras);
+/** `callFor` from the rule call on; `ruled` is read, never changed. */
+export function callOn(input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras, ruled: Call): Call {
   // 0.5.9 and 0.5.10 (rules 9 and 10): the fitted table orders the cards of 0.5.8's call
-  if (rules < 11) return (rules >= 9 && extras.fitted ? callFitted(extras.fitted, r, c058, infoFor(input)) : null) ?? c058;
+  if (rules < 11) return (rules >= 9 && extras.fitted ? callFitted(extras.fitted, r, ruled, infoFor(input)) : null) ?? ruled;
   // 0.5.11 (rules 11): the same call, shown as signs and model rows
   const m = extras.fitted;
-  const cards = m ? (m.pair ? cardsOf10(r, c058, infoFor(input)) : cardsOf(r, c058, infoFor(input))) : null;
-  if (!m || !cards) return rules >= 14 ? poolNamed(unexplained(c058, input, m)) : unexplained(c058, input, m);
+  const cards = m ? (m.pair ? pairedCardsOf(r, ruled, infoFor(input)) : cardsOf(r, ruled, infoFor(input))) : null;
+  if (!m || !cards) return rules >= 14 ? poolNamed(unexplained(ruled, input, m)) : unexplained(ruled, input, m);
   const { u, p } = scoreSet(m, r.hero, cards);
-  const call = explained(input, m, r, rankCall(c058, u, p), cards, u, p);
+  const call = explained(input, m, r, rankCall(ruled, u, p), cards, u, p);
   return rules >= 14 ? rerollOnModel(input, grades, r, extras, m, call, u) : call;
 }
 /** Dealt re-rolls behind the re-roll box's expected best (rules 14). */
@@ -1435,7 +1435,7 @@ function poolNamed(call: Call): Call {
  * 0.5.14 (rules 14). The re-roll box's numbers on the cards' scale. `best` is the suggested card's plate score. For
  * `expected` the set is re-rolled REROLL_DEALS times on the game's draw (seeded, so the same every time; each slot keeps
  * its tier and enhanced state, the cards on offer and the owned items left out), every dealt set is scored as a set of
- * its own with one re-roll fewer (the rules' call, then `cardsOf10` and `scoreSet`: two inputs depend on the whole set),
+ * its own with one re-roll fewer (the rules' call, then `pairedCardsOf` and `scoreSet`: two inputs depend on the whole set),
  * and the highest model scores are averaged. The take, the tie, the re-roll call, the gain, the hold and the chance are
  * not touched.
  */
@@ -1460,9 +1460,9 @@ function rerollOnModel(input: BrawlInput, grades: Map<number, string>, r: Reads,
   let n = 0;
   for (const set of sets) {
     const reads: Reads = { ...after, cards: set.map((d) => ({ name: names.get(d.id) ?? '', enhanced: d.enhanced })) };
-    const c058 = call058(input, grades, reads, extras, ranked);
-    if (c058.plates.some((p, i) => p.itemId !== set[i].id)) continue;
-    const dealt = m.pair ? cardsOf10(reads, c058, info) : cardsOf(reads, c058, info);
+    const ruled = baseCall(input, grades, reads, extras, ranked);
+    if (ruled.plates.some((p, i) => p.itemId !== set[i].id)) continue;
+    const dealt = m.pair ? pairedCardsOf(reads, ruled, info) : cardsOf(reads, ruled, info);
     if (!dealt) continue;
     sum += Math.max(...scoreSet(m, r.hero, dealt).u);
     n++;
@@ -1475,7 +1475,7 @@ function rerollOnModel(input: BrawlInput, grades: Map<number, string>, r: Reads,
  * The call by 0.5.8's rules and the ones before it. `dealt`: the engine's scores of the cards of a set dealt for the
  * re-roll box, which is then scored with no re-roll numbers of its own.
  */
-function call058(input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras, dealt?: Ranked): Call {
+function baseCall(input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras, dealt?: Ranked): Call {
   const model = extras.model;
   const matched = r.cards.map((c) => itemByName(input.items, c.name));
   const cards: Offer[] = [];

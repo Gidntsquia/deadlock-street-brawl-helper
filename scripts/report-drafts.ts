@@ -3,7 +3,7 @@
 // (claude-config), to report/high-elo-drafts.md and one heading level lower as REPORT.md's section. No account id is
 // read or printed here.
 import { SIGNS, SIGN_CUTS, type Call, type Reads } from '../src/draft/core.ts';
-import { buildName, type CallAs, type Choice } from './report-057.ts';
+import { buildName, type CallAs, type Choice } from './report-choices.ts';
 import { MIN_FRESH, type HeroLine, type Row, type Sample, type SignShare, type Yardstick } from './train/yardstick.ts';
 
 /** The log and drafts the plan names (R18). */

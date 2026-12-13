@@ -13,7 +13,7 @@ import { performance } from 'node:perf_hooks';
 import { AP_SUMS, PILL_COST, REROLL_HEADING, draftLog, orderPlan, plateCells, rerollLines, tipLines, type PipState, type Plate } from '../src/draft/core.ts';
 import { ROOT } from './lib.ts';
 import { callAs, parseLog } from './report.ts';
-import { choicesOf, type Choice } from './report-057.ts';
+import { choicesOf, type Choice } from './report-choices.ts';
 import { fullData } from './slim.ts';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { asPlayed, asPlayedMd, choicesOf, draftMd } from '../../../scripts/report-057.ts';
+import { asPlayed, asPlayedMd, choicesOf, draftMd } from '../../../scripts/report-choices.ts';
 import { callAs, parseLog } from '../../../scripts/report.ts';
 import { drawRules } from '../../../scripts/draw-rules.ts';
 import { parseKv3 } from '../../../scripts/kv3text.ts';

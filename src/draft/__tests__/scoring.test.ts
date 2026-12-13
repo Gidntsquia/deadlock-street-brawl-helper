@@ -2,10 +2,10 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
-import { savedChoices } from '../../../scripts/report-057.ts';
+import { savedChoices } from '../../../scripts/report-choices.ts';
 import { callAs, parseLog } from '../../../scripts/report.ts';
 import { baseScores } from '@app/src/brawl/engine';
-import { SCORING_057, rowValues, scoreMove, withScoring, type Reads, type Scoring } from '../core.ts';
+import { UNIT_SCORING, rowValues, scoreMove, withScoring, type Reads, type Scoring } from '../core.ts';
 import { madeUp } from './madeup.ts';
 
 /** Draft 15 of logs/console-2026-12-08-2328.log (Solomon, round 5): kept here because logs/ is not committed. */
@@ -35,7 +35,7 @@ test("rules 8 with 0.5.7's setting gives every saved draft the scores, call and 
   let n = 0;
   for (const reads of drafts) {
     const a = callAs(reads, 7);
-    const b = withScoring(SCORING_057, () => callAs(reads, 8));
+    const b = withScoring(UNIT_SCORING, () => callAs(reads, 8));
     if (!a) {
       assert.equal(b, null);
       continue;
@@ -59,7 +59,7 @@ test("rules 8 with 0.5.7's setting gives every saved draft the scores, call and 
 
 test('on a made-up hero, a plain card under rules 8 scores its tier plus each 0.5.7 row times the multiplier the setting gives it', () => {
   const { input, ids } = madeUp((k, mean) => mean + [0.03, 0, -0.04][k]);
-  const s: Scoring = { ...SCORING_057, rows: { above: 1.7, below: 0.4, pick: -0.5, kit: 2, unbacked: 0.3 } };
+  const s: Scoring = { ...UNIT_SCORING, rows: { above: 1.7, below: 0.4, pick: -0.5, kit: 2, unbacked: 0.3 } };
   for (const id of ids) {
     const b = baseScores(input).get(id)!;
     const r = rowValues(input, id)!;
@@ -67,8 +67,8 @@ test('on a made-up hero, a plain card under rules 8 scores its tier plus each 0.
     const got = withScoring(s, () => b.base + scoreMove(input, id));
     assert.ok(Math.abs(got - want) < 1e-9, `${id}: ${got} against ${want}`);
     // 0.5.7's setting: the rows at 1 give rules 7's score
-    const at7 = b.base + withScoring(SCORING_057, () => scoreMove(input, id));
-    assert.ok(Math.abs(at7 - (b.item.item_tier - 1 + r.above + r.below + r.pick + r.kit + r.unbacked)) < 1e-9);
+    const unitScore = b.base + withScoring(UNIT_SCORING, () => scoreMove(input, id));
+    assert.ok(Math.abs(unitScore - (b.item.item_tier - 1 + r.above + r.below + r.pick + r.kit + r.unbacked)) < 1e-9);
   }
   // the item 4 points under the mean has its whole gap in the below row, the one 3 points over has none there
   assert.ok(rowValues(input, ids[2])!.below < -0.3);

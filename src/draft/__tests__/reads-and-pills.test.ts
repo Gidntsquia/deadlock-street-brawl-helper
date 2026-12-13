@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { BRAWL_WEIGHTS } from '@app/src/brawl/engine';
-import { INFERNUS, advisedRanks, currentRanks } from '../../../scripts/report-05.ts';
+import { INFERNUS, advisedRanks, currentRanks } from '../../../scripts/report-marks.ts';
 import { fullData, imageIds, slimData } from '../../../scripts/slim.ts';
 import {
   POPULARITY_WEIGHT,
@@ -87,8 +87,8 @@ test('a bonus picture that reads gives two rows, the bonus by name and the item 
   assert.match(rows[1], /^Uses up Spirit Lifesteal [−-]\d/);
   // no picture read: the 0.4.0 score (the average of the items it can be)
   const old = callFor(input, grades, card(undefined), { images }).plates[1];
-  const old04 = callFor(input, grades, card(undefined)).plates[1];
-  assert.equal(old.score, old04.score);
+  const unmatched = callFor(input, grades, card(undefined)).plates[1];
+  assert.equal(old.score, unmatched.score);
   assert.ok(old.rows.some((r) => /^Bonus, average of/.test(r)));
 });
 

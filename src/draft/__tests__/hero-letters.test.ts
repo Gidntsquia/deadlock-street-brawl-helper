@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { ROOT } from '../../../scripts/lib.ts';
 import { badUiStrings } from '../../../scripts/patch.ts';
 import {
-  FIT_INPUTS_10,
+  PAIRED_FIT_INPUTS,
   HERO_GRADES,
   HERO_INPUTS,
   ROW_KEYS,
@@ -37,9 +37,9 @@ const rng = (seed: number) => () => {
   return seed / 2 ** 32;
 };
 const zero = (): Fitted => ({
-  mean: new Array<number>(FIT_INPUTS_10).fill(0),
-  sd: new Array<number>(FIT_INPUTS_10).fill(1),
-  w: new Array<number>(FIT_INPUTS_10).fill(0),
+  mean: new Array<number>(PAIRED_FIT_INPUTS).fill(0),
+  sd: new Array<number>(PAIRED_FIT_INPUTS).fill(1),
+  w: new Array<number>(PAIRED_FIT_INPUTS).fill(0),
   card: {},
   heroCard: {},
   pair: {},
@@ -140,15 +140,15 @@ test('the tier row, then draft rows only, summing to the model score on 20,000 r
   const around = (size: number): number => (next() - 0.5) * 2 * size;
   for (let n = 0; n < 20000; n++) {
     const m: Fitted = {
-      mean: Array.from({ length: FIT_INPUTS_10 }, () => around(1)),
-      sd: Array.from({ length: FIT_INPUTS_10 }, () => (next() < 0.1 ? 0 : 0.01 + next())),
-      w: Array.from({ length: FIT_INPUTS_10 }, () => around(0.6)),
+      mean: Array.from({ length: PAIRED_FIT_INPUTS }, () => around(1)),
+      sd: Array.from({ length: PAIRED_FIT_INPUTS }, () => (next() < 0.1 ? 0 : 0.01 + next())),
+      w: Array.from({ length: PAIRED_FIT_INPUTS }, () => around(0.6)),
       card: { '5:0': around(1), '5:1': around(1) },
       heroCard: { '7|5:0': around(1), '7|5:1': around(1) },
       pair: { 'e3|5:1': around(1), 'o9|5:1': around(1), 'e3|5:0': around(1) },
     };
     const key = n % 2 ? '5:1' : '5:0';
-    const c: FitCard = { key, x: Array.from({ length: FIT_INPUTS_10 }, () => around(2)), pairs: [`e3|${key}`, `e4|${key}`, `o9|${key}`] };
+    const c: FitCard = { key, x: Array.from({ length: PAIRED_FIT_INPUTS }, () => around(2)), pairs: [`e3|${key}`, `e4|${key}`, `o9|${key}`] };
     // some cards at a tier number of exactly 0: the tier row stays
     const t = { grade: 'B', h: n % 50 === 0 ? 0 : around(2) };
     const rows = heroRows(m, 7, c, 'Hero', t);
@@ -174,9 +174,9 @@ test('each input lands in the row the plan names (R7): one weight at a time', ()
             : (j >= 15 && j <= 46) || j === 48
               ? 'Round and cost'
               : 'Other';
-  const c: FitCard = { key: '5:1', x: new Array<number>(FIT_INPUTS_10).fill(2), pairs: ['e3|5:1', 'o9|5:1'] };
+  const c: FitCard = { key: '5:1', x: new Array<number>(PAIRED_FIT_INPUTS).fill(2), pairs: ['e3|5:1', 'o9|5:1'] };
   const tier = { label: 'Hero tier A', cents: 0 };
-  for (let j = 0; j < FIT_INPUTS_10; j++) {
+  for (let j = 0; j < PAIRED_FIT_INPUTS; j++) {
     const m = zero();
     m.w[j] = 1;
     // the tier row carries the hero inputs: with the item's own number at their terms, nothing is left for the draft rows
@@ -200,7 +200,7 @@ test('each input lands in the row the plan names (R7): one weight at a time', ()
   e.w[8] = 0.5394;
   e.mean[8] = 0.023;
   e.sd[8] = 0.097;
-  assert.deepEqual(heroRows(e, 7, { key: '5:0', x: new Array<number>(FIT_INPUTS_10).fill(0) }, 'Hero', { grade: 'D', h: 0 }), [
+  assert.deepEqual(heroRows(e, 7, { key: '5:0', x: new Array<number>(PAIRED_FIT_INPUTS).fill(0) }, 'Hero', { grade: 'D', h: 0 }), [
     { label: 'Hero tier D', cents: 0 },
     { label: 'Other', cents: -13 },
   ]);
@@ -209,7 +209,7 @@ test('each input lands in the row the plan names (R7): one weight at a time', ()
   g.w[3] = 1;
   g.w[4] = 1;
   g.w[13] = 1;
-  const x = new Array<number>(FIT_INPUTS_10).fill(0);
+  const x = new Array<number>(PAIRED_FIT_INPUTS).fill(0);
   x[3] = 0.504;
   x[4] = 0.304;
   x[13] = 0.104;
@@ -393,12 +393,12 @@ test('the letter of an enhanced card, an item the table does not hold, an unmatc
   );
   // no fitted table: `?` on every plate, 0.5.8's call under it, the all-hero letter still logged
   const none = callFor(input, grades, reads(false));
-  const c058 = withRules(8, () => callFor(input, grades, reads(false)));
+  const ruled = withRules(8, () => callFor(input, grades, reads(false)));
   assert.deepEqual(
     none.plates.map((p) => [p.grade, p.sign, p.general]),
-    c058.plates.map((p) => ['?', '?', p.grade]),
+    ruled.plates.map((p) => ['?', '?', p.grade]),
   );
-  assert.deepEqual([none.take, none.tie, none.reroll, none.call], [c058.take, c058.tie, c058.reroll, c058.call]);
+  assert.deepEqual([none.take, none.tie, none.reroll, none.call], [ruled.take, ruled.tie, ruled.reroll, ruled.call]);
   // a hero the table has no row for: letters from the item's own terms (a missing hero entry counts 0)
   const made = madeUp(() => null);
   const mc = withRules(12, () => callFor(made.input, gradesOf(full.tiers, made.input.items), draftOf(made.names), { fitted: m }));

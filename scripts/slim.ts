@@ -100,9 +100,9 @@ export function imbueData(full: FullData, vdata: string, file: ImbueFile): Pick<
 
 export const MODEL = join(ROOT, 'data', 'model.json');
 /** The fitted table the mod carries, packed: 0.5.10's (npm run qualifying writes it), else 0.5.9's. */
-export const FITTED_059 = join(ROOT, 'data', 'fit-059.json');
-export const FITTED_0510 = join(ROOT, 'data', 'fit-0510.json');
-export const fittedFile = (): string => (existsSync(FITTED_0510) ? FITTED_0510 : FITTED_059);
+export const PLAIN_FIT_FILE = join(ROOT, 'data', 'fit-059.json');
+export const PAIRED_FIT_FILE = join(ROOT, 'data', 'fit-0510.json');
+export const fittedFile = (): string => (existsSync(PAIRED_FIT_FILE) ? PAIRED_FIT_FILE : PLAIN_FIT_FILE);
 export const VDATA = join(EXTRACTED, 'vdata', 'scripts', 'abilities.vdata');
 
 /** The items a draft can deal or the grid can hold, with what the grid shows for each. */

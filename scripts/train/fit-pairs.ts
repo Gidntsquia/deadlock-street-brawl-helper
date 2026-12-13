@@ -1,8 +1,8 @@
-// 0.5.10's candidates (plans/PLAN.md R1 to R6): the conditional logit of fit059.ts with a wider L2 grid and more inputs,
+// 0.5.10's candidates (plans/PLAN.md R1 to R6): the conditional logit of fit.ts with a wider L2 grid and more inputs,
 // and the data the LightGBM trees (scripts/train/trees.py) read. Sets come from the caller, Fit matches only for a fit.
 import {
-  FIT_INPUTS_10,
-  cardsOf10,
+  PAIRED_FIT_INPUTS,
+  pairedCardsOf,
   packFit,
   roundFit,
   FIT_STEP,
@@ -13,7 +13,7 @@ import {
   type Reads,
 } from '../../src/draft/core.ts';
 import { minimize } from '../lbfgs.ts';
-import { HOLD_SHARE, MAX_ITER, shuffled, tiedTop } from './fit059.ts';
+import { HOLD_SHARE, MAX_ITER, shuffled, tiedTop } from './fit.ts';
 import { cardKey, readsOf, type GameFacts, type Scorer, type SetRow } from './yardstick.ts';
 
 /** R2. */
@@ -21,7 +21,7 @@ export const WIDE_L2 = [0.1, 0.5, 2, 4, 8, 16];
 /** R3: Fit sets a pair term needs. */
 export const MIN_PAIR_SETS = 200;
 /** x = 0.5.9's inputs, then the two new inputs the mod could read, then game time and the rare flag, which it does not. */
-export const MOD_INPUTS = FIT_INPUTS_10;
+export const MOD_INPUTS = PAIRED_FIT_INPUTS;
 export const ALL_INPUTS = MOD_INPUTS + 2;
 export const NEW_INPUT_NAMES = ["the card's tier above the best other card", "0.5.8's score above the best other card", 'game time in minutes', 'a rare card'];
 /** R14: the oldest shares of the Fit matches the curve's logits are fitted on. */
@@ -54,12 +54,12 @@ export interface XModel extends Fitted {
  */
 export function xCards(reads: Reads, c: Call, info: ItemInfo, min = 0, rare: boolean[] = []): XCard[] | null {
   // the mod's own reading (core.ts), then the two inputs it does not read
-  const base = cardsOf10(reads, c, info);
+  const base = pairedCardsOf(reads, c, info);
   return base ? base.map((card, i) => ({ key: card.key, x: [...card.x, min, rare[i] ? 1 : 0], pairs: card.pairs as string[] })) : null;
 }
 
 /** What the mod carries of 0.5.10's logit (data/fit-0510.json): the table packed, and where it came from. */
-export interface FitData0510 {
+export interface PairedFitData {
   made: string;
   sets: number;
   matches: number;
@@ -69,7 +69,7 @@ export interface FitData0510 {
   pairs: number;
   table: PackedFit;
 }
-export function fitData0510(m: XModel, f: { made: string; matches: number; newest: number; before: number }): FitData0510 {
+export function pairedFitData(m: XModel, f: { made: string; matches: number; newest: number; before: number }): PairedFitData {
   if (m.w.length !== MOD_INPUTS) throw new Error(`the mod's table reads ${MOD_INPUTS} inputs, this one ${m.w.length}`);
   return { ...f, sets: m.sets, l2: m.l2, pairs: Object.keys(m.pair).length, table: packFit(m) };
 }
@@ -110,7 +110,7 @@ export interface Options {
   minPairSets?: number;
   maxIter?: number;
 }
-/** Maximum-likelihood fit with the penalty l2 / 2 x the sum of squared weights, as fit059.ts's, plus the pair terms. */
+/** Maximum-likelihood fit with the penalty l2 / 2 x the sum of squared weights, as fit.ts's, plus the pair terms. */
 export function fitX(sets: XSet[], o: Options): XModel {
   const nx = o.inputs;
   const mean = new Array<number>(nx).fill(0);

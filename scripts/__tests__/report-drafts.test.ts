@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import type { Call, Reads } from '../../src/draft/core.ts';
 import { MAX_HIGH_ELO_SCREENS, heroGroups, highEloScreens, screensMd, tiedNames, versus, withSe, PLAN_DRAFTS } from '../report-drafts.ts';
-import type { Choice } from '../report-057.ts';
+import type { Choice } from '../report-choices.ts';
 import type { Sample, Yardstick } from '../train/yardstick.ts';
 
 const NAMES = ['random', '0.5.8', '0.5.9', 'refit', 'logit', 'trees', 'all inputs, offline'];

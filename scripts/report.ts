@@ -28,13 +28,13 @@ import {
 import type { ModelFile } from '../src/draft/model.ts';
 import { MAX_HIGH_ELO_SCREENS, PLAN_DRAFTS, highEloScreens, screensMd, type AbilityOrdersFile, type Call059, type Screen } from './report-drafts.ts';
 import { readYardstick } from './train/yardstick.ts';
-import { softmax, utilities, xCards } from './train/fit0510.ts';
-import { infoOf } from './train/fit059.ts';
-import { read0510 } from './train/qualifying.ts';
-import { asPlayed, asPlayedMd, choicesOf, draftMd, savedChoices, withNamedLog, type CallAs } from './report-057.ts';
-import { before05, extra05, extra05Lines, gapMd, infernusTable, modelLines, type Extra05 } from './report-05.ts';
+import { softmax, utilities, xCards } from './train/fit-pairs.ts';
+import { infoOf } from './train/fit.ts';
+import { readPairedFit } from './train/qualifying.ts';
+import { asPlayed, asPlayedMd, choicesOf, draftMd, savedChoices, withNamedLog, type CallAs } from './report-choices.ts';
+import { beforeMarks, markExtras, markExtraLines, gapMd, infernusTable, modelLines, type MarkExtras } from './report-marks.ts';
 import { CITADEL, ROOT, VERSION, etStamp } from './lib.ts';
-import { FITTED_059, fullData, fullInput, slimData, type FullData } from './slim.ts';
+import { PLAIN_FIT_FILE, fullData, fullInput, slimData, type FullData } from './slim.ts';
 
 export const NO_LINES = 'No mod lines in console.log';
 export const MAX_SCREENS = 10;
@@ -92,7 +92,7 @@ export const appEngine: AppCall = (reads, version) => {
   if (!input) return null;
   const grades = gradesOf(full.tiers, input.items);
   let c;
-  if (before05(version)) c = withPopularity(1.0, () => callFor(input, grades, { ...reads, seq: undefined }));
+  if (beforeMarks(version)) c = withPopularity(1.0, () => callFor(input, grades, { ...reads, seq: undefined }));
   else {
     if (model === undefined) model = existsSync(join(ROOT, 'data', 'model.json')) ? JSON.parse(readFileSync(join(ROOT, 'data', 'model.json'), 'utf8')) : null;
     slim ??= slimData(full);
@@ -122,7 +122,7 @@ export const appEngine: AppCall = (reads, version) => {
     tie: c.tie ? c.plates[c.tie - 1].name : undefined,
   };
 };
-let fit059: Fitted | null | undefined;
+let plainFit: Fitted | null | undefined;
 let fitNow: Fitted | null | undefined;
 /**
  * The fitted table a build carries: under rules 9 the 0.5.9 table (data/fit-059.json), from rules 10 the one this
@@ -130,8 +130,8 @@ let fitNow: Fitted | null | undefined;
  */
 function shipped(rules: Rules = 14): Fitted | null {
   if (rules === 9) {
-    if (fit059 === undefined) fit059 = existsSync(FITTED_059) ? unpackFit(JSON.parse(readFileSync(FITTED_059, 'utf8')).table) : null;
-    return fit059;
+    if (plainFit === undefined) plainFit = existsSync(PLAIN_FIT_FILE) ? unpackFit(JSON.parse(readFileSync(PLAIN_FIT_FILE, 'utf8')).table) : null;
+    return plainFit;
   }
   if (fitNow === undefined) {
     slim ??= slimData((full ??= fullData()));
@@ -165,9 +165,9 @@ export function callOnAs(reads: Reads, rules: Rules, rule: Call): Call | null {
 /** 0.5.9's call as the mod makes it: the fitted table on 0.5.8's rows; null before npm run qualifying. */
 export const callAs059: Call059 = (reads) => (shipped(9) ? callAs(reads, 9) : null);
 /** The match the 0.5.7 plan started from: Solomon, where enhanced Vampiric Burst was called over Witchmail. */
-export const PLAN_057 = { log: 'console-2026-12-08-2328.log', draft: 16 };
+export const WITCHMAIL_DRAFT = { log: 'console-2026-12-08-2328.log', draft: 16 };
 /** The draft the 0.5.8 plan started from: the same match, where 0.5.7 called a re-roll on Prism Blast. */
-export const PLAN_058 = { log: 'console-2026-12-08-2328.log', draft: 15 };
+export const PRISM_DRAFT = { log: 'console-2026-12-08-2328.log', draft: 15 };
 
 /** One imbue suggestion the mod made: the item, the ability, and how the item did on each of the hero's abilities. */
 export interface ImbueRow {
@@ -238,7 +238,7 @@ export interface Analysis {
   /** The version of the last `start` line. */
   version: string;
   /** 0.5.0: bonus pictures, buyable points, cost outside drafts. */
-  extra: Extra05;
+  extra: MarkExtras;
 }
 /**
  * The picks where the player took another card than the one the mod called (or picked when it called a re-roll):
@@ -417,7 +417,7 @@ export function analyse(lines: Line[], engine: AppCall = appEngine, lookup: Imbu
   a.slots = [...slots.values()];
   if (lines.some((l) => l.kind === 'draft' || l.kind === 'pips' || l.kind === 'perf')) {
     const p = pictures();
-    a.extra = extra05(lines, p.images, p.items);
+    a.extra = markExtras(lines, p.images, p.items);
   }
   return a;
 }
@@ -554,7 +554,7 @@ const cell = (s: string): string => s.replace(/\|/g, '/').replace(/\n/g, ' ');
 /** REPORT.md: the verdict lines, then every draft. */
 /** 0.5.10's new logit on a logged draft (build/train/fit-0510.json); a null call without the fit or for an unread card. */
 function callAs0510(): Call059 {
-  const f = read0510();
+  const f = readPairedFit();
   if (!f) return () => null;
   full ??= fullData();
   const info = infoOf(full.items);
@@ -616,10 +616,10 @@ export function reportMd(a: Analysis, source: string, when: string, as: CallAs =
   const he = highElo(as, logsDir);
   out.push(...screensMd(he.screens, he.date, 2), '');
   out.push('## 0.5.8: calls as played, 0.5.7 and 0.5.8 side by side', '', ...asPlayedMd(asPlayed(saved, as, [7, 8])), '');
-  out.push(`## 0.5.8: draft ${PLAN_058.draft} of ${PLAN_058.log}`, '', ...draftMd(saved, PLAN_058.log, PLAN_058.draft, as, [7, 8]), '');
+  out.push(`## 0.5.8: draft ${PRISM_DRAFT.draft} of ${PRISM_DRAFT.log}`, '', ...draftMd(saved, PRISM_DRAFT.log, PRISM_DRAFT.draft, as, [7, 8]), '');
   out.push('## 0.5.7: calls as played, 0.5.6 and 0.5.7 side by side', '', ...asPlayedMd(asPlayed(saved, as)), '');
-  out.push(`## 0.5.7: draft ${PLAN_057.draft} of ${PLAN_057.log}`, '', ...draftMd(saved, PLAN_057.log, PLAN_057.draft, as), '');
-  out.push('## 0.5.0', '', `Log written by: ${a.version || 'unknown'}`, '', ...extra05Lines(a.extra).map((l) => `- ${l}`), '');
+  out.push(`## 0.5.7: draft ${WITCHMAIL_DRAFT.draft} of ${WITCHMAIL_DRAFT.log}`, '', ...draftMd(saved, WITCHMAIL_DRAFT.log, WITCHMAIL_DRAFT.draft, as), '');
+  out.push('## 0.5.0', '', `Log written by: ${a.version || 'unknown'}`, '', ...markExtraLines(a.extra).map((l) => `- ${l}`), '');
   if (a.extra.bonus.length) {
     out.push('| draft | card | bonus | item read |', '| --- | --- | --- | --- |');
     for (const b of a.extra.bonus) out.push(`| ${b.draft} | ${b.slot} | ${b.n} | ${cell(b.name)} |`);

@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { ROOT } from '../../../scripts/lib.ts';
 import { badUiStrings } from '../../../scripts/patch.ts';
 import {
-  FIT_INPUTS_10,
+  PAIRED_FIT_INPUTS,
   SIGNS,
   callFor,
   draftLog,
@@ -60,15 +60,15 @@ test('model rows sum to the model score to the cent on 20,000 random cards, with
   const around = (size: number): number => (next() - 0.5) * 2 * size;
   for (let n = 0; n < 20000; n++) {
     const m: Fitted = {
-      mean: Array.from({ length: FIT_INPUTS_10 }, () => around(1)),
+      mean: Array.from({ length: PAIRED_FIT_INPUTS }, () => around(1)),
       // some inputs with no spread: the model skips them, and so do the rows
-      sd: Array.from({ length: FIT_INPUTS_10 }, () => (next() < 0.1 ? 0 : 0.01 + next())),
-      w: Array.from({ length: FIT_INPUTS_10 }, () => around(0.6)),
+      sd: Array.from({ length: PAIRED_FIT_INPUTS }, () => (next() < 0.1 ? 0 : 0.01 + next())),
+      w: Array.from({ length: PAIRED_FIT_INPUTS }, () => around(0.6)),
       card: { '5:0': around(1) },
       heroCard: { '7|5:0': around(1) },
       pair: { 'e3|5:0': around(1), 'o9|5:0': around(1) },
     };
-    const c: FitCard = { key: '5:0', x: Array.from({ length: FIT_INPUTS_10 }, () => around(2)), pairs: ['e3|5:0', 'e4|5:0', 'o9|5:0'] };
+    const c: FitCard = { key: '5:0', x: Array.from({ length: PAIRED_FIT_INPUTS }, () => around(2)), pairs: ['e3|5:0', 'e4|5:0', 'o9|5:0'] };
     const rows = modelRows(m, 7, c, 'Hero');
     assert.equal(sumOf(rows), Math.round(utility(m, 7, c) * 100) + 0);
     assert.ok(rows.every((r) => r.cents !== 0));
@@ -94,15 +94,15 @@ test('each input lands in the row the plan names (R7, R8): one weight at a time'
                   ? 'Hero and build fit'
                   : 'Other';
   const zero = (): Fitted => ({
-    mean: new Array<number>(FIT_INPUTS_10).fill(0),
-    sd: new Array<number>(FIT_INPUTS_10).fill(1),
-    w: new Array<number>(FIT_INPUTS_10).fill(0),
+    mean: new Array<number>(PAIRED_FIT_INPUTS).fill(0),
+    sd: new Array<number>(PAIRED_FIT_INPUTS).fill(1),
+    w: new Array<number>(PAIRED_FIT_INPUTS).fill(0),
     card: {},
     heroCard: {},
     pair: {},
   });
-  const c: FitCard = { key: '5:1', x: new Array<number>(FIT_INPUTS_10).fill(2), pairs: ['e3|5:1', 'o9|5:1'] };
-  for (let j = 0; j < FIT_INPUTS_10; j++) {
+  const c: FitCard = { key: '5:1', x: new Array<number>(PAIRED_FIT_INPUTS).fill(2), pairs: ['e3|5:1', 'o9|5:1'] };
+  for (let j = 0; j < PAIRED_FIT_INPUTS; j++) {
     const m = zero();
     m.w[j] = 1;
     assert.deepEqual(modelRows(m, 7, c, 'Hero'), [{ label: want(j), cents: 200 }], `input ${j}`);
@@ -121,9 +121,9 @@ test('each input lands in the row the plan names (R7, R8): one weight at a time'
   e.w[8] = 0.5394;
   e.mean[8] = 0.023;
   e.sd[8] = 0.097;
-  const plain = modelRows(e, 7, { key: '5:0', x: new Array<number>(FIT_INPUTS_10).fill(0) }, 'Hero');
+  const plain = modelRows(e, 7, { key: '5:0', x: new Array<number>(PAIRED_FIT_INPUTS).fill(0) }, 'Hero');
   assert.deepEqual(plain, [{ label: 'Other', cents: -13 }]);
-  const x = new Array<number>(FIT_INPUTS_10).fill(0);
+  const x = new Array<number>(PAIRED_FIT_INPUTS).fill(0);
   x[8] = 0.35;
   assert.deepEqual(modelRows(e, 7, { key: '5:1', x }, 'Hero'), [
     { label: 'Enhanced', cents: 195 },
@@ -251,9 +251,9 @@ test(
 
 test('the win-rate line: the shrunk rate against the average item, one decimal, signed, `average` under 0.05 (R6)', () => {
   const m: Fitted = {
-    mean: new Array<number>(FIT_INPUTS_10).fill(0),
-    sd: new Array<number>(FIT_INPUTS_10).fill(1),
-    w: new Array<number>(FIT_INPUTS_10).fill(0),
+    mean: new Array<number>(PAIRED_FIT_INPUTS).fill(0),
+    sd: new Array<number>(PAIRED_FIT_INPUTS).fill(1),
+    w: new Array<number>(PAIRED_FIT_INPUTS).fill(0),
     card: {},
     heroCard: {},
     pair: {},
@@ -280,14 +280,14 @@ test('the win-rate line: the shrunk rate against the average item, one decimal, 
 test('rules 11 with no fitted table, or a card that does not read: `?` on the plate and no number (R4)', () => {
   const { input, names } = madeUp((k, mean) => mean + [0.06, 0, -0.06][k]);
   const grades = gradesOf(full.tiers, input.items);
-  const c058 = withRules(8, () => callFor(input, grades, draftOf(names)));
+  const ruled = withRules(8, () => callFor(input, grades, draftOf(names)));
   const c = withRules(11, () => callFor(input, grades, draftOf(names)));
-  assert.deepEqual([c.take, c.tie, c.reroll, c.call], [c058.take, c058.tie, c058.reroll, c058.call]);
+  assert.deepEqual([c.take, c.tie, c.reroll, c.call], [ruled.take, ruled.tie, ruled.reroll, ruled.call]);
   c.plates.forEach((p, i) => {
-    assert.deepEqual([p.score, p.sign, p.look], [c058.plates[i].score, '?', c058.plates[i].look]);
+    assert.deepEqual([p.score, p.sign, p.look], [ruled.plates[i].score, '?', ruled.plates[i].look]);
     assert.deepEqual(plateCells(p), { score: '?', enh: '', bon: '' });
     assert.equal(tipLines(p)[0], `${p.name}  ?`);
-    assert.deepEqual(p.rows.slice(1), c058.plates[i].rows);
+    assert.deepEqual(p.rows.slice(1), ruled.plates[i].rows);
   });
   const odd = withRules(11, () =>
     callFor(input, grades, { ...draftOf(names), cards: [{ name: 'No such item', enhanced: true }, ...draftOf(names).cards.slice(1)] }),
@@ -295,5 +295,5 @@ test('rules 11 with no fitted table, or a card that does not read: `?` on the pl
   assert.deepEqual(plateCells(odd.plates[0]), { score: '?', enh: '', bon: '' });
   assert.deepEqual(tipLines(odd.plates[0]), ['Name not matched to an item']);
   // before 0.5.11 the plate carried the number
-  assert.match(plateCells(c058.plates[0]).score, /^Score: \d+\.\d\d$/);
+  assert.match(plateCells(ruled.plates[0]).score, /^Score: \d+\.\d\d$/);
 });

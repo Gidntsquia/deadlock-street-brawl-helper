@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { BrawlInput } from '@app/src/brawl/types';
-import { asPlayed, asPlayedMd, callText, choicesOf, draftMd, followed } from '../../../scripts/report-057.ts';
+import { asPlayed, asPlayedMd, callText, choicesOf, draftMd, followed } from '../../../scripts/report-choices.ts';
 import { callAs, parseLog } from '../../../scripts/report.ts';
 import { fullData, fullInput, slimData } from '../../../scripts/slim.ts';
 import { callFor, draftLog, gradesOf, itemByName, missingPanels, pipPlan, pipsLog, winTable, withRules, type PipState, type Reads } from '../core.ts';
@@ -15,7 +15,7 @@ const slim = slimData(full);
 const opts = { model: slim.model, images: slim.images };
 
 /** Draft 16 of logs/console-2026-12-08-2328.log as the mod read it when the set opened (Solomon, round 5, choice 2). */
-const DRAFT_16: Reads = {
+const SOLOMON_DRAFT: Reads = {
   hero: 85,
   enemies: [11, 69, 78, 66],
   cards: [
@@ -36,11 +36,11 @@ const DRAFT_16: Reads = {
 const LOG = 'logs/console-2026-12-08-2328.log';
 
 test('draft 16 of the Solomon match: enhanced Vampiric Burst ends below Witchmail, as the player judged it', () => {
-  let reads = DRAFT_16;
+  let reads = SOLOMON_DRAFT;
   if (existsSync(LOG)) {
     // the saved log itself, where it is kept (logs/ is not committed): the same reads
     const c = choicesOf(parseLog(readFileSync(LOG, 'utf8')), LOG).find((x) => x.draft === 16)!;
-    assert.deepEqual({ ...c.reads, cards: c.reads.cards.map((x) => ({ name: x.name, enhanced: x.enhanced })) }, DRAFT_16);
+    assert.deepEqual({ ...c.reads, cards: c.reads.cards.map((x) => ({ name: x.name, enhanced: x.enhanced })) }, SOLOMON_DRAFT);
     assert.equal(c.did, 're-roll');
     reads = c.reads;
   }
@@ -112,12 +112,12 @@ test('no hero or item is named in the rule: on a made-up hero a tier-4 card 6 po
     const { input, names } = madeUp((k, mean) => (k === low ? mean - 0.06 : mean + 0.002));
     const c = withRules(7, () => callFor(input, gradesOf(full.tiers, input.items), draftOf(names)));
     // 0.5.8: the same card, at 0.3 points per point of win rate (three times 0.5.7's)
-    const c58 = callFor(input, gradesOf(full.tiers, input.items), draftOf(names));
-    const s58 = c58.plates.map((p) => p.score as number);
+    const ruled = callFor(input, gradesOf(full.tiers, input.items), draftOf(names));
+    const s58 = ruled.plates.map((p) => p.score as number);
     assert.ok(s58[low] < Math.min(...s58.filter((_, k) => k !== low)), `${names[low]} ${s58.join(' ')}`);
-    const row58 = c58.plates[low].rows.find((r) => r.startsWith('Wins below Madeup average'))!;
-    const v58 = Number(row58.replace('−', '-').split(' ').pop());
-    assert.ok(v58 <= -1.44 && v58 >= -1.68, row58);
+    const winRow = ruled.plates[low].rows.find((r) => r.startsWith('Wins below Madeup average'))!;
+    const v58 = Number(winRow.replace('−', '-').split(' ').pop());
+    assert.ok(v58 <= -1.44 && v58 >= -1.68, winRow);
     const s = c.plates.map((p) => p.score as number);
     const others = s.filter((_, k) => k !== low);
     assert.ok(s[low] < Math.min(...others), `${names[low]} ${s.join(' ')}`);
@@ -182,8 +182,8 @@ test('two cards 0.05 apart with no re-roll are both marked, each names the other
     assert.ok(!apart.c.plates.some((p) => p.notes.some((n) => n.startsWith('Close call'))));
     // a re-roll call marks no card at all
     const rr = callFor(inputFor(slim, 85)!, gradesOf(tierData(slim), inputFor(slim, 85)!.items), {
-      ...DRAFT_16,
-      cards: DRAFT_16.cards.map((x) => ({ ...x, enhanced: false })),
+      ...SOLOMON_DRAFT,
+      cards: SOLOMON_DRAFT.cards.map((x) => ({ ...x, enhanced: false })),
       round: 5,
       owned: [],
       ownedEnhanced: [],
@@ -194,7 +194,7 @@ test('two cards 0.05 apart with no re-roll are both marked, each names the other
 
 test('the draft line carries every row of every card, the re-roll chance, gain and hold value; the pips line the budget, the points spent and each cost', () => {
   const input = inputFor(slim, 85)!;
-  const c = callFor(input, gradesOf(tierData(slim), input.items), DRAFT_16, opts);
+  const c = callFor(input, gradesOf(tierData(slim), input.items), SOLOMON_DRAFT, opts);
   const line = JSON.parse(JSON.stringify({ draft: 16, call: c.call, ...draftLog(c) }));
   assert.equal(line.rows.length, 3);
   line.rows.forEach((rows: string[], k: number) => assert.deepEqual(rows, [...c.plates[k].rows, ...c.plates[k].notes]));
@@ -207,7 +207,7 @@ test('the draft line carries every row of every card, the re-roll chance, gain a
   assert.equal(typeof c.chance, 'number');
   assert.equal(c.reroll, (c.chance as number) > 0.5 && (c.gain as number) > (c.hold as number));
   // no re-roll left: no gain to log
-  const none = draftLog(callFor(input, gradesOf(tierData(slim), input.items), { ...DRAFT_16, rerolls: 0 }));
+  const none = draftLog(callFor(input, gradesOf(tierData(slim), input.items), { ...SOLOMON_DRAFT, rerolls: 0 }));
   assert.ok(!('gain' in JSON.parse(JSON.stringify(none))));
   assert.deepEqual(draftLog(null), {});
 
@@ -230,7 +230,7 @@ test('a panel the layout did not give is named, and none missing is an empty lis
 test('the report replays a log under both builds: a pick, a re-roll, and either card of a close call counted as played', () => {
   const line = (kind: string, v: object): string => `12/08 23:40:01 [PanoramaScript] SBH ${kind} 1/1: ${JSON.stringify(v)}`;
   const d = (n: number, cards: string[], more: object = {}): string =>
-    line('draft', { draft: n, ...DRAFT_16, cards: cards.map((name) => ({ name, enhanced: name === 'Vampiric Burst' })), ...more });
+    line('draft', { draft: n, ...SOLOMON_DRAFT, cards: cards.map((name) => ({ name, enhanced: name === 'Vampiric Burst' })), ...more });
   const set16 = ['Siphon Bullets', 'Witchmail', 'Vampiric Burst'];
   const log = [
     line('start', { version: '0.5.6' }),
