@@ -1,5 +1,5 @@
 {
- "made": "2026-12-12 14:11 ET",
+ "made": "2026-12-12 22:10 ET",
  "firstTest": 149643942,
  "matches": 1844,
  "fitMatches": 1476,
@@ -632,6 +632,19 @@
     "S": 6357
    }
   }
+ },
+ "rules14": {
+  "sets": 18219,
+  "take": 0,
+  "tie": 0,
+  "reroll": 0,
+  "plates": 0,
+  "boxes": 13274,
+  "bestOff": 0,
+  "negative": 10320,
+  "rerolls": 3967,
+  "rerollNegative": 2249,
+  "deals": 7964400
  },
  "ship": {
   "sets": 18219,

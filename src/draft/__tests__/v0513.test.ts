@@ -124,7 +124,7 @@ test(
     for (const { input, reads } of drafts) {
       const grades = gradesOf(full.tiers, input.items);
       const was = withRules(12, () => callFor(input, grades, reads, { fitted: m }));
-      const c = callFor(input, grades, reads, { fitted: m });
+      const c = withRules(13, () => callFor(input, grades, reads, { fitted: m }));
       // the pick, the close call, the re-roll rule and its numbers are 0.5.12's
       assert.deepEqual([c.take, c.tie, c.reroll, c.call, c.gain, c.hold, c.chance], [was.take, was.tie, was.reroll, was.call, was.gain, was.hold, was.chance]);
       assert.deepEqual(

@@ -1,13 +1,16 @@
-// 0.5.13's hover boxes on the drafts of a saved log, the ability orders of heroes, and the log's ability points replayed,
-// as pages a phone can show (report/boxes-0513/): one page per logged drawing of a draft (the three plates under rules 13, each with its
-// three-row box, and the RE-ROLL THIS SET plate with its box where a re-roll is called) and one page per hero (the five
-// sets of the most common high-elo order, data/ability-orders.json). The replay walks the log's `SBH ability` lines by
-// round and prints the marks 0.5.13 would draw at the start of each round beside the points bought; it exits 1 when a
-// round differs. The game is not started; the fonts are the browser's.
+// 0.5.14's hover boxes on the drafts of a saved log, the ability orders of heroes, and the log's ability points replayed,
+// as pages a phone can show (report/boxes-0514/): one page per logged drawing of a draft (the three plates under rules 14, each with its
+// three-row box, and the re-roll box of every draft that has re-roll numbers, on the RE-ROLL THIS SET plate where a re-roll is
+// called) and one page per hero (the five sets of the most common high-elo order, data/ability-orders.json). Each draft
+// with a re-roll box prints its best-now line beside the suggested card's box total, the time rules 14 adds to the call
+// over rules 13 and the dealt re-rolls used. The replay walks the log's `SBH ability` lines by round and prints the marks
+// at the start of each round beside the points bought. It exits 1 when a best-now line is not the suggested card's total
+// or a round's marks are not its purchases. The game is not started; the fonts are the browser's.
 //   npx tsx scripts/boxes-page.ts <saved log> [out dir] [hero names, comma separated]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { AP_SUMS, PILL_COST, draftLog, orderPlan, plateCells, rerollLines, tipLines, type PipState, type Plate } from '../src/draft/core.ts';
+import { performance } from 'node:perf_hooks';
+import { AP_SUMS, PILL_COST, REROLL_HEADING, draftLog, orderPlan, plateCells, rerollLines, tipLines, type PipState, type Plate } from '../src/draft/core.ts';
 import { ROOT } from './lib.ts';
 import { callAs, parseLog } from './report.ts';
 import { choicesOf, type Choice } from './report-057.ts';
@@ -45,7 +48,7 @@ const tipHtml = (lines: string[]): string => `<div class="tip">${lines.map((l) =
 function main(): void {
   const log = process.argv[2];
   if (!log) throw new Error('usage: npx tsx scripts/boxes-page.ts <saved log> [out dir] [heroes]');
-  const dir = process.argv[3] ?? join(ROOT, 'report', 'boxes-0513');
+  const dir = process.argv[3] ?? join(ROOT, 'report', 'boxes-0514');
   const heroes = (process.argv[4] ?? 'Solomon,Infernus,Shiv,Kelvin').split(',');
   mkdirSync(dir, { recursive: true });
   const full = fullData();
@@ -54,6 +57,17 @@ function main(): void {
   const saved = choicesOf(lines, basename(log));
   let rerolls = 0;
   let logged = 0;
+  let boxed = 0;
+  let differ = 0;
+  let slowest = 0;
+  /** `Label −1.65` as hundredths. */
+  const centsOf = (line: string): number => {
+    const x = /([+−]?)(\d+\.\d\d)$/.exec(line);
+    if (!x) throw new Error(`no number in "${line}"`);
+    return Math.round(Number(x[2]) * 100) * (x[1] === '−' ? -1 : 1) + 0;
+  };
+  // the caches both rules share are filled before any call is timed
+  if (saved[0]) callAs(saved[0].reads, 13);
   // every `SBH draft` line is one drawing of the plates: a set is drawn again when an owned item or a bonus name is read
   const didOf = new Map(saved.map((c) => [c.draft, c.did]));
   const drawn: Choice[] = lines
@@ -82,7 +96,11 @@ function main(): void {
     const k = (nth.get(ch.draft) ?? 0) + 1;
     nth.set(ch.draft, k);
     const of = drawn.filter((d) => d.draft === ch.draft).length;
-    const call = callAs(ch.reads, 13);
+    const t0 = performance.now();
+    callAs(ch.reads, 13);
+    const t1 = performance.now();
+    const call = callAs(ch.reads, 14);
+    const added = performance.now() - t1 - (t1 - t0);
     if (!call) throw new Error(`draft ${ch.draft}: no call`);
     const boxes = call.plates.map((p) => tipLines(p));
     const bad = boxes.findIndex((b, k) => call.plates[k].itemId !== null && b.length !== 3);
@@ -90,26 +108,40 @@ function main(): void {
     const cards = call.plates
       .map((p, k) => `<div class="card"><div class="name">${esc(p.name)}${p.enhanced ? ', enhanced' : ''}</div>${plateHtml(p, k)} ${tipHtml(boxes[k])}</div>`)
       .join('');
-    const box = call.reroll ? rerollLines(call) : [];
-    if (call.reroll && box.length !== 6) throw new Error(`draft ${ch.draft}: a re-roll with ${box.length} box lines`);
+    const box = rerollLines(call);
+    if (call.reroll && box.length !== 6 && box.length !== 3) throw new Error(`draft ${ch.draft}: a re-roll with ${box.length} box lines`);
     if (call.reroll) rerolls++;
+    // the suggested card: the highest model score, the first slot on a tie (the card the plates would mark with no re-roll)
+    const top = call.plates.reduce((a, p) => ((p.score ?? -Infinity) > (a.score ?? -Infinity) ? p : a));
+    const total = (top.model ?? []).reduce((a, row) => a + row.cents, 0);
     const d = draftLog(call);
     if (d.best !== undefined && d.expected !== undefined) logged++;
     const html = page(
       `Draft ${ch.draft}`,
       `<h1>${esc(heroName(ch.reads.hero))}, set ${ch.draft} of ${sets}, round ${ch.reads.round}</h1>
-<p class="small">Picture ${n + 1} of ${drawn.length}: drawing ${k} of ${of} of this set. 0.5.13's plates and hover boxes on the draft logged at ${esc(ch.at)} ET. Call: ${esc(call.call)}. You: ${esc(ch.did)}.</p>
+<p class="small">Picture ${n + 1} of ${drawn.length}: drawing ${k} of ${of} of this set. 0.5.14's plates and hover boxes on the draft logged at ${esc(ch.at)} ET. Call: ${esc(call.call)}. You: ${esc(ch.did)}.</p>
 ${cards}
-${call.reroll ? `<h2>Re-roll plate and its hover box</h2><div class="card"><div class="plate reroll"><b>RE-ROLL THIS SET</b></div> ${tipHtml(box)}</div>` : '<p class="small">No re-roll is called, so no re-roll plate is drawn.</p>'}`,
+${call.reroll ? `<h2>Re-roll plate and its hover box</h2><div class="card"><div class="plate reroll"><b>RE-ROLL THIS SET</b></div> ${tipHtml(box)}</div>` : box.length ? `<h2>No re-roll is called, so no re-roll plate is drawn. Its box would read</h2><div class="card">${tipHtml(box)}</div>` : '<p class="small">No re-roll is called, so no re-roll plate is drawn.</p>'}`,
     );
     writeFileSync(join(dir, `draft-${String(n + 1).padStart(2, '0')}.html`), html);
     console.log(
       `picture ${n + 1}, draft ${ch.draft} (${k}/${of}) r${ch.reads.round}: ${call.plates.map((p, k) => `${p.name}${p.enhanced ? ' (enhanced)' : ''} ${p.grade}${plateCells(p).score} ${p.score} [${boxes[k].join(' | ')}]`).join('; ')}; call ${call.call}; you ${ch.did}`,
     );
-    if (call.reroll)
-      console.log(`    re-roll box: ${box.join(' | ')}; log best ${d.best}, expected ${d.expected}, gain ${d.gain}, hold ${d.hold}, chance ${d.chance}`);
+    if (box[0] === REROLL_HEADING) {
+      boxed++;
+      slowest = Math.max(slowest, added);
+      const same = centsOf(box[1]) === total && total === Math.round((top.score as number) * 100) + 0;
+      if (!same) differ++;
+      console.log(
+        `    re-roll box${call.reroll ? '' : ' (not called)'}: ${box.join(' | ')}; suggested card ${top.name}, its box total ${(total / 100).toFixed(2)}: ${same ? 'equal' : 'DIFFERENT'}; added ${added.toFixed(0)} ms to the replay's ${(t1 - t0).toFixed(0)} ms as rules 13, ${d.deals} deals; log best ${d.best}, expected ${d.expected}, re-roll points best ${d.poolBest}, expected ${d.poolExpected}, gain ${d.gain}, hold ${d.hold}, chance ${d.chance}`,
+      );
+    } else if (box.length) console.log(`    re-roll box, no model numbers: ${box.join(' | ')}`);
   });
   console.log(`${drawn.length} drawings of ${sets} sets, ${rerolls} with a re-roll called; SBH draft of the replay carries best and expected on ${logged}`);
+  console.log(
+    `re-roll boxes on the cards' scale: ${boxed}; best-now line equal to the suggested card's box total on ${boxed - differ}, different on ${differ}; most time added to one draft ${slowest.toFixed(0)} ms`,
+  );
+  if (differ) process.exitCode = 1;
 
   const orders = JSON.parse(readFileSync(join(ROOT, 'data', 'ability-orders.json'), 'utf8')) as {
     heroes: Record<string, { name: string; rounds: number[]; sets: string[][]; matches: number; wins: number; full: number }>;
@@ -127,7 +159,7 @@ ${call.reroll ? `<h2>Re-roll plate and its hover box</h2><div class="card"><div 
     const o = orders.heroes[String(hero.id)];
     const names = kit(hero.id);
     const body = o
-      ? `<p class="small">0.5.13 marks these pills, a round at a time. Used in ${o.matches.toLocaleString('en-US')} of ${o.full.toLocaleString('en-US')} high-elo matches with all 12 points; ${o.wins.toLocaleString('en-US')} of them won.</p>
+      ? `<p class="small">0.5.14 marks these pills, a round at a time. Used in ${o.matches.toLocaleString('en-US')} of ${o.full.toLocaleString('en-US')} high-elo matches with all 12 points; ${o.wins.toLocaleString('en-US')} of them won.</p>
 <table>${o.sets.map((s, r) => `<tr><th>Round ${r + 1}<br>${[6, 6, 5, 5, 10][r]} points</th><td>${s.map((p) => `${esc(names[Number(p[0]) - 1])} ${p[2]}`).join('<br>')}</td></tr>`).join('')}</table>
 <p class="small">Slots, left to right: ${names.map((x, k) => `${k + 1} ${esc(x)}`).join(', ')}. The number after a name is the pill: 1 costs 1 point, 2 costs 2, 3 costs 5.</p>`
       : `<p>No order with 30 matches: the marks stay the model's.</p>`;

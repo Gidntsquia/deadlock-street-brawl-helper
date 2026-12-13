@@ -274,7 +274,7 @@ test("the fitted call: the highest utility first, a second card within 0.10 of f
     c.plates.map((x) => x.rows.slice(2)),
     a.plates.map((x) => x.rows),
   );
-  assert.deepEqual(c.plates[2].rows.slice(0, 2), [`Kept by high-elo players: ${Math.round(p[2] * 100)}%`, '0.5.8 score: 1.00, from the rows below']);
+  assert.deepEqual(c.plates[2].rows.slice(0, 2), [`Kept by high-elo players: ${Math.round(p[2] * 100)}%`, 'Rule score: 1.00, from the rows below']);
   assert.deepEqual(c.plates[2].notes, ['Close call with card 202']);
   assert.deepEqual(c.plates[1].notes, ['Close call with card 303']);
   assert.deepEqual(c.plates[0].notes, ['a note']);

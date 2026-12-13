@@ -82,7 +82,7 @@ test("rules 9 on a made-up hero: the card with the highest fitted utility is tak
   c.plates.forEach((p, i) => {
     assert.deepEqual(p.rows.slice(0, 2), [
       `Kept by high-elo players: ${share[i]}%`,
-      `0.5.8 score: ${(c058.plates[i].score as number).toFixed(2)}, from the rows below`,
+      `Rule score: ${(c058.plates[i].score as number).toFixed(2)}, from the rows below`,
     ]);
     assert.deepEqual(p.rows.slice(2), c058.plates[i].rows);
     assert.ok(!p.notes.some((n) => n.startsWith('Close call with ')));

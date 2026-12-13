@@ -9,15 +9,18 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   callFor,
+  callOn,
   gradesOf,
   imbueStats,
   itemByName,
   rankCall,
+  ruleCall,
   suggestImbue,
   unpackFit,
   withPopularity,
   withRules,
   type Call,
+  type Extras,
   type Fitted,
   type Reads,
   type Rules,
@@ -100,10 +103,14 @@ export const appEngine: AppCall = (reads, version) => {
     const call = () => callFor(input, grades, reads, { model, images: slim!.images, fitted: minor < 9 ? null : shipped(minor === 9 ? 9 : 10) });
     // 0.5.11 shows the same call as signs and model rows (rules 11): a 0.5.10 log is replayed under rules 10; 0.5.12 shows
     // the hero's letter and other hover rows (rules 12): a 0.5.11 log is replayed under rules 11; 0.5.13 shows three hover
-    // rows (rules 13): a 0.5.12 log is replayed under rules 12
+    // rows (rules 13): a 0.5.12 log is replayed under rules 12; 0.5.14 puts the re-roll box on the cards' scale (rules 14):
+    // a 0.5.13 log is replayed under rules 13
     const run = () =>
-      minor < 13
-        ? withRules(minor < 6 ? 5 : minor < 7 ? 6 : minor < 8 ? 7 : minor < 9 ? 8 : minor < 10 ? 9 : minor < 11 ? 10 : minor < 12 ? 11 : 12, call)
+      minor < 14
+        ? withRules(
+            minor < 6 ? 5 : minor < 7 ? 6 : minor < 8 ? 7 : minor < 9 ? 8 : minor < 10 ? 9 : minor < 11 ? 10 : minor < 12 ? 11 : minor < 13 ? 12 : 13,
+            call,
+          )
         : call();
     // 0.5.0 halved the popularity weight; the unbacked-popularity rule came with 0.5.1; 0.5.2 has popularity 0.2, build fit 0.25
     const v = String(version);
@@ -121,7 +128,7 @@ let fitNow: Fitted | null | undefined;
  * The fitted table a build carries: under rules 9 the 0.5.9 table (data/fit-059.json), from rules 10 the one this
  * checkout's mod carries (the slimmed data: data/fit-0510.json when it exists); null when there is none.
  */
-function shipped(rules: Rules = 13): Fitted | null {
+function shipped(rules: Rules = 14): Fitted | null {
   if (rules === 9) {
     if (fit059 === undefined) fit059 = existsSync(FITTED_059) ? unpackFit(JSON.parse(readFileSync(FITTED_059, 'utf8')).table) : null;
     return fit059;
@@ -132,17 +139,29 @@ function shipped(rules: Rules = 13): Fitted | null {
   }
   return fitNow;
 }
-/** A draft under the rules of 0.5.6 to 0.5.13 (6 to 13), with this checkout's data, model, pictures and fitted table. */
+/** A draft under the rules of 0.5.6 to 0.5.14 (6 to 14), with this checkout's data, model, pictures and fitted table. */
 export const callAs: CallAs = (reads: Reads, rules: Rules): Call | null => {
+  const rule = withRules(rules, () => ruleAs(reads));
+  return rule && callOnAs(reads, rules, rule);
+};
+function sideOf(reads: Reads): { input: NonNullable<ReturnType<typeof fullInput>>; grades: Map<number, string>; extras: Extras } | null {
   full ??= fullData();
   const input = fullInput(full, reads.hero);
   if (!input) return null;
   if (model === undefined) model = existsSync(join(ROOT, 'data', 'model.json')) ? JSON.parse(readFileSync(join(ROOT, 'data', 'model.json'), 'utf8')) : null;
   slim ??= slimData(full);
-  return withRules(rules, () =>
-    callFor(input, gradesOf(full!.tiers, input.items), reads, { model, images: slim!.images, fitted: rules >= 9 ? shipped(rules) : null }),
-  );
-};
+  return { input, grades: gradesOf(full.tiers, input.items), extras: { model, images: slim.images } };
+}
+/** The rule call of a draft (`ruleCall` in core.ts) with this checkout's data: under rules 8 and up it is one call. */
+export function ruleAs(reads: Reads): Call | null {
+  const s = sideOf(reads);
+  return s && ruleCall(s.input, s.grades, reads, s.extras);
+}
+/** `callAs` from a rule call already worked out (`ruleAs`), so one set under several rules pays for the rule call once. */
+export function callOnAs(reads: Reads, rules: Rules, rule: Call): Call | null {
+  const s = sideOf(reads);
+  return s && withRules(rules, () => callOn(s.input, s.grades, reads, { ...s.extras, fitted: rules >= 9 ? shipped(rules) : null }, rule));
+}
 /** 0.5.9's call as the mod makes it: the fitted table on 0.5.8's rows; null before npm run qualifying. */
 export const callAs059: Call059 = (reads) => (shipped(9) ? callAs(reads, 9) : null);
 /** The match the 0.5.7 plan started from: Solomon, where enhanced Vampiric Burst was called over Witchmail. */

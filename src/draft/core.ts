@@ -8,7 +8,7 @@ import type { BrawlInput, Offer } from '@app/src/brawl/types';
 import DRAW_RULES from '../../data/draw-rules.json';
 import ITEM_VALUE_FILE from '../../data/item-value.json';
 import type { ClassRow } from './data.ts';
-import { rerollOdds, type DrawCtx, type DrawRules, type RerollOdds } from './draw.ts';
+import { redraws, rerollOdds, seeded, type DrawCtx, type DrawRules, type RerollOdds } from './draw.ts';
 import { nextChances, type ModelFile, type Token } from './model.ts';
 
 /**
@@ -89,14 +89,16 @@ export const ENHANCED_WINS_MIN = 200;
  * the close call, the re-roll call and `plate.score` are those of rules 10; 12 is 11 with the plate's letter graded on the
  * hero played (0.5.12, `heroTiersOf`) and hover rows that open with that grade's number (`heroRows`), the call again
  * rules 10's; 13 is 12 with a hover box of exactly three rows (0.5.13, `bucketRows`: `Base item value`, `Context`, `Extra`),
- * the call again rules 10's. `withRules` runs `fn` as an
+ * the call again rules 10's; 14 is 13 with the re-roll plate's box on the cards' scale (0.5.14, `rerollOnModel`): the best
+ * card now is the suggested card's model score and the expected best is the mean over dealt re-rolls of each set's
+ * highest model score, the call again rules 10's. `withRules` runs `fn` as an
  * earlier build did, to replay its log or to set two builds side by side (true: this build, false: before 0.5.6).
  */
-export type Rules = 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
-let rules: Rules = 13;
+export type Rules = 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
+let rules: Rules = 14;
 export function withRules<T>(on: boolean | Rules, fn: () => T): T {
   const was = rules;
-  rules = on === true ? 13 : on === false ? 5 : on;
+  rules = on === true ? 14 : on === false ? 5 : on;
   try {
     return fn();
   } finally {
@@ -635,11 +637,18 @@ export interface Call {
   hold: number | null;
   chance: number | null;
   /**
-   * 0.5.13: the two numbers the gain is made of, in the same 0.5.8 points and null when it is: this set's best card on
-   * the re-roll scale, and a re-roll's expected best card.
+   * The two numbers of the re-roll plate's box. 0.5.13 (rules 13): in the gain's own re-roll points, this set's best card
+   * on the re-roll scale and a re-roll's expected best card. 0.5.14 (rules 14): on the cards' scale, the suggested card's
+   * model score (its `plate.score`) and the mean over `deals` dealt re-rolls of each set's highest model score; null with
+   * no fitted table, no re-roll numbers or no deal.
    */
   best?: number | null;
   expected?: number | null;
+  /** 0.5.14: what `best` and `expected` held in 0.5.13, the two numbers `gain` is made of, in re-roll points. */
+  poolBest?: number | null;
+  poolExpected?: number | null;
+  /** 0.5.14: the dealt re-rolls behind `expected`. */
+  deals?: number;
 }
 
 const norm = (s: string): string =>
@@ -717,25 +726,31 @@ export function tipLines(p: Plate): string[] {
   if (p.sign === undefined) return [`${p.name}  ${scoreText(p.score)}`, ...p.rows, ...p.notes];
   return [`${p.name}  ${p.sign}`, ...p.notes.filter((n) => LEAD_NOTE.test(n)), ...p.rows, ...p.notes.filter((n) => !LEAD_NOTE.test(n))];
 }
-/** A number of 0.5.8 points at 2 decimals from its hundredths, the minus as `formatSigned` writes it (U+2212). */
+/** A number at 2 decimals from its hundredths, the minus as `formatSigned` writes it (U+2212). */
 const points = (cents: number): string => `${cents < 0 ? '−' : ''}${(Math.abs(cents) / 100).toFixed(2)}`;
+/** The first line of the re-roll plate's box when its numbers are model scores (rules 14). */
+export const REROLL_HEADING = 'Model score, as on the cards';
 /**
- * 0.5.13: the hover box of the RE-ROLL THIS SET plate, or [] when the call has no re-roll numbers. Six lines in 0.5.8
- * points, the unit the re-roll rule works in: the best card now B, a re-roll's expected best card E, the gain G, what
- * the re-roll is worth kept for the round's later sets, and the share of re-rolls with a better best card. G is E less
- * B as the box shows them, so the three add up on screen.
+ * The hover box of the RE-ROLL THIS SET plate, or [] when the call has no re-roll numbers. Rules 14, with a fitted table:
+ * six lines, the first three numbers on the cards' scale. `Best card now` is the suggested card's model score, the total
+ * of that card's own box; `Expected best after a re-roll` is the mean best model score of the dealt re-rolls; `Gain` is
+ * the second less the first as the box shows them, with its sign. The last two lines are the re-roll rule's own: what
+ * the re-roll is worth kept for the round's later sets, and the share of re-rolls with a better best card. Rules 14 with
+ * no model numbers: the rule's gain and those two lines. Rules 13: its six lines in re-roll points.
  */
 export function rerollLines(call: Call | null): string[] {
-  if (!call || call.best == null || call.expected == null || call.hold === null || call.chance === null) return [];
+  if (!call || call.hold === null || call.chance === null) return [];
+  const rule = [`Keeping it for later sets ${formatSigned(Math.round(call.hold * 100))}`, `Better card: ${Math.round(call.chance * 100)}%`];
+  if (call.best == null || call.expected == null)
+    return call.poolBest === undefined || call.gain === null ? [] : [`Gain ${formatSigned(Math.round(call.gain * 100))}`, ...rule];
   const b = Math.round(call.best * 100);
   const e = Math.round(call.expected * 100);
   return [
-    'Re-roll points',
+    call.poolBest === undefined ? 'Re-roll points' : REROLL_HEADING,
     `Best card now ${points(b)}`,
     `Expected best after a re-roll ${points(e)}`,
     `Gain ${formatSigned(e - b)}`,
-    `Keeping it for later sets ${formatSigned(Math.round(call.hold * 100))}`,
-    `Better card: ${Math.round(call.chance * 100)}%`,
+    ...rule,
   ];
 }
 /** The plate's cell on a card with a bonus item: what the bonus adds net of the owned item the card uses up. */
@@ -865,7 +880,7 @@ const FIT_REROLLS = 3;
 export const FIT_INPUTS = ROW_KEYS.length + FIT_TIERS.length * FIT_ROUNDS.length + FIT_TIERS.length * FIT_REROLLS + 1;
 
 /** 0.5.10 adds two inputs: the card's tier and its 0.5.8 score, each minus the best among the other offered cards. */
-export const FIT_INPUTS_10 = FIT_INPUTS + 2;
+export const FIT_INPUTS_10 = /* @__PURE__ */ (() => FIT_INPUTS + 2)();
 
 /** What the context reads of an item: its tier and its category (weapon, vitality, spirit). */
 export type ItemInfo = (id: number) => { tier: number; slot: string } | null;
@@ -964,7 +979,7 @@ export function rankCall(c058: Call, u: number[], p: number[]): Call {
       return {
         ...pl,
         score: Math.round(u[i] * 100) / 100,
-        rows: [`Kept by high-elo players: ${Math.round(p[i] * 100)}%`, `0.5.8 score: ${(pl.score as number).toFixed(2)}, from the rows below`, ...pl.rows],
+        rows: [`Kept by high-elo players: ${Math.round(p[i] * 100)}%`, `Rule score: ${(pl.score as number).toFixed(2)}, from the rows below`, ...pl.rows],
         notes,
         look: c058.reroll ? 'other' : i === first || i + 1 === tie ? 'take' : 'other',
       };
@@ -1261,7 +1276,7 @@ function unexplained(c058: Call, input: BrawlInput, m: Fitted | null | undefined
     plates: c058.plates.map((pl) =>
       pl.score === null
         ? { ...pl, ...letter(pl), sign: '?' }
-        : { ...pl, ...letter(pl), sign: '?', rows: [`0.5.8 score: ${pl.score.toFixed(2)}, from the rows below`, ...pl.rows] },
+        : { ...pl, ...letter(pl), sign: '?', rows: [`Rule score: ${pl.score.toFixed(2)}, from the rows below`, ...pl.rows] },
     ),
   };
 }
@@ -1384,6 +1399,7 @@ function infoFor(input: BrawlInput): ItemInfo {
   return f;
 }
 
+type Ranked = ReturnType<typeof adviseDraft>['sets'][number];
 export interface Extras {
   /** 0.5.9 and 0.5.10: the fitted table; absent or null: 0.5.8's call. */
   fitted?: Fitted | null;
@@ -1393,18 +1409,73 @@ export interface Extras {
   draw?: DrawRules | null;
 }
 export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras = {}): Call {
-  const c058 = call058(input, grades, r, extras);
+  return callOn(input, grades, r, extras, call058(input, grades, r, extras));
+}
+/** The rule call every later rules' call starts from; the same under rules 8 and up. Scripts work it out once a set. */
+export const ruleCall = (input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras = {}): Call => call058(input, grades, r, extras);
+/** `callFor` from the rule call on; `c058` is read, never changed. */
+export function callOn(input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras, c058: Call): Call {
   // 0.5.9 and 0.5.10 (rules 9 and 10): the fitted table orders the cards of 0.5.8's call
   if (rules < 11) return (rules >= 9 && extras.fitted ? callFitted(extras.fitted, r, c058, infoFor(input)) : null) ?? c058;
   // 0.5.11 (rules 11): the same call, shown as signs and model rows
   const m = extras.fitted;
   const cards = m ? (m.pair ? cardsOf10(r, c058, infoFor(input)) : cardsOf(r, c058, infoFor(input))) : null;
-  if (!m || !cards) return unexplained(c058, input, m);
+  if (!m || !cards) return rules >= 14 ? poolNamed(unexplained(c058, input, m)) : unexplained(c058, input, m);
   const { u, p } = scoreSet(m, r.hero, cards);
-  return explained(input, m, r, rankCall(c058, u, p), cards, u, p);
+  const call = explained(input, m, r, rankCall(c058, u, p), cards, u, p);
+  return rules >= 14 ? rerollOnModel(input, grades, r, extras, m, call, u) : call;
 }
-/** The call by 0.5.8's rules and the ones before it. */
-function call058(input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras): Call {
+/** Dealt re-rolls behind the re-roll box's expected best (rules 14). */
+export const REROLL_DEALS = 600;
+/** Rules 14 with no model numbers for the re-roll box: 0.5.13's pair moves to its new names. */
+function poolNamed(call: Call): Call {
+  return { ...call, best: null, expected: null, poolBest: call.best ?? null, poolExpected: call.expected ?? null };
+}
+/**
+ * 0.5.14 (rules 14). The re-roll box's numbers on the cards' scale. `best` is the suggested card's plate score. For
+ * `expected` the set is re-rolled REROLL_DEALS times on the game's draw (seeded, so the same every time; each slot keeps
+ * its tier and enhanced state, the cards on offer and the owned items left out), every dealt set is scored as a set of
+ * its own with one re-roll fewer (the rules' call, then `cardsOf10` and `scoreSet`: two inputs depend on the whole set),
+ * and the highest model scores are averaged. The take, the tie, the re-roll call, the gain, the hold and the chance are
+ * not touched.
+ */
+function rerollOnModel(input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras, m: Fitted, call: Call, u: number[]): Call {
+  const out = poolNamed(call);
+  if (call.best == null) return out;
+  const info = infoFor(input);
+  const names = new Map(input.items.map((i) => [i.id, i.name]));
+  const cards = call.plates.map((p) => ({ id: p.itemId as number, tier: info(p.itemId as number)!.tier, enhanced: p.enhanced }));
+  const seed = r.round * 131 + r.choice * 17 + cards.reduce((a, c) => a + c.id, 0);
+  const after: Reads = { ...r, rerolls: Math.max(0, (r.rerolls ?? 1) - 1) };
+  const sets = redraws(drawCtx(input, r.enemies, extras.draw ?? undefined), cards, r.owned, REROLL_DEALS, seeded(seed));
+  // the engine scores a card by the hero, the round, the owned items and the enemies, never by the cards beside it:
+  // one pass over every card dealt serves all the sets
+  const offers = new Map<string, Offer>();
+  for (const set of sets) for (const d of set) offers.set(`${d.id}:${d.enhanced}`, { itemId: d.id, enhanced: d.enhanced });
+  const at = Math.min(3, Math.max(1, r.choice)) - 1;
+  const all: Offer[][] = [[], [], []];
+  all[at] = [...offers.values()];
+  const ranked = adviseDraft(input, { round: r.round, owned: r.owned, enemies: r.enemies, sets: all, rerollsLeft: 0 }).sets[at];
+  let sum = 0;
+  let n = 0;
+  for (const set of sets) {
+    const reads: Reads = { ...after, cards: set.map((d) => ({ name: names.get(d.id) ?? '', enhanced: d.enhanced })) };
+    const c058 = call058(input, grades, reads, extras, ranked);
+    if (c058.plates.some((p, i) => p.itemId !== set[i].id)) continue;
+    const dealt = m.pair ? cardsOf10(reads, c058, info) : cardsOf(reads, c058, info);
+    if (!dealt) continue;
+    sum += Math.max(...scoreSet(m, r.hero, dealt).u);
+    n++;
+  }
+  if (!n) return out;
+  const cents = (x: number): number => (Math.round(x * 100) + 0) / 100;
+  return { ...out, best: cents(Math.max(...u)), expected: cents(sum / n), deals: n };
+}
+/**
+ * The call by 0.5.8's rules and the ones before it. `dealt`: the engine's scores of the cards of a set dealt for the
+ * re-roll box, which is then scored with no re-roll numbers of its own.
+ */
+function call058(input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras, dealt?: Ranked): Call {
   const model = extras.model;
   const matched = r.cards.map((c) => itemByName(input.items, c.name));
   const cards: Offer[] = [];
@@ -1432,8 +1503,8 @@ function call058(input: BrawlInput, grades: Map<number, string>, r: Reads, extra
   const at = Math.min(3, Math.max(1, r.choice)) - 1;
   sets[at] = cards;
   const state = { round: r.round, owned: r.owned, enemies: r.enemies, sets };
-  const advice = adviseDraft(input, { ...state, rerollsLeft: r.rerolls });
-  const ranked = advice.sets[at] ?? [];
+  const advice = dealt ? null : adviseDraft(input, { ...state, rerollsLeft: r.rerolls });
+  const ranked = dealt ?? advice?.sets[at] ?? [];
   let best: Plate | null = null;
   let bestRank = 0;
   /** The set's best card on the scale the engine's re-roll gain uses (no synergy, counter or upgrade part), bonus included. */
@@ -1606,8 +1677,8 @@ function call058(input: BrawlInput, grades: Map<number, string>, r: Reads, extra
   // again from a moved best card. From 0.5.7 (rules 7) the re-roll's odds come from the game's own draw on the mod's
   // scores (freshDraw): re-roll when over half of re-rolls bring a better best card and the expected gain is above
   // what the re-roll is worth kept for the round's later sets.
-  let reroll = !unsure && !!advice.reroll;
-  const cons = advice.considered?.find((c) => c.set === at);
+  let reroll = !unsure && !!advice?.reroll;
+  const cons = advice?.considered?.find((c) => c.set === at);
   let gain: number | null = !unsure && cons ? cons.gain : null;
   let hold: number | null = !unsure && cons ? cons.holdValue : null;
   let chance: number | null = null;
@@ -1617,7 +1688,7 @@ function call058(input: BrawlInput, grades: Map<number, string>, r: Reads, extra
     gain = null;
     hold = null;
     const scored = plates.filter((p) => pool.has(p));
-    if (!unsure && (r.rerolls ?? 0) > 0 && scored.length === plates.length) {
+    if (!dealt && !unsure && (r.rerolls ?? 0) > 0 && scored.length === plates.length) {
       const odds = freshDraw(
         input,
         r.round,
@@ -1669,7 +1740,7 @@ function call058(input: BrawlInput, grades: Map<number, string>, r: Reads, extra
     gain: round2(gain),
     hold: round2(hold),
     chance: round2(chance),
-    // 0.5.13: the two numbers behind the gain, for the re-roll plate's hover box
+    // the two numbers behind the gain
     best: expected === null ? null : round2(poolBest),
     expected: round2(expected),
   };
@@ -1838,7 +1909,7 @@ export function pipPlan(
 }
 
 /** The points Street Brawl has handed out by the end of each round (6, 12, 17, 22, 32). */
-export const AP_SUMS = AP_PER_ROUND.map((_, i) => AP_PER_ROUND.slice(0, i + 1).reduce((a, x) => a + x, 0));
+export const AP_SUMS = /* @__PURE__ */ (() => AP_PER_ROUND.map((_, i) => AP_PER_ROUND.slice(0, i + 1).reduce((a, x) => a + x, 0)))();
 /**
  * 0.5.13: a full ability order as five sets. `pills` are the 12 pills in the order bought (ability * 3 + tier - 1); a
  * pill belongs to the first round whose summed points (AP_SUMS) cover the summed cost up to and including it. The
@@ -1986,26 +2057,32 @@ export function draftLog(call: Call | null):
       chance?: number;
       best?: number;
       expected?: number;
+      poolBest?: number;
+      poolExpected?: number;
+      deals?: number;
     }
   | Record<string, never> {
   if (!call) return {};
   const signed = call.plates.some((p) => p.sign !== undefined);
   const lettered = call.plates.some((p) => p.general !== undefined);
   return {
-    // 0.5.12: each plate's letter on the hero played and the tier row's number (`grades` stays the all-hero letters)
+    // each plate's letter on the hero played and the tier row's number (`grades` stays the all-hero letters)
     heroGrades: lettered ? call.plates.map((p) => p.grade) : undefined,
     heroTier: lettered ? call.plates.map((p) => p.heroTier ?? null) : undefined,
     rows: call.plates.map((p) => [...p.rows, ...p.notes]),
-    // 0.5.11: what each plate shows for its score, and its model rows as numbers
+    // what each plate shows for its score, and its model rows as numbers
     signs: signed ? call.plates.map((p) => (p.score === null ? '?' : (p.sign ?? '?'))) : undefined,
     model: signed ? call.plates.map((p) => Object.fromEntries((p.model ?? []).map((row) => [row.label, row.cents / 100]))) : undefined,
     tie: call.tie ? call.plates[call.tie - 1].name : undefined,
     gain: call.gain ?? undefined,
     hold: call.hold ?? undefined,
     chance: call.chance ?? undefined,
-    // 0.5.13: the best card now and a re-roll's expected best card, the two numbers of `gain`
+    // the re-roll box's best card now and expected best, then the two numbers `gain` is made of and the dealt re-rolls
     best: call.best ?? undefined,
     expected: call.expected ?? undefined,
+    poolBest: call.poolBest ?? undefined,
+    poolExpected: call.poolExpected ?? undefined,
+    deals: call.deals,
   };
 }
 /** What the `SBH pips` line says of the marks: the points handed out by this round, the points spent, the budget the marks share and each mark's cost. */

@@ -24,7 +24,11 @@ export async function draftScript(): Promise<string> {
     define: { SBH_VERSION: JSON.stringify(VERSION), SBH_STAMP: JSON.stringify(STAMP) },
     logLevel: 'silent',
   });
-  cached = out.outputFiles[0].text;
+  // the bundle carries one version, the mod's: comment lines of the app's engine that date a change by an app version stay out
+  cached = out.outputFiles[0].text
+    .split('\n')
+    .filter((l) => !/^\s*\/\/.*\b\d+\.\d+\.\d+\b/.test(l))
+    .join('\n');
   return cached;
 }
 export function namesScript(): string {

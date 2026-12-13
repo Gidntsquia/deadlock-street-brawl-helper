@@ -135,7 +135,7 @@ export function highEloScreens(
   saved: Choice[],
   as: CallAs,
   as059: Call059,
-  names: Names,
+  _names: Names,
   asNew: Call059 = () => null,
   orders: AbilityOrdersFile | null = null,
 ): Screen[] {

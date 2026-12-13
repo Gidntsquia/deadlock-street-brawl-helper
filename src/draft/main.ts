@@ -1578,7 +1578,7 @@ function step(): void {
         avgMs: perf.steps ? Math.round((perf.sum / perf.steps) * 100) / 100 : 0,
         maxMs: perf.max,
         over8ms: perf.slow,
-        // ticks while the draft panel was hidden: one visibility read each (0.5.0)
+        // ticks while the draft panel was hidden: one visibility read each
         hiddenTicks: perf.hidden,
         hiddenMs: Math.round(perf.hiddenMs * 100) / 100,
         hiddenS: Math.round(perf.hiddenWall / 100) / 10,
@@ -1679,7 +1679,7 @@ function step(): void {
         enhanced: has(c, 'isEnhanced'),
         round: roundOf(rt),
         choice: choiceOf(text(find(ctx, 'CountLabel'))),
-        // the name the tooltip gave for the picture (0.5.5 logged the picture only, so the name stayed '')
+        // the name the tooltip gave for the picture (the picture alone carries no name)
         bonus: (bonusOf(c) as any[] | undefined)?.map((b, k) => ({ ...b, name: b.name || (bonusTips.get(`${key || lastKey}:${i + 1}`) ?? [])[k] || '' })),
       });
     }

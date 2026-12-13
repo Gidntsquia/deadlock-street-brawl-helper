@@ -1,6 +1,6 @@
 {
   "name": "deadlock-street-brawl-mod",
-  "version": "0.5.13",
+  "version": "0.5.14",
   "private": true,
   "type": "module",
   "description": "Street Brawl Helper: a Deadlock mod that grades the three item cards of every Street Brawl draft in game",
@@ -14,7 +14,7 @@
     "log:watch": "tsx scripts/watch.ts",
     "install:direct": "tsx scripts/install.ts",
     "uninstall": "tsx scripts/uninstall.ts",
-    "check": "tsc --noEmit && npm run lint && npm run format && npm test",
+    "check": "tsc --noEmit && tsc --noEmit -p tsconfig.src.json && npm run lint && npm run format && npm test",
     "lint": "oxlint --deny-warnings",
     "format": "prettier --check .",
     "test": "tsx --test scripts/__tests__/*.test.ts src/draft/__tests__/*.test.ts",

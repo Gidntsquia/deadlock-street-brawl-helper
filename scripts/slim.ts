@@ -263,7 +263,8 @@ export function slimData(full: FullData = fullData(), vdata?: string, imbue: Imb
       full.items.filter((i) => !i.disabled && i.item_tier >= 1),
       vdata,
     ),
-    model: existsSync(MODEL) ? JSON.parse(readFileSync(MODEL, 'utf8')) : null,
+    // the trained file's own version number is read by nothing in the mod and stays out of it
+    model: existsSync(MODEL) ? { ...JSON.parse(readFileSync(MODEL, 'utf8')), version: undefined } : null,
     fitted: existsSync(fittedFile()) ? (JSON.parse(readFileSync(fittedFile(), 'utf8')).table as PackedFit) : null,
     orders: abilityOrders(),
   };

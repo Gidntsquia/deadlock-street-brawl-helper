@@ -4,7 +4,9 @@
 // scorer's first card (equal at 2 decimals); either card also counts the close call's second card; Y2 is the match win
 // rate of Test sets where Y1 hits minus that of the others, in points. Each number and each gap has a match-cluster
 // bootstrap SE (200 resamples). Writes data/yardstick.json, which the report prints; it holds no account id.
+import { fork } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
@@ -322,6 +324,8 @@ export interface Builds {
   shipped?: Scorer;
   /** The mod's own call with 0.5.10's table: checked against the logit's; the report's check when 0.5.10 ships. */
   shippedNew?: Scorer;
+  /** 0.5.14: the mod's call under rules 14, checked against `shippedNew`'s (rules 13) on every Test set. */
+  shipped14?: Scorer;
   /** 0.5.12: the cards of the mod's call whose tier row is not the hero part of the call's own inputs. */
   tierRowOff?: (reads: Reads, c: Call) => number;
   /** R12: the bytes the vpk cap leaves a table; trees packed larger are not the candidate. */
@@ -386,6 +390,27 @@ export interface Yardstick {
   ship: { sets: number; mismatches: number; as?: '0.5.9' | 'logit' } | null;
   /** 0.5.11: what the mod's own call shows on the Test cards under rules 11; null when no plate carried a sign. */
   display?: Display | null;
+  /** 0.5.14: rules 14 against rules 13 on every Test set; null when not run. */
+  rules14?: Rules14 | null;
+}
+/**
+ * Test sets called under rules 13 and 14, and those where the take, the close call, the re-roll call (with the rule's
+ * gain, hold and chance) or a plate differ. `boxes` are the sets whose re-roll box is on the cards' scale, `bestOff`
+ * those whose best-now is not the suggested plate's score, `negative` those whose gain on that scale is below zero,
+ * `rerollNegative` the re-rolls called among them.
+ */
+export interface Rules14 {
+  sets: number;
+  take: number;
+  tie: number;
+  reroll: number;
+  plates: number;
+  boxes: number;
+  bestOff: number;
+  negative: number;
+  rerolls: number;
+  rerollNegative: number;
+  deals: number;
 }
 /** The cards of a list of Test sets at each sign of the plate (`?`: no model score). */
 export interface SignShare {
@@ -514,6 +539,7 @@ export function yardstick(ds: DraftMatch[], fresh: DraftMatch[], g: GameFacts, b
   const port = { sets: 0, mismatches: 0 };
   const ship = { sets: 0, mismatches: 0 };
   const shipNew = { sets: 0, mismatches: 0 };
+  const r14: Rules14 = { sets: 0, take: 0, tie: 0, reroll: 0, plates: 0, boxes: 0, bestOff: 0, negative: 0, rerolls: 0, rerollNegative: 0, deals: 0 };
   let unread = 0;
   const display: Display = {
     frozen: { cards: 0, counts: {} },
@@ -594,6 +620,24 @@ export function yardstick(ds: DraftMatch[], fresh: DraftMatch[], g: GameFacts, b
         if (!p || !sameCall(want, p) || p.call !== want.call) shipNew.mismatches++;
         if (p) shown(p, signs);
         if (p) lettered(p, reads, signs === display.frozen ? letters.frozen : letters.fresh);
+        const q = p && builds.shipped14 ? builds.shipped14(reads) : null;
+        if (p && q) {
+          r14.sets++;
+          if (q.take !== p.take) r14.take++;
+          if (q.tie !== p.tie) r14.tie++;
+          if (q.reroll !== p.reroll || q.call !== p.call || q.gain !== p.gain || q.hold !== p.hold || q.chance !== p.chance) r14.reroll++;
+          if (JSON.stringify(q.plates) !== JSON.stringify(p.plates)) r14.plates++;
+          if (q.reroll) r14.rerolls++;
+          if (q.best != null && q.expected != null) {
+            r14.boxes++;
+            r14.deals += q.deals ?? 0;
+            if (q.best !== Math.max(...q.plates.map((x) => x.score ?? -Infinity))) r14.bestOff++;
+            if (q.expected < q.best) {
+              r14.negative++;
+              if (q.reroll) r14.rerollNegative++;
+            }
+          }
+        }
       }
     }
     return out;
@@ -713,6 +757,7 @@ export function yardstick(ds: DraftMatch[], fresh: DraftMatch[], g: GameFacts, b
     facts: builds.facts,
     port,
     display: display.frozen.cards + display.fresh.cards ? { ...display, ...(letters.frozen.sets + letters.fresh.sets ? { letters } : {}) } : null,
+    rules14: r14.sets ? r14 : null,
     ship: better && candidate === 'logit' && builds.shippedNew ? { ...shipNew, as: 'logit' } : builds.shipped ? { ...ship, as: '0.5.9' } : null,
   };
 }
@@ -753,15 +798,87 @@ export function gameFactsOf(full: any): GameFacts {
   };
 }
 
+/**
+ * The mod's calls on one draft that cost the time (about 70 ms a set of the yardstick's 120): the rule call (rules 8,
+ * which rules 9 to 14 start from), the port's call and the call under rules 14 with its 600 dealt re-rolls.
+ */
+interface ModCalls {
+  rule: Call | null;
+  port: Call | null;
+  r14: Call | null;
+}
+async function modCallsHere(full: any): Promise<(reads: Reads) => ModCalls> {
+  const { fullInput, slimData } = await import('../slim.ts');
+  const { ruleAs, callOnAs } = await import('../report.ts');
+  const { callPort } = await import('./port.ts');
+  const { movesOf, withRules } = await import('../../src/draft/core.ts');
+  const model = existsSync(join(ROOT, 'data', 'model.json')) ? JSON.parse(readFileSync(join(ROOT, 'data', 'model.json'), 'utf8')) : null;
+  const images = slimData(full).images;
+  return (reads) => {
+    const rule = withRules(8, () => ruleAs(reads));
+    const input = process.env.SBH_PORT === '0' ? null : fullInput(full, reads.hero);
+    return {
+      rule,
+      port: input ? withRules(8, () => callPort(input, reads, (id) => movesOf(input, id, reads.owned).map((m) => m.value), { model, images })) : null,
+      r14: rule && process.env.SBH_RULES14 !== '0' ? callOnAs(reads, 14, rule) : null,
+    };
+  };
+}
+/** The Test sets' reads, in a fixed order: the old window's from FIRST_TEST on, then the fresh window's. */
+function testReads(ds: DraftMatch[], fresh: DraftMatch[], g: GameFacts): Reads[] {
+  const { fit } = splitAt(ds.map((d) => d.m));
+  const rows = [...ds.filter((d) => !fit.has(d.m)), ...fresh].flatMap((d) => rowsOf(d, g)).filter((r) => r.kept !== null);
+  return rows.map((r) => readsOf(r, g)).filter((r): r is Reads => !!r);
+}
+/** Other processes on this machine for the mod's calls: SBH_WORKERS, else the cores less one, at most 3; 0 works them out here. */
+function workerCount(): number {
+  const n = Number(process.env.SBH_WORKERS ?? Math.min(3, availableParallelism() - 1));
+  return Number.isInteger(n) && n > 0 ? n : 0;
+}
+const PART = '--part';
+/** A worker process: every `of`th Test set from `part`, each sent to the parent as it is done. */
+async function workPart(part: number, of: number): Promise<void> {
+  const { fullData } = await import('../slim.ts');
+  const full = fullData();
+  const here = await modCallsHere(full);
+  const reads = testReads(readDrafts(), readDrafts(FRESH), gameFactsOf(full));
+  // each send is awaited, so a set leaves this process before the next is worked out
+  const send = (msg: unknown): Promise<void> => new Promise((done) => process.send!(msg, () => done()));
+  for (let i = part; i < reads.length; i += of) await send({ key: JSON.stringify(reads[i]), calls: here(reads[i]) });
+  await send({ done: true });
+  process.exit(0);
+}
+/** The mod's calls on every Test set by its reads as JSON, from `n` processes of this script (none: an empty map). */
+function modCallsFromWorkers(n: number): Promise<Map<string, ModCalls>> {
+  const out = new Map<string, ModCalls>();
+  if (!n) return Promise.resolve(out);
+  return new Promise((resolve, reject) => {
+    let left = n;
+    for (let part = 0; part < n; part++) {
+      // advanced: a Call crosses with its undefined and -Infinity as they are, which JSON would turn to null
+      const child = fork(fileURLToPath(import.meta.url), [PART, String(part), String(n)], { serialization: 'advanced' });
+      let done = false;
+      child.on('message', (msg: { key: string; calls: ModCalls } | { done: true }) => {
+        if ('done' in msg) done = true;
+        else out.set(msg.key, msg.calls);
+      });
+      child.on('error', reject);
+      child.on('exit', (code) => {
+        if (code !== 0 || !done) reject(new Error(`yardstick process ${part} of ${n} stopped with exit ${code} before its last set`));
+        else if (!--left) resolve(out);
+      });
+    }
+  });
+}
+
 /** npm run yardstick. Not awaited at the top level: report.ts imports this module, so the module has to finish loading first. */
 async function main(): Promise<void> {
-  const { fullData, fullInput, slimData, FITTED_059 } = await import('../slim.ts');
-  const { callAs } = await import('../report.ts');
+  const { fullData, FITTED_059 } = await import('../slim.ts');
+  const { callOnAs } = await import('../report.ts');
   const { read0510, writeData0510, FIT_0510, FIT_DATA_0510 } = await import('./qualifying.ts');
   const { callFitted, infoOf } = await import('./fit059.ts');
   const { setKey, utilities, xSetOf, CURVE_SHARES } = await import('./fit0510.ts');
-  const { callPort } = await import('./port.ts');
-  const { movesOf, withRules, unpackFit, HERO_INPUTS, ROW_KEYS } = await import('../../src/draft/core.ts');
+  const { unpackFit, HERO_INPUTS, ROW_KEYS } = await import('../../src/draft/core.ts');
   const full = fullData();
   const g = gameFactsOf(full);
   const ds = readDrafts();
@@ -775,8 +892,6 @@ async function main(): Promise<void> {
   // is checked, and removed below unless the verdict ships it (R12)
   await writeData0510(f10, FIRST_TEST);
   const shipped059 = unpackFit(JSON.parse(readFileSync(join(ROOT, 'data', 'fit-059.json'), 'utf8')).table);
-  const model = existsSync(join(ROOT, 'data', 'model.json')) ? JSON.parse(readFileSync(join(ROOT, 'data', 'model.json'), 'utf8')) : null;
-  const images = slimData(full).images;
   const info = infoOf(full.items);
   const cache = new Map<SetRow, ReturnType<typeof xSetOf>>();
   const x = (r: SetRow, c: Call) => {
@@ -795,8 +910,28 @@ async function main(): Promise<void> {
     };
   let tableNow: ReturnType<typeof unpackFit> | null = null;
   const t = Date.now();
+  // the mod's calls, the slow part: worked out by other processes first, then looked up by the draft's reads
+  const made = await modCallsFromWorkers(workerCount());
+  const here = await modCallsHere(full);
+  let last: { reads: Reads; calls: ModCalls } | null = null;
+  let missed = 0;
+  const mod = (reads: Reads): ModCalls => {
+    if (last?.reads === reads) return last.calls;
+    let calls = made.get(JSON.stringify(reads));
+    if (!calls) {
+      missed++;
+      calls = here(reads);
+    }
+    last = { reads, calls };
+    return calls;
+  };
+  const later = (reads: Reads, rules: 9 | 13): Call | null => {
+    const rule = mod(reads).rule;
+    return rule && callOnAs(reads, rules, rule);
+  };
+  if (made.size) console.log(`the mod's calls on ${made.size} Test sets from ${workerCount()} processes in ${Math.round((Date.now() - t) / 1000)} s`);
   const y = yardstick(ds, fresh, g, {
-    s058: (reads) => callAs(reads, 8),
+    s058: (reads) => mod(reads).rule,
     s059: (reads, c) => callFitted(shipped059, reads, c, info),
     scorers: [
       { name: 'refit', u: u(f10.refit) },
@@ -809,17 +944,13 @@ async function main(): Promise<void> {
       return { share, fitSets: c.model.sets, newest: c.newest, u: u(c.model) };
     }),
     shuffles: f10.shuffles.map(u),
-    port058:
-      process.env.SBH_PORT === '0'
-        ? undefined
-        : (reads) => {
-            const input = fullInput(full, reads.hero);
-            return input ? withRules(8, () => callPort(input, reads, (id) => movesOf(input, id, reads.owned).map((m) => m.value), { model, images })) : null;
-          },
-    shipped: (reads) => callAs(reads, 9),
+    port058: process.env.SBH_PORT === '0' ? undefined : (reads) => mod(reads).port,
+    shipped: (reads) => later(reads, 9),
     // rules 13: 0.5.13 shows the logit's call as the hero's letter, a sign and three hover rows, and its take, tie, re-roll
     // and scores are rules 10's
-    shippedNew: (reads) => callAs(reads, 13),
+    shippedNew: (reads) => later(reads, 13),
+    // rules 14: 0.5.14 moves the re-roll box onto the cards' scale; the take, the close call and the re-roll call stay
+    shipped14: process.env.SBH_RULES14 === '0' ? undefined : (reads) => mod(reads).r14,
     // the tier row against the hero part worked out again from the inputs 0.5.8's call handed the table in this draft
     tierRowOff: (reads, c) => {
       const m = (tableNow ??= unpackFit(JSON.parse(readFileSync(FIT_DATA_0510, 'utf8')).table));
@@ -842,6 +973,7 @@ async function main(): Promise<void> {
   console.log(ships ? `${FIT_DATA_0510} kept: the mod carries 0.5.10's table` : `${FIT_DATA_0510} removed: the mod stays on 0.5.9's table`);
   writeFileSync(YARDSTICK, JSON.stringify(y, null, 1) + '\n');
   console.log(`${YARDSTICK} written in ${Math.round((Date.now() - t) / 1000)} s: ${y.matches} matches`);
+  if (made.size && missed) console.log(`${missed} sets were not among the processes' sets and were worked out here`);
   const f = (v: number | null): string => (v === null ? 'none' : v.toFixed(2));
   for (const [name, s] of [
     ['frozen', y.frozen],
@@ -856,6 +988,11 @@ async function main(): Promise<void> {
   console.log(`verdict: ${y.verdict.words}; candidate ${y.verdict.candidate}; trees minus logit ${f(y.verdict.trees.d)} (SE ${f(y.verdict.trees.se)})`);
   console.log(`curve: ${y.curve.map((c) => `${c.share}: ${f(c.y1)} (SE ${f(c.y1se)}), ${c.covered} covered`).join('; ')}`);
   console.log(`unread ${y.unread}; port ${y.port.mismatches} of ${y.port.sets} differ; mod call ${y.ship?.mismatches} of ${y.ship?.sets} differ`);
+  const r = y.rules14;
+  if (r)
+    console.log(
+      `rules 14 against rules 13 on ${r.sets} Test sets: take differs on ${r.take}, close call on ${r.tie}, re-roll call on ${r.reroll}, plates on ${r.plates}; ${r.boxes} re-roll boxes on the cards' scale (${r.deals} deals), best-now off the suggested plate on ${r.bestOff}, gain below zero on ${r.negative}; ${r.rerolls} re-rolls called, ${r.rerollNegative} of them with a gain below zero`,
+    );
   const d = y.display;
   if (d) {
     for (const [name, sh] of [
@@ -892,7 +1029,7 @@ async function main(): Promise<void> {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  main().catch((e: unknown) => {
+  (process.argv[2] === PART ? workPart(Number(process.argv[3]), Number(process.argv[4])) : main()).catch((e: unknown) => {
     console.error(e);
     process.exit(1);
   });

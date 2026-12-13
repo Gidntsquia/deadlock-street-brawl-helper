@@ -230,7 +230,7 @@ test(
         assert.ok(!lines.some((l) => /0\.5\.8 score|Pick rate|matches on |^With .* \d+\.\d\d$/.test(l)), lines.join(' / '));
         for (const l of lines) assert.deepEqual(badUiStrings(`x = '${l.replace(/'/g, '')}'`), [], l);
         // the same row order under rules 10 had 0.5.8's rows
-        assert.ok(was.plates[i].rows[1].startsWith('0.5.8 score: '));
+        assert.ok(was.plates[i].rows[1].startsWith('Rule score: '));
       });
       // the log: scores as before, with the signs and the model rows as numbers
       const log = draftLog(c);

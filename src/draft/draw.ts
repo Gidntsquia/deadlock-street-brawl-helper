@@ -258,6 +258,20 @@ export function redraw(ctx: DrawCtx, cards: Dealt[], owned: number[], rnd: () =>
   );
 }
 
+/**
+ * `n` re-rolls of these cards from one deck (the same rules as `redraw`); a deal with an empty slot is left out.
+ */
+export function redraws(ctx: DrawCtx, cards: Dealt[], owned: number[], n: number, rnd: () => number): Dealt[][] {
+  const deck = new Deck(ctx, new Set([...owned, ...cards.map((c) => c.id)]), () => 0);
+  const slots = cards.map((c) => ({ tier: c.tier, enhanced: c.enhanced }));
+  const out: Dealt[][] = [];
+  for (let k = 0; k < n; k++) {
+    const set = dealFrom(deck, slots, rnd);
+    if (set) out.push(set.map((d) => ({ id: deck.pool(d.tier).ids[d.i], tier: d.tier, enhanced: d.enhanced })));
+  }
+  return out;
+}
+
 /** The round's entry of the table (the last one for rounds past it), or null. */
 export function roundRules(rules: DrawRules, round: number): DrawRound | null {
   return rules.rounds[Math.min(Math.max(1, round), rules.rounds.length) - 1] ?? null;

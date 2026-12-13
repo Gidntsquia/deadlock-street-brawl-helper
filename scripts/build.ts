@@ -174,15 +174,11 @@ for (const mark of ['adviseDraft', 'unknownCeiling', 'breakdownRows']) if (!draf
 mkdirSync(DIST, { recursive: true });
 const zip = join(DIST, `sb-helper-${VERSION}.zip`);
 writeFileSync(zip, zipOne(INSTALL_NAME, readFileSync(vpk)));
-// The GameBanana upload folder, complete for a hand upload. Nothing is uploaded from here.
+// The upload folder: the zip and the pictures. Its texts are the user's own; nothing is uploaded from here.
 const gb = join(DIST, 'gamebanana');
 rmSync(gb, { recursive: true, force: true });
 mkdirSync(gb, { recursive: true });
-const gbSrc = join(ROOT, 'gamebanana');
 writeFileSync(join(gb, `sb-helper-${VERSION}.zip`), readFileSync(zip));
-for (const f of ['title.txt', 'description.txt', 'description.html', 'ai-usage.md', 'rules-checklist.md']) {
-  writeFileSync(join(gb, f), readFileSync(join(gbSrc, f), 'utf8').replaceAll('{VERSION}', VERSION));
-}
 for (const f of ['thumbnail.png', 'screenshot-1-draft.png', 'screenshot-2-reroll.png']) cpSync(join(ROOT, 'media', f), join(gb, f));
 cpSync(join(ROOT, 'docs', 'mod-draft.gif'), join(gb, 'mod-draft.gif'));
 console.log(`menu layout ${menu}, draft layout ${draft}, name layouts ${nameLayouts.join(', ')}, imbue picker ${picker}`);

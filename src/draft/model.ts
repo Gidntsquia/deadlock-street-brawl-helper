@@ -17,7 +17,8 @@ export interface HeroModel {
   abilities: boolean;
 }
 export interface ModelFile {
-  version: string;
+  /** The trained file's own version; not packed into the mod. */
+  version?: string;
   /** The model's tokens; index = output row. */
   tokens: Token[];
   embed: number;
@@ -115,6 +116,7 @@ function stepGru(n: Net, x: number, h: Float32Array): Float32Array {
   return out;
 }
 
+let lastLogits: { net: Net; key: string; out: { logits: Float32Array; index: Map<Token, number>; abilities: boolean } } | null = null;
 /** Log-odds of every token being the next pick after `seq` (picks this match, in order); null with no model for the hero. */
 export function nextLogits(
   file: ModelFile | null | undefined,
@@ -124,6 +126,9 @@ export function nextLogits(
   if (!file) return null;
   const n = netOf(file, hero);
   if (!n) return null;
+  // the re-roll box asks for the same picks once per dealt set: the last answer is kept
+  const key = seq.join(',');
+  if (lastLogits && lastLogits.net === n && lastLogits.key === key) return lastLogits.out;
   let h: Float32Array = new Float32Array(n.H);
   h = stepGru(n, n.V, h);
   for (const t of seq) {
@@ -137,7 +142,9 @@ export function nextLogits(
     for (let k = 0; k < n.H; k++) a += n.wout[o + k] * h[k];
     logits[v] = a;
   }
-  return { logits, index: n.index, abilities: n.abilities };
+  const out = { logits, index: n.index, abilities: n.abilities };
+  lastLogits = { net: n, key, out };
+  return out;
 }
 
 /** How likely each of `tokens` is as the next pick, as shares of the softmax; 0 for a token the model does not know. */
