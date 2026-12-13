@@ -13,7 +13,7 @@ const MIN_PAIR_SETS = 200;
 /** x = the shipped fit's inputs, then the two new inputs the mod could read, then game time and the rare flag, which it does not. */
 export const MOD_INPUTS = PAIRED_FIT_INPUTS;
 export const ALL_INPUTS = MOD_INPUTS + 2;
-export const NEW_INPUT_NAMES = ["the card's tier above the best other card", "0.5.8's score above the best other card", 'game time in minutes', 'a rare card'];
+export const NEW_INPUT_NAMES = ["the card's tier above the best other card", 'the rule score above the best other card', 'game time in minutes', 'a rare card'];
 /** The oldest shares of the Fit matches the curve's logits are fitted on. */
 export const CURVE_SHARES = [0.25, 0.5, 1];
 

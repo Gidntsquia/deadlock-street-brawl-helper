@@ -25,7 +25,7 @@ import type { Call, Reads } from '../src/draft/types.ts';
 import { CITADEL, ROOT, VERSION } from './lib.ts';
 
 /** The label on the app's half of the comparison picture: the app's last release. */
-const APP_LABEL = '0.4.0';
+const APP_LABEL = 'App';
 import { chooseLog, parseLog, type Line } from './report.ts';
 import { fullData, fullInput, slimData, type FullData } from './slim.ts';
 

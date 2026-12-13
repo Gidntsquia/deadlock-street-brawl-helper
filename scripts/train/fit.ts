@@ -31,21 +31,21 @@ const TIERS = [1, 2, 3, 4];
 const ROUNDS = [1, 2, 3, 4, 5];
 const REROLLS = [0, 1, 2];
 const ROW_LABEL: Record<(typeof ROW_KEYS)[number], string> = {
-  winLift: "0.5.8's win rate row",
-  pop: "0.5.8's pick rate row",
-  kit: "0.5.8's hero fit row",
-  counter: "0.5.8's row against the enemy team",
-  synergy: "0.5.8's row with your items",
-  tier: "0.5.8's item tier row",
-  active: "0.5.8's active items row",
-  upgrade: "0.5.8's upgrade row",
-  enhanced: "0.5.8's enhanced row",
-  dup: "0.5.8's duplicate row",
-  unbacked: "0.5.8's unbacked popularity row",
-  pair: "0.5.8's win lift with your items",
-  bonus: "0.5.8's bonus row",
-  fit: "0.5.8's build fit row",
-  beats: "0.5.8's enhanced beats row",
+  winLift: "the rule's win rate row",
+  pop: "the rule's pick rate row",
+  kit: "the rule's hero fit row",
+  counter: "the rule's row against the enemy team",
+  synergy: "the rule's row with your items",
+  tier: "the rule's item tier row",
+  active: "the rule's active items row",
+  upgrade: "the rule's upgrade row",
+  enhanced: "the rule's enhanced row",
+  dup: "the rule's duplicate row",
+  unbacked: "the rule's unbacked popularity row",
+  pair: "the rule's win lift with your items",
+  bonus: "the rule's bonus row",
+  fit: "the rule's build fit row",
+  beats: "the rule's enhanced beats row",
 };
 /** The context inputs by name, in the order of a card's `x`. */
 export const CONTEXT: string[] = [
@@ -257,7 +257,7 @@ export function fitTable(sets: FitSet[], before: number, made: string, log: (s: 
   const full = fit(sets, best('y1'), true);
   const perCard = fit(sets, best('perCard'), false);
   const shuffles = seeds.map((seed) => fit(shuffled(sets, seed), full.l2, true));
-  for (const [name, m] of [['0.5.9', full], ['per-card', perCard], ...shuffles.map((m, i) => [`shuffled (seed ${seeds[i]})`, m])] as [string, Model][]) {
+  for (const [name, m] of [['context', full], ['per-card', perCard], ...shuffles.map((m, i) => [`shuffled (seed ${seeds[i]})`, m])] as [string, Model][]) {
     log(`${name} fit: ${m.iterations} iterations, ${m.converged ? 'converged' : 'not converged'}`);
     if (!m.converged) throw new Error(`the ${name} fit stopped at ${m.iterations} iterations before it converged`);
   }

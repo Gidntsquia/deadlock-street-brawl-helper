@@ -32,8 +32,6 @@ interface DraftRow {
   now: string;
   nowScores: (number | null)[];
 }
-/** A version later than any gated one: the engine as this checkout has it. */
-const CURRENT = '99.0.0';
 export interface Analysis {
   lines: number;
   drafts: DraftRow[];
@@ -84,7 +82,7 @@ function draftRow(l: Line, v: LogValue, load: number, version: string, engine: A
   const reads = readsOf(v);
   const modHasCall = !/^none/.test(String(v.call));
   const app = modHasCall || reads.hero ? engine(reads, version) : null;
-  const cur = reads.hero ? engine(reads, CURRENT) : null;
+  const cur = reads.hero ? engine(reads) : null;
   const modTie = typeof v.tie === 'string' ? v.tie : '';
   return {
     load: Math.max(1, load),
