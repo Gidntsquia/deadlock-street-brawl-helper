@@ -21,6 +21,7 @@ npm, Node 20+, TypeScript run through tsx, tests on `node:test` (`tsx --test`), 
 - `npm run qualifying:meta`: every qualifying player-match of the drafts window into `build/train/qual-meta.jsonl.gz`, with no account id (fetches only the missing badges, then reads offline).
 - `npm run qualifying`: the fits on the Fit sets (old-window matches below the first Test match 149643942) into `build/train/fit-0510.json`; the paired logit is `scripts/train/fit-pairs.ts`, the trees `scripts/train/trees.py` (`uv run --offline --with lightgbm`). About 45 min. `data/fit-059.json` and `data/fit-0510.json` are the shipped tables and are not rewritten by it.
 - `npm run abilities`: reads `build/train/qual-meta.jsonl.gz` and writes `data/ability-orders.json` (per hero the most common 12-point order as five round sets; heroes under 30 matches stay on the model's marking). `slim.ts` packs it; `orderPlan` in `pips.ts` walks it.
+- `LOOP_OUT=<dir> npx tsx scripts/judge-capture.ts`: the code judge's input; each `src/draft/*.ts` into its own folder under `<dir>`, lines numbered, at most 60,000 characters a file (the judge drops the rest).
 - `npm run install:direct`, `npm run uninstall`: copy or remove the vpk in the game's addons folder. The user installs builds himself; agents do not start the game or install.
 
 ## How the call works
