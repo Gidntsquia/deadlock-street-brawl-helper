@@ -18,7 +18,6 @@
     "lint": "oxlint --deny-warnings",
     "format": "prettier --check .",
     "test": "tsx --test scripts/__tests__/*.test.ts src/draft/__tests__/*.test.ts",
-    "heldout": "tsx scripts/heldout.ts",
     "train:fetch": "tsx scripts/train/fetch.ts",
     "drafts:fetch": "tsx scripts/train/drafts-fetch.ts",
     "drafts:read": "tsx scripts/train/drafts-read.ts",

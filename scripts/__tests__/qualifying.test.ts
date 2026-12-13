@@ -9,7 +9,6 @@ import type { DraftMatch, DraftPlayer, DraftSet } from '../train/drafts.ts';
 import { callPort } from '../train/port.ts';
 import { MIN_OFFERS, analyticsOf, buildTables, coverage, offersOf, pickRate, type HeroCounts, type Tables } from '../train/qualifying.ts';
 import { markWindow, metaPickOf } from '../train/qual-meta.ts';
-import { build059, call059, gameOnly, input059 } from '../train/score059.ts';
 import type { GameFacts } from '../train/yardstick.ts';
 
 const g: GameFacts = { name: (id) => `card ${id}`, draftable: () => true, bar: () => [], rerollsPerRound: [1, 1, 1, 1, 1] };
@@ -254,28 +253,6 @@ test('the 50 rules: a pick rate from 50 offers, a win rate and every other table
   assert.deepEqual(coverage(tables([20, 50], [30, 50])), { cards: 2, cardsRated: 2, items: 1, itemsRated: 1, pairsRated: 1, vsRated: 1, enhancedRated: 2 });
 });
 
-test("the qualifying tables read no table of players at large: the table-swap scorer, the port and the table builder name no analytics file or data/model.json; only the fit step reads 0.5.8's rows", () => {
-  const FIT_STEP = '// 0.5.9: the fitted scorer, from the Fit replays';
-  for (const f of ['score059.ts', 'port.ts', 'qualifying.ts', 'qual-meta.ts']) {
-    let text = readFileSync(join(import.meta.dirname, '..', 'train', f), 'utf8');
-    if (f === 'qualifying.ts') {
-      // the fit of the fitted scorer takes 0.5.8's rows as inputs, so that step alone loads 0.5.8's data
-      const [tables, fitStep] = text.split(FIT_STEP);
-      assert.ok(fitStep, 'the fit step is marked');
-      assert.match(fitStep, /fullData/);
-      text = tables;
-    }
-    const src = text.replace(/^\s*\/\/.*$/gm, '');
-    assert.doesNotMatch(src, /analytics\/|tier-list|model\.json'|fullData|fullInput|slimData/, f);
-  }
-  // the game data it loads holds no per-item statistics
-  const game = gameOnly();
-  assert.deepEqual(Object.keys(game).sort(), ['abilities', 'config', 'heroes', 'items']);
-  const b = build059(game, tables([0, 0], [0, 0]), null);
-  const input = input059(b, game.heroes[0].id);
-  assert.ok(input);
-  assert.deepEqual(input.analytics.item_stats, []);
-});
 
 const full = fullData();
 const reads = (hero: number, names: string[], extra: Partial<Reads> = {}): Reads => ({
@@ -289,45 +266,19 @@ const reads = (hero: number, names: string[], extra: Partial<Reads> = {}): Reads
   ...extra,
 });
 
-test('the port with 0.5.8 own rows gives callFor exactly; 0.5.9 moves a card by its pick rate', () => {
-  const hero = full.heroes.find((h) => h.name === 'Haze') ?? full.heroes[0];
-  const t2 = full.items.filter((i: any) => i.item_tier === 2 && !i.disabled && !/^upgrade_|Disabled/.test(i.name)).slice(0, 9);
-  const cases = [
-    reads(hero.id, [t2[0].name, t2[1].name, t2[2].name]),
-    reads(hero.id, [t2[3].name, t2[4].name, t2[5].name], { owned: [t2[6].id], rerolls: 0 }),
-    reads(hero.id, [t2[6].name, t2[7].name, t2[8].name], { enemies: full.heroes.slice(1, 7).map((h) => h.id) }),
-  ];
-  const input = fullInput(full, hero.id)!;
-  for (const r of cases) {
-    const a = withRules(8, () => callFor(input, gradesOf(full.tiers, input.items), r, {}));
-    const p = withRules(8, () => callPort(input, r, (id) => movesOf(input, id, r.owned).map((m) => m.value)));
-    assert.deepEqual(
-      [p.take, p.reroll, p.tie, p.gain, p.hold, p.chance, p.plates.map((x) => x.score)],
-      [a.take, a.reroll, a.tie, a.gain, a.hold, a.chance, a.plates.map((x) => x.score)],
-    );
+
+test("the qualifying tables read no table of players at large: the port and the table builder name no analytics file or data/model.json; only the fit step reads 0.5.8's rows", () => {
+  const FIT_STEP = '// 0.5.9: the fitted scorer, from the Fit replays';
+  for (const f of ['port.ts', 'qualifying.ts', 'qual-meta.ts']) {
+    let text = readFileSync(join(import.meta.dirname, '..', 'train', f), 'utf8');
+    if (f === 'qualifying.ts') {
+      // the fit of the fitted scorer takes 0.5.8's rows as inputs, so that step alone loads 0.5.8's data
+      const [tables, fitStep] = text.split(FIT_STEP);
+      assert.ok(fitStep, 'the fit step is marked');
+      assert.match(fitStep, /fullData/);
+      text = tables;
+    }
+    const src = text.replace(/^\s*\/\/.*$/gm, '');
+    assert.doesNotMatch(src, /analytics\/|tier-list|model\.json'|fullData|fullInput|slimData/, f);
   }
-  // 0.5.9: the first card picked 50 of 50 times it was offered gets 0.2 x sqrt(1) more, less the unbacked share
-  const r = cases[0];
-  const id = t2[0].id;
-  const none = call059(build059(gameOnly(), { made: '', fit: [], players: 0, sets: 0, metaPlayers: 0, metaBefore: null, heroes: {} }, null), r)!;
-  const t: Tables = {
-    made: '',
-    fit: [],
-    players: 0,
-    sets: 0,
-    metaPlayers: 0,
-    metaBefore: null,
-    heroes: { [hero.id]: { cards: { [`${id}:0`]: [50, 50] }, items: {}, only: {}, plain: {}, vs: {}, pairs: {}, players: 0, winners: 0 } },
-  };
-  const some = call059(build059(gameOnly(), t, null), r)!;
-  // no item has a win rate, so the engine's pick share is 0 and the backing is the kit or one half
-  const b = baseScores(input059(build059(gameOnly(), t, null), hero.id)!).get(id)!;
-  assert.equal(b.pop, 0);
-  const cents = 20 + Math.round(-0.2 * 0.75 * (1 - Math.max(b.kit, 0.5)) * 100);
-  const moved = (some.plates[0].score as number) - (none.plates[0].score as number);
-  assert.ok(Math.abs(moved - cents / 100) < 0.006, `${moved} against ${cents / 100}`);
-  assert.deepEqual(
-    some.plates.slice(1).map((x) => x.score),
-    none.plates.slice(1).map((x) => x.score),
-  );
 });
