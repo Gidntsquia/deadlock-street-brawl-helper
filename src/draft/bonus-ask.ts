@@ -3,8 +3,7 @@
 // (`watchBonusTip`), or by opening that tooltip unseen (`askBonus`).
 import { bonusFromTip, bonusTarget } from './bonus.ts';
 import { ATTR } from './hud.ts';
-import { imageSrcOf, itemByName } from './items.ts';
-import { fail, find, has, hoverStyle, hudAttr, say, setHudAttr, tryGet } from './panel.ts';
+import { fail, find, has, hoverStyle, hudAttr, say, setHudAttr } from './panel.ts';
 import { items } from './shipped.ts';
 import { state } from './state.ts';
 import type { BonusRead } from './types.ts';
@@ -117,19 +116,15 @@ export function askBonus(cards: Panel[], names: string[], key: string, owned: nu
 }
 
 /**
- * A card's bonus items for the call: one entry per `hasBonusN` class. The name is the game's own where it hands a
- * script an item's name (none has been seen), else the one the tooltip gave; with neither the score uses the average
- * of the items the bonus can be.
+ * A card's bonus items for the call: one entry per `hasBonusN` class, named by the tooltip once it was read; an unnamed
+ * one is scored as the average of the items the bonus can be.
  */
 export function bonusRead(card: Panel, key: string, slot: number): BonusRead[] | undefined {
   const out: BonusRead[] = [];
   for (const n of [1, 2]) {
     if (!has(card, `hasBonus${n}`)) continue;
     const img = find(card, `BonusItem${n}`);
-    const loc = tryGet(() => $.Localize(`{s:bonus_mod_name_${n}}`, card));
-    const own = typeof loc === 'string' && !/[{}#]/.test(loc) && itemByName(items, loc.trim()) ? loc.trim() : '';
-    const src = imageSrcOf(img);
-    out.push({ name: own || tipsOf(key, slot)[out.length] || '', active: has(img, 'isActiveItem'), src: src || undefined });
+    out.push({ name: tipsOf(key, slot)[out.length] || '', active: has(img, 'isActiveItem') });
   }
   return out.length ? out : undefined;
 }

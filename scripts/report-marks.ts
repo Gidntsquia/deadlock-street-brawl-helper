@@ -4,7 +4,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { baseScores } from '@app/src/brawl/engine';
-import { type AnyItem, itemByImage } from '../src/draft/items.ts';
 import { POPULARITY_WEIGHT, UNBACKED_SHARE, unbackedPopularity, withPopularity } from '../src/draft/scoring.ts';
 import { ROOT } from './lib.ts';
 import { fullInput, type FullData } from './slim.ts';
@@ -71,11 +70,10 @@ interface Tally {
 }
 
 /** A bonus picture's item per card: a redraw of the same draft counts too, as the tooltip names a bonus item only once the cursor is on it. */
-function readBonus(out: MarkExtras, v: LogValue, images: Record<string, number[]>, items: AnyItem[]): void {
+function readBonus(out: MarkExtras, v: LogValue): void {
   (v.cards ?? []).forEach((c, i) =>
     (c.bonus ?? []).forEach((b, k) => {
-      const it = b.src ? itemByImage(images, items, b.src) : null;
-      const name = it ? it.name : b.name || 'not read';
+      const name = b.name || 'not read';
       const row = out.bonus.find((x) => x.draft === v.draft && x.slot === i + 1 && x.n === k + 1);
       if (!row) out.bonus.push({ draft: v.draft, slot: i + 1, n: k + 1, name });
       else if (row.name === 'not read') row.name = name;
@@ -121,7 +119,7 @@ function readPerf(v: LogValue, at: number | null, t: Tally): void {
   }
 }
 
-export function markExtras(lines: Line[], images: Record<string, number[]>, items: AnyItem[]): MarkExtras {
+export function markExtras(lines: Line[]): MarkExtras {
   const out: MarkExtras = { bonus: [], marked: 0, buyable: 0, buyableBy: 'none marked', bought: 0, boughtMarked: 0, idle: null };
   const t: Tally = {
     byClass: 0,
@@ -142,7 +140,7 @@ export function markExtras(lines: Line[], images: Record<string, number[]>, item
       continue;
     }
     if (!v) continue;
-    if (l.kind === 'draft' && Array.isArray(v.cards)) readBonus(out, v, images, items);
+    if (l.kind === 'draft' && Array.isArray(v.cards)) readBonus(out, v);
     else if (l.kind === 'pips' && Array.isArray(v.where) && Array.isArray(v.want) && !v.retry && !t.counted.has(v.draft)) readPips(out, v, v.where, t);
     else if (l.kind === 'ability') {
       out.bought++;

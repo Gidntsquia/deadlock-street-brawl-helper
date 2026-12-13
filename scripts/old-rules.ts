@@ -130,7 +130,7 @@ function earlyRuleCall(rules: 5 | 6 | 7, input: BrawlInput, grades: Map<number, 
     const winCents = rules === 7 ? belowAverageRow(input, p, ro, parts) : 0;
     p.rows = rowTexts(parts);
     const lackCents = unbackedRow(input, p, ro);
-    const cands = addBonus(d, p, ro, extras.images);
+    const cands = addBonus(d, p, ro);
     finishPlate(p, fit, cands);
     if (winCents || lackCents || p.bonus) moved = true;
     pool.set(p, ro.score - ro.parts.synergy - ro.parts.counter - ro.parts.upgrade + (p.bonus ?? 0) - lackCents / 100 + winCents / 100);

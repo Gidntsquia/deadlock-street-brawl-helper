@@ -8,7 +8,6 @@ import type { BrawlAnalytics, BrawlConfig, BrawlInput } from '@app/src/brawl/typ
 import type { ClassRow, Packed, SlimData, SlimHeroStats } from '../src/draft/data.ts';
 import type { ImbueFile } from './fetch-imbue.ts';
 import type { PackedFit } from '../src/draft/fitted.ts';
-import { imageKey } from '../src/draft/items.ts';
 import { APP, EXTRACTED, ROOT, VERSION } from './lib.ts';
 
 type Row = { item_id: number; wins: number; matches: number };
@@ -27,27 +26,6 @@ export function cssClasses(vdata: string): Map<string, string> {
     }
     const cls = /^\t\tm_strCSSClass = "([^"]*)"/.exec(line);
     if (cls && key) out.set(key, cls[1]);
-  }
-  return out;
-}
-
-/** Picture key (imageKey of m_strAbilityImage, e.g. `mods_weapon/ricochet`) -> item ids that use it, for every item. */
-export function imageIds(items: { id: number; class_name: string }[], vdata: string): Record<string, number[]> {
-  const byClass = new Map<string, string>();
-  let key = '';
-  for (const line of vdata.split('\n')) {
-    const top = /^\t([A-Za-z0-9_]+) = *$/.exec(line.replace(/\r$/, ''));
-    if (top) {
-      key = top[1];
-      continue;
-    }
-    const img = /^\t\tm_strAbilityImage = (?:panorama:)?"([^"]*)"/.exec(line);
-    if (img && key) byClass.set(key, imageKey(img[1]));
-  }
-  const out: Record<string, number[]> = {};
-  for (const i of items) {
-    const k = byClass.get(i.class_name);
-    if (k) (out[k] ??= []).push(i.id);
   }
   return out;
 }
@@ -279,10 +257,6 @@ export function slimData(full: FullData = fullData(), vdata?: string, imbue: Imb
     stats,
     classes: classRows(full.items, cssClasses(vdata)),
     ...imbueData(full, vdata, imbue),
-    images: imageIds(
-      full.items.filter((i) => !i.disabled && i.item_tier >= 1),
-      vdata,
-    ),
     // the trained file's own version number is read by nothing in the mod and stays out of it
     model: existsSync(MODEL) ? { ...JSON.parse(readFileSync(MODEL, 'utf8')), version: undefined } : null,
     fitted: existsSync(fittedFile()) ? (JSON.parse(readFileSync(fittedFile(), 'utf8')).table as PackedFit) : null,

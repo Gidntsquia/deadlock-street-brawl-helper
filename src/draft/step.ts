@@ -177,7 +177,7 @@ function callOn(hero: number, reads: Reads, named: SlotName[]): { call: Call | n
   if (!hero) return { call: null, line: 'Hero not read' };
   if (!input) return { call: null, line: 'No Street Brawl data for this hero' };
   try {
-    const call = callFor(input, gradesOf(tierData(data), input.items), reads, { model: data.model, images: data.images, fitted });
+    const call = callFor(input, gradesOf(tierData(data), input.items), reads, { model: data.model, fitted });
     // a slot with no name does not stop the call: the line under the cards says which slot is not named
     return { call, line: unnamedLine(named) };
   } catch (e) {

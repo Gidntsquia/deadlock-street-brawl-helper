@@ -15,12 +15,6 @@ interface Panel {
   readonly actuallayoutheight: unknown;
   readonly actualuiscale_x: unknown;
   readonly style: Record<string, string | null>;
-  // an Image panel's source, read by `imageSrcOf`
-  readonly src?: unknown;
-  readonly defaultsrc?: unknown;
-  readonly image?: unknown;
-  GetImage?(): unknown;
-  GetImageSrc?(): unknown;
   FindChildTraverse(id: string): Panel | null;
   BHasClass(cls: string): unknown;
   BHasHoverStyle(): unknown;

@@ -111,10 +111,10 @@ export const rowTexts = (parts: BreakdownRow[]): string[] =>
  * Adds a card's bonus item to its plate (the score stays the rows' sum, so the hover box still adds up to it). Returns
  * the items an unnamed bonus can be, each with what it adds over the average the score counts.
  */
-export function addBonus(d: Draft, p: Plate, ro: Ranked, images: Extras['images']): { name: string; cents: number }[] {
+export function addBonus(d: Draft, p: Plate, ro: Ranked): { name: string; cents: number }[] {
   const bonus = d.r.cards[p.slot - 1].bonus;
   if (!bonus || !bonus.length) return [];
-  const adj = bonusAdjust(d.input, d.r, ro.item, bonus, images);
+  const adj = bonusAdjust(d.input, d.r, ro.item, bonus);
   p.bonus = adj.cents / 100;
   (p.nums as Record<RowKey, number>).bonus = p.bonus;
   p.bonusCounted = adj.rows.some((row) => !/not counted/.test(row.label));
@@ -303,7 +303,7 @@ export function ruleCall(input: BrawlInput, grades: Map<number, string>, r: Read
     const parts = engineRows(p, ro);
     const moved = moveRows(input, p, ro, r.owned, parts);
     p.rows = rowTexts(parts);
-    finishPlate(p, fit, addBonus(d, p, ro, extras.images));
+    finishPlate(p, fit, addBonus(d, p, ro));
     pool.set(p, poolValue(ro, p, moved));
   }
   const rate = d.unsure ? null : shrunkRate(input);

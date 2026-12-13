@@ -1,50 +1,6 @@
 import { itemTiers } from '@app/src/brawl/tierlist';
 import type { BrawlInput } from '@app/src/brawl/types';
 
-/** `file://{images}/upgrades/mods_weapon/ricochet_psd.vtex` or `.../ricochet.psd` -> `mods_weapon/ricochet`; '' when no file name. */
-export function imageKey(src: string): string {
-  const m = /([A-Za-z0-9_]+)\/([A-Za-z0-9_]+?)(?:_psd|_png)?(?:\.[A-Za-z0-9]+)*["')]*\s*$/.exec(String(src || '').replace(/\\/g, '/'));
-  return m ? `${m[1]}/${m[2]}`.toLowerCase() : '';
-}
-
-/** Reads that may give an Image panel's source, tried in this order; the first whose answer names a file wins. */
-const IMAGE_READS: ((p: Panel) => unknown)[] = [
-  (p) => p.GetImage?.(),
-  (p) => p.src,
-  (p) => p.defaultsrc,
-  (p) => p.GetAttributeString('src', ''),
-  (p) => p.style.backgroundImage,
-  (p) => p.GetImageSrc?.(),
-  (p) => p.image,
-];
-/** A bonus picture's source file, or '' when no read names one (the game has given none so far). */
-export function imageSrcOf(img: Panel | null): string {
-  if (!img) return '';
-  for (const read of IMAGE_READS) {
-    let v: unknown;
-    try {
-      v = read(img);
-    } catch (e) {
-      // a read this panel type lacks throws: try the next
-      continue;
-    }
-    const s = v === undefined || v === null || typeof v === 'function' ? '' : String(v);
-    if (imageKey(s)) return s;
-  }
-  return '';
-}
-
-/**
- * The bonus item a picture shows: the items whose shop image is that file (`images`: image key -> item ids), cut to
- * the tier given (the used-up item's tier) when two share the picture. null when none or still more than one.
- */
-export function itemByImage(images: Record<string, number[]>, items: AnyItem[], src: string, tier = 0): AnyItem | null {
-  const ids = images[imageKey(src)] ?? [];
-  let hits = ids.map((id) => items.find((i) => i.id === id)).filter((i): i is AnyItem => !!i && draftable(i));
-  if (hits.length > 1 && tier) hits = hits.filter((i) => i.item_tier === tier);
-  return hits.length === 1 ? hits[0] : null;
-}
-
 export const norm = (s: string): string =>
   String(s || '')
     .toLowerCase()

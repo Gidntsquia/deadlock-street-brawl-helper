@@ -7,7 +7,6 @@ export interface BonusRead {
   /** '' when the game gives a script no name (the item is a picture only). */
   name: string;
   active: boolean;
-  src?: string;
 }
 
 interface CardRead {
@@ -104,7 +103,6 @@ export interface Call {
 export interface Extras {
   fitted?: Fitted | null;
   model?: ModelFile | null;
-  images?: Record<string, number[]> | null;
   /** The repo's data/draw-rules.json when absent. */
   draw?: DrawRules | null;
 }

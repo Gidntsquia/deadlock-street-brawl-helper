@@ -18,7 +18,7 @@ import { inputFor, tierData } from '../data.ts';
 const full = fullData();
 const slim = slimData(full);
 /** What the game hands the call: the build-fit model and the item pictures. */
-const opts = { model: slim.model, images: slim.images };
+const opts = { model: slim.model };
 
 /** Draft 16 of logs/console-2026-12-08-2328.log as the mod read it when the set opened (Solomon, round 5, choice 2). */
 const SOLOMON_DRAFT: Reads = {

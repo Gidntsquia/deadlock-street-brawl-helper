@@ -265,9 +265,7 @@ function appCall(reads: Reads): Call | null {
   const input = fullInput(full, reads.hero);
   // as the game runs it: with the build-fit model and the item pictures
   slim ??= slimData(full);
-  return input
-    ? callFor(input, gradesOf(full.tiers, input.items), reads, { model: slim.model, images: slim.images, fitted: slim.fitted ? unpackFit(slim.fitted) : null })
-    : null;
+  return input ? callFor(input, gradesOf(full.tiers, input.items), reads, { model: slim.model, fitted: slim.fitted ? unpackFit(slim.fitted) : null }) : null;
 }
 /** Each card's category for the glow colour, from the item's slot type. */
 function slotsOf(reads: Reads): string[] {

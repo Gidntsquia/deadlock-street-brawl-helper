@@ -3,7 +3,7 @@
 import { pipsLog } from './display.ts';
 import { seqOf } from './hud.ts';
 import { abilityToken, modelHasAbilities, nextChances, type Token } from './model.ts';
-import { absPos, fail, find, has, kids, parentOf, place, round1, say, setClass, setText, tryGet, uiScale } from './panel.ts';
+import { absPos, fail, find, has, kids, place, round1, say, setClass, setText, tryGet, uiScale } from './panel.ts';
 import { costLabel, pipBought, pipSlots, pipStates, readPips, sigOf } from './pip-find.ts';
 import { orderPlan, PILL_COST, pipPlan, type PipState } from './pips.ts';
 import { lostPanels, ui } from './plates.ts';
@@ -27,35 +27,8 @@ const PIP_STYLE: [string, string][] = [
   ['zIndex', '50'],
   ['opacity', '1'],
 ];
-/** Game classes a pill or its ability may carry while it can be bought: logged so the look that hid a mark gets a name. */
-const UPGRADE_CLS = [
-  'canAffordUpgrade',
-  'canUnlock',
-  'canUpgrade',
-  'CanUpgrade',
-  'can_upgrade',
-  'canAfford',
-  'CanAfford',
-  'upgradeAvailable',
-  'UpgradeAvailable',
-  'canLevelUp',
-  'CanLevelUp',
-  'available',
-  'Available',
-  'purchasable',
-  'canPurchase',
-  'CanPurchase',
-  'highlight',
-  'Highlight',
-  'pulse',
-  'active',
-  'unlockable',
-  'Unlockable',
-  'nextUpgrade',
-  'NextUpgrade',
-  'hasPoints',
-  'HasPoints',
-];
+/** The classes the game puts on a pill that can be bought; logged on each mark so the report counts the marks the game agreed with. */
+const UPGRADE_CLS = ['canAffordUpgrade', 'canUnlock'];
 const pipName = (m: { ability: number; tier: number }): string => `${m.ability + 1}:${m.tier}`;
 
 /** Puts the mod's pill over the game's pill (or over its third of the pip column when the pill itself was not found). */
@@ -76,16 +49,7 @@ function placeOver(m: PipMark): boolean {
  * over the pill's own fill and edge: it is hidden on a marked pill so the mark shows.
  */
 const flashOf = (box: Panel | null): Panel | null => kids(box).find((k) => has(k, 'upgradeReadyFlash')) ?? null;
-function upgradeCls(m: PipMark): string {
-  const out: string[] = [];
-  let q = m.box;
-  for (let up = 0; up < 5 && q; up++) {
-    for (const c of UPGRADE_CLS) if (has(q, c)) out.push(`${up}.${c}`);
-    q = parentOf(q);
-  }
-  for (const k of kids(m.box)) for (const c of UPGRADE_CLS) if (has(k, c)) out.push(`k.${c}`);
-  return out.join(' ');
-}
+const upgradeCls = (m: PipMark): string => UPGRADE_CLS.filter((c) => has(m.box, c)).join(' ');
 function unmark(m: PipMark): void {
   if (m.how === 'overlay') return setClass(m.over, 'SbhOn', false);
   const { box, label } = m;

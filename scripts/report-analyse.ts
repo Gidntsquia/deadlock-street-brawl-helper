@@ -1,7 +1,7 @@
 // What the report finds in a log: every logged draft beside what the app's engine says for it, the picks, the owned
 // slots and the imbue suggestions.
 import { readsOf } from './report-choices.ts';
-import { appEngine, imageSource, imbueLookup, type AppCall, type ImageSource, type ImbueLookup, type ImbueRow } from './report-engine.ts';
+import { appEngine, imbueLookup, type AppCall, type ImbueLookup, type ImbueRow } from './report-engine.ts';
 import type { Line, LogValue } from './report-log.ts';
 import { markExtras, type MarkExtras } from './report-marks.ts';
 
@@ -169,7 +169,7 @@ function takeLine(a: Analysis, w: Walk, l: Line, v: LogValue, deps: { engine: Ap
   }
 }
 
-export function analyse(lines: Line[], engine: AppCall = appEngine, lookup: ImbueLookup = imbueLookup, pictures: ImageSource = imageSource): Analysis {
+export function analyse(lines: Line[], engine: AppCall = appEngine, lookup: ImbueLookup = imbueLookup): Analysis {
   const a: Analysis = {
     lines: lines.length,
     drafts: [],
@@ -195,9 +195,6 @@ export function analyse(lines: Line[], engine: AppCall = appEngine, lookup: Imbu
     if (l.value) takeLine(a, w, l, l.value, { engine, lookup });
   }
   a.slots = [...w.slots.values()];
-  if (lines.some((l) => l.kind === 'draft' || l.kind === 'pips' || l.kind === 'perf')) {
-    const p = pictures();
-    a.extra = markExtras(lines, p.images, p.items);
-  }
+  if (lines.some((l) => l.kind === 'draft' || l.kind === 'pips' || l.kind === 'perf')) a.extra = markExtras(lines);
   return a;
 }

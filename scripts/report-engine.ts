@@ -25,8 +25,8 @@ let plainFit: Fitted | null | undefined;
 let fitNow: Fitted | null | undefined;
 
 /**
- * Load the data from the committed files alone, with no extracted game files: the class table and the shop pictures
- * stay empty, so only drafts with no pictured bonus item are called as the mod calls them.
+ * Load the data from the committed files alone, with no extracted game files: the class table stays empty, which no
+ * call reads.
  */
 export function loadCommittedOnly(): void {
   full ??= fullData();
@@ -63,10 +63,9 @@ type Input = NonNullable<ReturnType<typeof fullInput>>;
 
 /** The log's version picks the rules it ran under: each rules number added its own rows, then the fitted table. */
 function callAtVersion(input: Input, grades: Map<number, string>, reads: Reads, version: string | undefined) {
-  const { slim: s } = loaded();
   const v5 = /^0\.5\.(\d+)/.exec(String(version));
   const minor = v5 ? Number(v5[1]) : 99;
-  const extras = { model: modelFile(), images: s.images, fitted: minor < 9 ? null : shipped(minor === 9 ? 9 : 10) };
+  const extras = { model: modelFile(), fitted: minor < 9 ? null : shipped(minor === 9 ? 9 : 10) };
   // later builds only changed the display, so a log is replayed under the rules of the build that wrote it
   const rules = Math.min(CURRENT_RULES, Math.max(5, minor)) as Rules;
   const run = () => callForAs(rules, input, grades, reads, extras);
@@ -95,10 +94,10 @@ export const appEngine: AppCall = (reads, version) => {
 };
 
 function sideOf(reads: Reads): { input: Input; grades: Map<number, string>; extras: Extras } | null {
-  const { full: f, slim: s } = loaded();
+  const { full: f } = loaded();
   const input = fullInput(f, reads.hero);
   if (!input) return null;
-  return { input, grades: gradesOf(f.tiers, input.items), extras: { model: modelFile(), images: s.images } };
+  return { input, grades: gradesOf(f.tiers, input.items), extras: { model: modelFile() } };
 }
 /** A draft under any of the replayable rules, with this checkout's data, model, pictures and fitted table. */
 export const callAs: CallAs = (reads: Reads, rules: Rules): Call | null => {
@@ -133,13 +132,6 @@ export const imbueLookup: ImbueLookup = (hero, item) => {
   return imbueStats(s.imbue[String(hero)]?.[String(it.id)])
     .map((r) => ({ bar: r.bar, ability: name(r.bar), matches: r.matches, wins: r.wins }))
     .sort((x, y) => x.bar - y.bar);
-};
-
-/** Pictures and items for naming bonus pictures; lazy, since it needs the extracted vdata. */
-export type ImageSource = () => { images: Record<string, number[]>; items: FullData['items'] };
-export const imageSource: ImageSource = () => {
-  const { full: f, slim: s } = loaded();
-  return { images: s.images, items: f.items };
 };
 
 /** The full data, loaded once (the report's Infernus table and gap list read it). */

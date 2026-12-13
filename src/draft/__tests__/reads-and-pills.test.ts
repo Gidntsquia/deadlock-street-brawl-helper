@@ -5,10 +5,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { BRAWL_WEIGHTS } from '@app/src/brawl/engine';
 import { INFERNUS, advisedRanks, currentRanks } from '../../../scripts/report-marks.ts';
-import { fullData, imageIds, slimData } from '../../../scripts/slim.ts';
+import { fullData, slimData } from '../../../scripts/slim.ts';
 import { bonusFromTip, bonusTarget } from '../bonus.ts';
 import { callFor } from '../call.ts';
-import { gradesOf, imageKey, imageSrcOf, itemByName } from '../items.ts';
+import { gradesOf, itemByName } from '../items.ts';
 import { type PipState, pipsToMark } from '../pips.ts';
 import { POPULARITY_WEIGHT, unbackedPopularity, winTable, withPopularity } from '../scoring.ts';
 import type { Reads } from '../types.ts';
@@ -29,21 +29,6 @@ test('the popularity weight is 0.2 in the engine the mod runs', () => {
   assert.equal(BRAWL_WEIGHTS.popularity, 0.2);
 });
 
-test('a picture source names its item by file', () => {
-  for (const src of [
-    'file://{images}/upgrades/mods_weapon/ricochet.psd',
-    's2r://panorama/images/upgrades/mods_weapon/ricochet_psd.vtex',
-    'url("file://{images}/upgrades/mods_weapon/ricochet_psd.vtex")',
-  ])
-    assert.equal(imageKey(src), 'mods_weapon/ricochet', src);
-  const ids = imageIds([{ id: 7, class_name: 'upgrade_test_a' }], VDATA);
-  assert.deepEqual(ids, { 'mods_weapon/ricochet': [7] });
-  // every route is tried; the first one with a file wins
-  const img = { GetImage: () => '', src: '', defaultsrc: 'file://{images}/upgrades/mods_weapon/ricochet.psd', style: {} } as unknown as Panel;
-  assert.equal(imageSrcOf(img), 'file://{images}/upgrades/mods_weapon/ricochet.psd');
-  assert.equal(imageSrcOf(null), '');
-});
-
 // The Leech draft of the 16:06 ET match of 2026-12-07 (hero 66): Leech uses up the owned Spirit Lifesteal.
 const LEECH: Reads = {
   hero: 66,
@@ -59,24 +44,20 @@ const LEECH: Reads = {
   owned: [968099481, 2081037738, 876563814, 2947183272, 3919289022],
 };
 
-test('a bonus picture that reads gives two rows, the bonus by name and the item used up', () => {
+test('a bonus the tooltip named gives two rows, the bonus by name and the item used up', () => {
   const input = inputFor(slim, 66)!;
   const grades = gradesOf(tierData(slim), input.items);
   const lifesteal = itemByName(input.items, 'Spirit Lifesteal')!;
   const speed = itemByName(input.items, 'Enduring Speed')!;
   assert.equal(speed.item_tier, lifesteal.item_tier);
-  const images = { 'mods_vitality/enduring_speed': [speed.id] };
-  const card = (src?: string): Reads => ({ ...LEECH, cards: LEECH.cards.map((c, i) => (i === 1 ? { ...c, bonus: [{ name: '', active: false, src }] } : c)) });
-  const read = callFor(input, grades, card('file://{images}/upgrades/mods_vitality/enduring_speed.psd'), { images }).plates[1];
+  const card = (name: string): Reads => ({ ...LEECH, cards: LEECH.cards.map((c, i) => (i === 1 ? { ...c, bonus: [{ name, active: false }] } : c)) });
+  const read = callFor(input, grades, card('Enduring Speed')).plates[1];
   const rows = read.rows.filter((r) => /^(Bonus|Uses up)/.test(r));
   assert.equal(rows.length, 2, read.rows.join(' | '));
   assert.match(rows[0], /^Bonus Enduring Speed [+−-]\d/);
   assert.match(rows[1], /^Uses up Spirit Lifesteal [−-]\d/);
-  // no picture read: the plain score (the average of the items it can be)
-  const old = callFor(input, grades, card(undefined), { images }).plates[1];
-  const unmatched = callFor(input, grades, card(undefined)).plates[1];
-  assert.equal(old.score, unmatched.score);
-  assert.ok(old.rows.some((r) => /^Bonus, average of/.test(r)));
+  // no name read: the average of the items it can be
+  assert.ok(callFor(input, grades, card('')).plates[1].rows.some((r) => /^Bonus, average of/.test(r)));
 });
 
 const pills = (order: number[]): number[] => order;

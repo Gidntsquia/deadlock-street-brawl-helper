@@ -46,8 +46,6 @@ export interface SlimData {
   imbue: Record<string, Record<string, number[]>>;
   imbueItems: number[];
   imbueNonUlt: number[];
-  /** Picture key -> item ids (abilities.vdata m_strAbilityImage), to name a card's bonus item from its picture. */
-  images: Record<string, number[]>;
   model: ModelFile | null;
   /** Null: the rule call stands. */
   fitted: PackedFit | null;

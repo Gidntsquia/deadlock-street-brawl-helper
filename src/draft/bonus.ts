@@ -1,6 +1,6 @@
 import { adviseDraft } from '@app/src/brawl/engine';
 import type { BrawlInput, Offer } from '@app/src/brawl/types';
-import { type AnyItem, componentsOf, draftable, itemByImage, itemByName } from './items.ts';
+import { type AnyItem, componentsOf, draftable, itemByName } from './items.ts';
 import { type BonusRead, type Reads, setAt } from './types.ts';
 
 /** The bonus picture cannot be read by a script, but the player sees it: with this many items or fewer it can be, the tooltip lists the card's score for each. */
@@ -18,7 +18,7 @@ interface BonusAdjust {
  * worth the bonus item's score less the used-up item's, each scored against the rest of the owned list. An unnamed
  * bonus counts as the average of the items it can be (that tier, not owned; actives only under the active class).
  */
-export function bonusAdjust(input: BrawlInput, r: Reads, item: AnyItem, bonus: BonusRead[], images?: Record<string, number[]> | null): BonusAdjust {
+export function bonusAdjust(input: BrawlInput, r: Reads, item: AnyItem, bonus: BonusRead[]): BonusAdjust {
   const at = setAt(r.choice);
   const comps = componentsOf(input.items, item);
   const ownedItems = r.owned.map((id) => input.items.find((i) => i.id === id)).filter((i): i is AnyItem => !!i);
@@ -36,9 +36,8 @@ export function bonusAdjust(input: BrawlInput, r: Reads, item: AnyItem, bonus: B
   const owned = r.owned.filter((id) => !lost.some((l) => l.id === id));
   // a name counts once, for the used-up item of its own tier
   const tips = bonus.map((b) => (b.name ? itemByName(input.items, b.name) : null)).filter((i): i is AnyItem => !!i);
-  const named = bonus.map((b, k) => {
+  const named = bonus.map((_, k) => {
     if (!lost[k]) return null;
-    if (b.src && images) return itemByImage(images, input.items, b.src, lost[k].item_tier);
     const tip = tips.findIndex((i) => i.item_tier === lost[k].item_tier && i.id !== item.id);
     return tip < 0 ? null : tips.splice(tip, 1)[0];
   });
