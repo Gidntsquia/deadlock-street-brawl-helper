@@ -47,7 +47,13 @@ export interface FitCard {
  * is unread or the rule could not score it.
  */
 export function cardsOf(r: Reads, ruled: Call, info: ItemInfo): FitCard[] | null {
+  return readCards(r, ruled, info)?.cards ?? null;
+}
+
+/** `cardsOf` with each card's item tier beside it, which the paired inputs compare. */
+function readCards(r: Reads, ruled: Call, info: ItemInfo): { cards: FitCard[]; tiers: number[] } | null {
   const out: FitCard[] = [];
+  const tiers: number[] = [];
   for (const p of ruled.plates) {
     const it = p.itemId === null ? null : info(p.itemId);
     const nums = p.nums;
@@ -63,8 +69,9 @@ export function cardsOf(r: Reads, ruled: Call, info: ItemInfo): FitCard[] | null
     at += FIT_TIERS.length * FIT_REROLLS;
     x[at] = r.owned.filter((id) => info(id)?.slot === it.slot).length;
     out.push({ key: `${p.itemId}:${p.enhanced ? 1 : 0}`, x });
+    tiers.push(it.tier);
   }
-  return out.length ? out : null;
+  return out.length ? { cards: out, tiers } : null;
 }
 
 /**
@@ -73,9 +80,9 @@ export function cardsOf(r: Reads, ruled: Call, info: ItemInfo): FitCard[] | null
  * when a card is unread or unscored.
  */
 export function pairedCardsOf(r: Reads, ruled: Call, info: ItemInfo): FitCard[] | null {
-  const base = cardsOf(r, ruled, info);
-  if (!base || base.length !== r.cards.length) return null;
-  const tier = ruled.plates.map((p) => info(p.itemId as number)?.tier ?? 0);
+  const read = readCards(r, ruled, info);
+  if (!read || read.cards.length !== r.cards.length) return null;
+  const { cards: base, tiers: tier } = read;
   const score = ruled.plates.map((p) => p.score);
   if (score.some((v) => v === null)) return null;
   const above = (v: number[], i: number): number => (v.length < 2 ? 0 : v[i] - Math.max(...v.filter((_, j) => j !== i)));

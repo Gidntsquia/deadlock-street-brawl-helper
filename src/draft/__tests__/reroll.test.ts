@@ -7,7 +7,7 @@ import { callAs, parseLog } from '../../../scripts/report.ts';
 import { drawRules } from '../../../scripts/draw-rules.ts';
 import { parseKv3 } from '../../../scripts/kv3text.ts';
 import type { Reads } from '../types.ts';
-import { HOLD_DEALS, deal, redraw, rerollOdds, seeded, type DrawCtx, type DrawRules } from '../draw.ts';
+import { HOLD_DEALS, redraws, rerollOdds, seeded, type DrawCtx, type DrawRules } from '../draw.ts';
 
 /** Draft 15 of logs/console-2026-12-08-2328.log as the mod read it (Solomon, round 5, choice 1, one re-roll left). */
 const DRAFT_15: Reads = {
@@ -113,8 +113,9 @@ test('a re-roll keeps each slot rarity and enhanced state, and leaves out the re
   const owned = [4, 13];
   const rnd = seeded(7);
   const seen = new Set<number>();
-  for (let k = 0; k < 2000; k++) {
-    const out = redraw(CTX, cards, owned, rnd)!;
+  const deals = redraws(CTX, cards, owned, 2000, rnd);
+  assert.equal(deals.length, 2000);
+  for (const out of deals) {
     assert.deepEqual(
       out.map((c) => [c.tier, c.enhanced]),
       cards.map((c) => [c.tier, c.enhanced]),
@@ -166,8 +167,7 @@ test("the re-roll odds are every way the re-roll can come out: a count of the ga
   let above = 0;
   let sum = 0;
   const n = 40000;
-  for (let k = 0; k < n; k++) {
-    const out = redraw(CTX, cards, [5], rnd)!;
+  for (const out of redraws(CTX, cards, [5], n, rnd)) {
     const s = Math.max(...out.map((c) => value(c.id, c.enhanced)));
     sum += s;
     if (s > best) above++;
@@ -184,34 +184,15 @@ test("the re-roll odds are every way the re-roll can come out: a count of the ga
 
 test('a deal never repeats a card within a set and never deals an excluded item', () => {
   const rnd = seeded(3);
-  for (let k = 0; k < 500; k++) {
-    const out = deal(
-      CTX,
-      [
-        { tier: 5, enhanced: false },
-        { tier: 5, enhanced: false },
-        { tier: 5, enhanced: false },
-      ],
-      new Set([14]),
-      rnd,
-    )!;
+  const slot = (id: number) => ({ id, tier: 5, enhanced: false });
+  const deals = redraws(CTX, [slot(14), slot(14), slot(14)], [], 500, rnd);
+  assert.equal(deals.length, 500);
+  for (const out of deals) {
     assert.equal(new Set(out.map((c) => c.id)).size, 3);
     assert.ok(out.every((c) => c.id !== 14 && c.id !== 16));
   }
   // four tier-5 items of weight above 0 left, three slots: fine; two left: nothing to deal
-  assert.equal(
-    deal(
-      CTX,
-      [
-        { tier: 5, enhanced: false },
-        { tier: 5, enhanced: false },
-        { tier: 5, enhanced: false },
-      ],
-      new Set([11, 12, 13]),
-      rnd,
-    ),
-    null,
-  );
+  assert.deepEqual(redraws(CTX, [slot(11), slot(12), slot(13)], [], 1, rnd), []);
 });
 
 test("the table is read from the game's files: rare and enhanced chances per card, buckets, weights, counters and Good items", () => {

@@ -241,25 +241,9 @@ function dealFrom(deck: Deck, slots: Slot[], rnd: () => number): { tier: number;
   return out;
 }
 
-/** One deal of these slots: distinct cards, the `excluded` items left out. Null when a slot has nothing left to deal. */
-export function deal(ctx: DrawCtx, slots: Slot[], excluded: Set<number>, rnd: () => number): Dealt[] | null {
-  const deck = new Deck(ctx, excluded, () => 0);
-  const out = dealFrom(deck, slots, rnd);
-  return out && out.map((d) => ({ id: deck.pool(d.tier).ids[d.i], tier: d.tier, enhanced: d.enhanced }));
-}
-
-/** A re-roll of these cards: each slot's tier (so its rarity) and enhanced state kept, the cards themselves and the owned items left out. */
-export function redraw(ctx: DrawCtx, cards: Dealt[], owned: number[], rnd: () => number): Dealt[] | null {
-  return deal(
-    ctx,
-    cards.map((c) => ({ tier: c.tier, enhanced: c.enhanced })),
-    new Set([...owned, ...cards.map((c) => c.id)]),
-    rnd,
-  );
-}
-
 /**
- * `n` re-rolls of these cards from one deck (the same rules as `redraw`); a deal with an empty slot is left out.
+ * `n` re-rolls of these cards from one deck: each slot's tier (so its rarity) and enhanced state kept, the cards
+ * themselves and the owned items left out. A deal with an empty slot is left out.
  */
 export function redraws(ctx: DrawCtx, cards: Dealt[], owned: number[], n: number, rnd: () => number): Dealt[][] {
   const deck = new Deck(ctx, new Set([...owned, ...cards.map((c) => c.id)]), () => 0);
