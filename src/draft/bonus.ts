@@ -55,8 +55,13 @@ export function bonusAdjust(input: BrawlInput, r: Reads, item: AnyItem, bonus: B
   for (const pool of pools) for (const i of pool) if (!offers.some((o) => o.itemId === i.id)) offers.push({ itemId: i.id, enhanced: false });
   const sets: Offer[][] = [[], [], []];
   sets[at] = offers;
-  const scored = adviseDraft(input, { round: r.round, owned, enemies: r.enemies, sets, rerollsLeft: 0 }).sets[at] ?? [];
-  const scoreOf = (id: number): number => scored.find((x) => x.item.id === id)?.score ?? 0;
+  // the engine scores every offer of every set it is given, so a missing score is a fault, not a zero
+  const scored = adviseDraft(input, { round: r.round, owned, enemies: r.enemies, sets, rerollsLeft: 0 }).sets[at];
+  const scoreOf = (id: number): number => {
+    const x = scored.find((o) => o.item.id === id);
+    if (!x) throw new Error(`bonus: no score for item ${id}`);
+    return x.score;
+  };
   lost.forEach((l, k) => {
     const n = named[k];
     if (n) rows.push({ label: `Bonus ${n.name}`, cents: Math.round(scoreOf(n.id) * 100) });

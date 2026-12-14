@@ -27,14 +27,13 @@ export const TYPE_CLASS: [string, string][] = [
   ['isTech', 'spirit'],
 ];
 
+/** A top-bar player's hero, from the `heroid` property of its CitadelHeroBadge; 0 before the badge has one. */
 function heroIdOf(entry: Panel): number {
   const badge = find(entry, 'HeroBadge');
   if (!badge) return 0;
   const v = tryGet(() => badge.heroid);
   const n = typeof v === 'number' || typeof v === 'string' ? Number(v) : 0;
-  if (n > 0) return n;
-  const a = tryGet(() => badge.GetAttributeInt('heroid', 0));
-  return typeof a === 'number' && a > 0 ? a : 0;
+  return n > 0 ? n : 0;
 }
 function players(teamId: string): Panel[] {
   const team = find(hudPanel('TopBar') || hud(), teamId);

@@ -23,7 +23,6 @@ interface Panel {
   GetChild(i: number): Panel | null;
   GetAttributeString(name: string, fallback: string): unknown;
   SetAttributeString(name: string, value: string): void;
-  GetAttributeInt(name: string, fallback: number): unknown;
   IsValid(): unknown;
   SetPanelEvent(event: string, fn: () => void): void;
 }
