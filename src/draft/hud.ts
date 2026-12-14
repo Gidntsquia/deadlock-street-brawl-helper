@@ -53,7 +53,11 @@ export function enemyHeroes(): number[] {
 }
 
 let roundLabel: Panel | null = null;
-/** The top bar's round label ("ROUND 2"), found once by a short search of the Street Brawl box. */
+/**
+ * The top bar's round label ("ROUND 2"), kept once found. In citadel_hud_top_bar.xml it is a label of the Street Brawl
+ * box with a class but no id, and the logs show its text as both "ROUND n" and "Round n", so the box's labels are
+ * tested for a digit and the class or the word, last label first: the order the logged rounds were read in.
+ */
 export function roundText(): string {
   if (roundLabel) {
     const t = text(roundLabel);
@@ -61,16 +65,12 @@ export function roundText(): string {
   }
   const box = find(hudPanel('TopBar') || hud(), 'StretBrawlContainer');
   if (!box) return '';
-  const stack: Panel[] = [box];
-  let seen = 0;
-  while (stack.length && seen++ < 80) {
-    const p = stack.pop() as Panel;
+  for (const p of kids(box).reverse()) {
     const s = text(p);
     if (/\d/.test(s) && (has(p, 'roundTitle') || /round/i.test(s))) {
       roundLabel = p;
       return s;
     }
-    for (const k of kids(p)) stack.push(k);
   }
   return '';
 }

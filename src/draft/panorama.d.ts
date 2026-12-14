@@ -36,9 +36,7 @@ declare const $: {
   Schedule(seconds: number, fn: () => void): void;
   Localize(token: string, panel: Panel): unknown;
   DispatchEvent(event: string, panel: Panel, name: string): void;
-  MousePosition?(): unknown;
+  MousePosition(): unknown;
 };
-/** Missing from some clients: a read throws, which `tryGet` turns into null. */
-declare const GameUI: { GetCursorPosition(): unknown };
 declare const SBH_VERSION: string;
 declare const SBH_STAMP: string;

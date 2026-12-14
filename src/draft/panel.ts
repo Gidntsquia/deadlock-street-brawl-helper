@@ -61,9 +61,12 @@ export function fail(where: string, e: unknown): void {
   say('error', m);
 }
 
-/** The mouse in screen px, or null when the game offers no call for it (some clients have no GameUI). */
+/**
+ * The mouse in screen px, or null when the call gives nothing usable. `$.MousePosition` is the one cursor call this
+ * script has (Deadlock gives the draft script no `GameUI`); no Valve script calls it, so its result is read as `[x, y]` or `{x, y}`.
+ */
 export function cursor(): [number, number] | null {
-  const c = (tryGet(() => GameUI.GetCursorPosition()) ?? tryGet(() => $.MousePosition?.())) as { [k: string]: unknown } | null;
+  const c = tryGet(() => $.MousePosition()) as { [k: string]: unknown } | null;
   if (!c) return null;
   const x = typeof c[0] === 'number' ? c[0] : c.x;
   const y = typeof c[1] === 'number' ? c[1] : c.y;
