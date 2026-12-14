@@ -105,7 +105,7 @@ function pointRate(hero: number): ((ability: number, tier: number, planned: { ab
   const memo: (number[] | null)[] = [];
   const chances = (planned: { ability: number; tier: number }[]): number[] | null => {
     const n = planned.length;
-    if (memo[n] === undefined) memo[n] = tryGet(() => nextChances(model, hero, [...seq, ...planned.map((x) => abilityToken(x.ability, x.tier))], toks));
+    if (memo[n] === undefined) memo[n] = nextChances(model, hero, [...seq, ...planned.map((x) => abilityToken(x.ability, x.tier))], toks);
     return memo[n];
   };
   if (!chances([])) return null;

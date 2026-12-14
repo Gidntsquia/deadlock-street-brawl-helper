@@ -7,20 +7,6 @@ export interface PipState {
 }
 /** What the three tiers of an ability cost, in ability points. */
 export const PILL_COST = [1, 2, 5];
-/**
- * Every pill the round's points buy, not only the next. The budget is the points handed out so far less what was bought,
- * not what the order spends by now: the order carries a point between rounds, and that point would go unmarked.
- * `rate`, when given, is asked again after each planned pill. `state` null (not read) marks nothing.
- */
-export function pipsToMark(
-  pills: number[] | null,
-  round: number,
-  state: PipState[] | null,
-  rate?: ((ability: number, tier: number, planned: { ability: number; tier: number }[]) => number) | null,
-  ap: readonly number[] = AP_PER_ROUND,
-): { ability: number; tier: number }[] {
-  return pipPlan(pills, round, state, rate, ap).marks.map((m) => ({ ability: m.ability, tier: m.tier }));
-}
 /** The marks with what the `SBH pips` line logs of them. */
 export interface PipPlan {
   owed: number;
@@ -36,6 +22,11 @@ function planStart(state: PipState[], round: number, ap: readonly number[]): Pip
   const shown = state.reduce((a, s, i) => (s.buyable && !s.bought ? Math.max(a, cost(i)) : a), 0);
   return { owed, spent, budget: Math.max(owed - spent, shown), marks: [] };
 }
+/**
+ * Every pill the round's points buy, not only the next. The budget is the points handed out so far less what was bought,
+ * not what the order spends by now: the order carries a point between rounds, and that point would go unmarked.
+ * `rate`, when given, is asked again after each planned pill. `state` null (not read) marks nothing.
+ */
 export function pipPlan(
   pills: number[] | null,
   round: number,
@@ -62,8 +53,8 @@ export function pipPlan(
   return plan;
 }
 
-/** The points Street Brawl has handed out by the end of each round (6, 12, 17, 22, 32). */
-export const AP_SUMS = /* @__PURE__ */ (() => AP_PER_ROUND.map((_, i) => AP_PER_ROUND.slice(0, i + 1).reduce((a, x) => a + x, 0)))();
+/** The points Street Brawl has handed out by the end of each round. */
+export const AP_SUMS = AP_PER_ROUND.map((_, i) => AP_PER_ROUND.slice(0, i + 1).reduce((a, x) => a + x, 0));
 /** A full order of the 12 pills as the round each is bought in: the first whose summed points cover it. Null unless every pill is there once. */
 export function roundsOfOrder(pills: number[], sums: readonly number[] = AP_SUMS): number[] | null {
   if (pills.length !== 12 || new Set(pills).size !== 12 || pills.some((i) => !(i >= 0 && i < 12))) return null;

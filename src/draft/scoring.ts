@@ -3,14 +3,16 @@ import type { BrawlInput } from '@app/src/brawl/types';
 import ITEM_VALUE_FILE from '../../data/item-value.json';
 import { draftable } from './items.ts';
 
-/** The engine's 1.0 counts what players pick over what wins; 0.2 matched the most calls the user played on one match. */
+/** The engine's 1.0 lets pick rate outweigh win rate; 0.2 agreed best with the calls made over one played match. */
 export const POPULARITY_WEIGHT = 0.2;
 BRAWL_WEIGHTS.popularity = POPULARITY_WEIGHT;
 /** Popularity counts in full only when wins or the kit back it, so a universal pick that wins at average does not rank high. */
 export const UNBACKED_SHARE = 0.75;
 let unbackedShare = UNBACKED_SHARE;
-export let buildFit = 0.5;
-/** For the report's replays of builds with other weights; a `share` of 0 turns the unbacked rule off. */
+/** What the build-fit ratings of the three cards add in all: shares summing to 1, times this. The model already learns what players pick, so a larger weight counts popularity twice. */
+const BUILD_FIT_WEIGHT = 0.25;
+export let buildFit = BUILD_FIT_WEIGHT;
+/** For the report's replays of builds with other weights; a `share` of 0 turns the unbacked rule off, and `fit` defaults to the earliest builds' weight. */
 export function withPopularity<T>(w: number, fn: () => T, share = 0, fit = 0.5): T {
   const was = BRAWL_WEIGHTS.popularity;
   const wasShare = unbackedShare;
@@ -44,9 +46,6 @@ function popularityLack(input: BrawlInput): Map<number, number> {
 export function unbackedPopularity(input: BrawlInput, itemId: number): number {
   return BRAWL_WEIGHTS.popularity * unbackedShare * (popularityLack(input).get(itemId) ?? 0);
 }
-/** What the build-fit ratings of the three cards add in all: shares summing to 1, times this. The model already learns what players pick, so a larger weight counts popularity twice. */
-export const BUILD_FIT_WEIGHT = 0.25;
-buildFit = BUILD_FIT_WEIGHT;
 
 /** Matches of prior belief behind an item's win rate on a hero, so an item rarely played there reads as it does elsewhere. */
 export const WIN_PRIOR_MATCHES = 500;
@@ -166,7 +165,7 @@ function itemValuesFrom(f: ItemValueFile): ItemValues {
 }
 /** The shipped item-value table (data/item-value.json; empty when the shipped setting does not use it). */
 const ITEM_VALUES: ItemValueFile = ITEM_VALUE_FILE as ItemValueFile;
-const itemValues: ItemValues | null = itemValuesFrom(ITEM_VALUES);
+const itemValues: ItemValues = itemValuesFrom(ITEM_VALUES);
 /** Matches of prior belief behind the pair row's rate of holding both items: pulled toward the card's own rate. */
 const PAIR_PRIOR_MATCHES = 500;
 const pairCache = new WeakMap<BrawlInput, Map<number, Map<number, number>>>();
@@ -210,7 +209,7 @@ function winParts(input: BrawlInput, itemId: number, s: Scoring = scoring): { ab
   const w = t.rows.get(itemId);
   const bySign = (v: number): { above: number; below: number } => (v < 0 ? { above: 0, below: v } : { above: v, below: 0 });
   if (s.win === 'model') {
-    const pts = itemValues?.[String(input.hero.id)]?.[String(itemId)];
+    const pts = itemValues[String(input.hero.id)]?.[String(itemId)];
     return pts === undefined ? (w ? bySign(0) : null) : bySign(s.perPoint * pts);
   }
   if (!w) return null;

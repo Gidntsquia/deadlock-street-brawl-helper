@@ -9,7 +9,7 @@ import { fullData, slimData } from '../../../scripts/slim.ts';
 import { bonusFromTip, bonusTarget } from '../bonus.ts';
 import { callFor } from '../call.ts';
 import { gradesOf, itemByName } from '../items.ts';
-import { type PipState, pipsToMark } from '../pips.ts';
+import { type PipState, pipPlan } from '../pips.ts';
 import { POPULARITY_WEIGHT, unbackedPopularity, winTable, withPopularity } from '../scoring.ts';
 import type { Reads } from '../types.ts';
 import { inputFor, tierData } from '../data.ts';
@@ -75,26 +75,26 @@ const AP = [2, 3];
 test('the marks are everything the points of the round buy, not only the next purchase', () => {
   // by round 2 the game has handed out 5 points: 1:1, 2:1, 1:2 and 3:1. The game shows only the tier 1 pills as affordable now: 1:2 is
   // marked all the same, since it opens once 1:1 is bought (it was once left out until then)
-  assert.deepEqual(keys(pipsToMark(ORDER, 2, state([], ['1:1', '2:1', '3:1', '4:1']), null, AP)), ['1:1', '2:1', '1:2', '3:1']);
+  assert.deepEqual(keys(pipPlan(ORDER, 2, state([], ['1:1', '2:1', '3:1', '4:1']), null, AP).marks), ['1:1', '2:1', '1:2', '3:1']);
   // the same at the draft, before the game shows any pill as affordable
-  assert.deepEqual(keys(pipsToMark(ORDER, 2, state([], []), null, AP)), ['1:1', '2:1', '1:2', '3:1']);
+  assert.deepEqual(keys(pipPlan(ORDER, 2, state([], []), null, AP).marks), ['1:1', '2:1', '1:2', '3:1']);
   // one point spent out of order (4:1): 4 points left, which buy 1:1, 2:1 and 1:2
-  assert.deepEqual(keys(pipsToMark(ORDER, 2, state(['4:1'], ['1:1', '2:1', '3:1']), null, AP)), ['1:1', '2:1', '1:2']);
+  assert.deepEqual(keys(pipPlan(ORDER, 2, state(['4:1'], ['1:1', '2:1', '3:1']), null, AP).marks), ['1:1', '2:1', '1:2']);
   // a tier is marked only above one bought or marked, and never a pill the points left cannot pay for
-  assert.deepEqual(keys(pipsToMark(ORDER, 2, state(['1:1', '2:1', '3:1'], ['1:2', '2:2']), null, AP)), ['1:2']);
+  assert.deepEqual(keys(pipPlan(ORDER, 2, state(['1:1', '2:1', '3:1'], ['1:2', '2:2']), null, AP).marks), ['1:2']);
   // all owed points spent: nothing, unless the game itself shows a pill as affordable
-  assert.deepEqual(pipsToMark(ORDER, 1, state(['1:1', '2:1'], []), null, AP), []);
-  assert.deepEqual(keys(pipsToMark(ORDER, 1, state(['1:1', '2:1'], ['3:1']), null, AP)), ['3:1']);
+  assert.deepEqual(pipPlan(ORDER, 1, state(['1:1', '2:1'], []), null, AP).marks, []);
+  assert.deepEqual(keys(pipPlan(ORDER, 1, state(['1:1', '2:1'], ['3:1']), null, AP).marks), ['3:1']);
   // pills not read: nothing
-  assert.deepEqual(pipsToMark(ORDER, 2, null), []);
+  assert.deepEqual(pipPlan(ORDER, 2, null).marks, []);
   // the model's order when given: asked again after each planned point, with the plan so far
   const asked: number[] = [];
   const rate = (a: number, _t: number, planned: { ability: number; tier: number }[]): number => {
     asked.push(planned.length);
     return a === 2 ? 1 : 0;
   };
-  assert.deepEqual(keys(pipsToMark(ORDER, 1, state([], ['1:1', '2:1', '3:1']), rate, AP)), ['3:1', '1:1']);
-  assert.deepEqual(keys(pipsToMark(ORDER, 2, state([], []), rate, AP)), ['3:1', '3:2', '1:1', '2:1']);
+  assert.deepEqual(keys(pipPlan(ORDER, 1, state([], ['1:1', '2:1', '3:1']), rate, AP).marks), ['3:1', '1:1']);
+  assert.deepEqual(keys(pipPlan(ORDER, 2, state([], []), rate, AP).marks), ['3:1', '3:2', '1:1', '2:1']);
   assert.ok(asked.includes(0) && asked.includes(1) && asked.includes(3), String(asked));
 });
 
@@ -104,12 +104,12 @@ test('round 2 of the 12/08 22:52 match: all 6 points are marked at the draft, th
   const rate = (a: number, t: number): number => (a === 0 && t === 3 ? 2 : a === 3 ? 1 : 0);
   // an order that buys only 5 points' worth in round 2, as the hero's did
   const order = [1, 1, 2, 1, 1, 3, 3, 3, 4, 3, 4, 5];
-  assert.deepEqual(keys(pipsToMark(order, 2, state(bought, []), rate)), ['1:3', '4:1']);
+  assert.deepEqual(keys(pipPlan(order, 2, state(bought, []), rate).marks), ['1:3', '4:1']);
   // the game's own numbers: 6, 6, 5, 5, 10
-  assert.equal(keys(pipsToMark(order, 1, state([], []), rate)).length >= 3, true);
+  assert.equal(keys(pipPlan(order, 1, state([], []), rate).marks).length >= 3, true);
   // round 3 hands out 5: with 1:3 and 4:1 bought as well, 2:3 takes them all
   const rate3 = (a: number, t: number): number => (a === 1 && t === 3 ? 2 : 0);
-  assert.deepEqual(keys(pipsToMark(order, 3, state([...bought, '1:3', '4:1'], []), rate3)), ['2:3']);
+  assert.deepEqual(keys(pipPlan(order, 3, state([...bought, '1:3', '4:1'], []), rate3).marks), ['2:3']);
 });
 
 test('the tooltip over a bonus picture names the bonus item, and the card is scored with it', () => {

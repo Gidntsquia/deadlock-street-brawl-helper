@@ -123,7 +123,7 @@ export function addBonus(d: Draft, p: Plate, ro: Ranked): { name: string; cents:
   return adj.cands;
 }
 
-/** The build-fit model's chances for the three cards given this match's picks, as shares of BUILD_FIT_WEIGHT; null without a model or picks. */
+/** The build-fit model's chances for the three cards given this match's picks, as shares of `buildFit`; null without a model or picks. */
 export function fitShares(r: Reads, model: ModelFile | null | undefined, plates: Plate[]): number[] | null {
   if (!r.seq || !model) return null;
   const chances = nextChances(

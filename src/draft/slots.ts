@@ -78,17 +78,17 @@ export function unnamedLine(slots: SlotName[]): string {
 
 /** `ROUND 2` -> 2; 0 when it does not read. */
 export const roundOf = (text: string): number => {
-  const m = /(\d+)/.exec(String(text || ''));
+  const m = /(\d+)/.exec(text);
   return m ? Number(m[1]) : 0;
 };
 /** `CHOICE 2 OF 3` -> 2; 0 when it does not read. */
 export const choiceOf = (text: string): number => {
-  const m = /(\d+)\s+OF\s+\d+/i.exec(String(text || ''));
+  const m = /(\d+)\s+OF\s+\d+/i.exec(text);
   return m ? Number(m[1]) : 0;
 };
 /** `1 Re-Roll Remaining` -> 1; a depleted panel -> 0; null when neither reads. */
 export const rerollsOf = (text: string, depleted: boolean): number | null => {
-  const m = /^\s*(\d+)\b/.exec(String(text || ''));
+  const m = /^\s*(\d+)\b/.exec(text);
   if (m) return Number(m[1]);
   return depleted ? 0 : null;
 };

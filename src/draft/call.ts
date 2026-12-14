@@ -97,7 +97,7 @@ function poolNamed(call: Call): Call {
  * The re-roll box's numbers on the cards' scale. `best` is the suggested card's plate score. For
  * `expected` the set is re-rolled REROLL_DEALS times on the game's draw (seeded, so the same every time; each slot keeps
  * its tier and enhanced state, the cards on offer and the owned items left out), every dealt set is scored as a set of
- * its own with one re-roll fewer (the rules' call, then `pairedCardsOf` and `scoreSet`: two inputs depend on the whole set),
+ * its own with one re-roll fewer (the rules' call, then `fitCardsOf` and `scoreSet`: two inputs depend on the whole set),
  * and the highest model scores are averaged. The take, the tie, the re-roll call, the gain, the hold and the chance are
  * not touched.
  */

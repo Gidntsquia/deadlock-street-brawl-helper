@@ -30,7 +30,7 @@ const FIT_REROLLS = 3;
 export const FIT_INPUTS = ROW_KEYS.length + FIT_TIERS.length * FIT_ROUNDS.length + FIT_TIERS.length * FIT_REROLLS + 1;
 
 /** A table with pair terms reads two more inputs: the card's tier and its rule score, each minus the best among the other offered cards. */
-export const PAIRED_FIT_INPUTS = /* @__PURE__ */ (() => FIT_INPUTS + 2)();
+export const PAIRED_FIT_INPUTS = FIT_INPUTS + 2;
 
 /** What the context reads of an item: its tier and its category (weapon, vitality, spirit). */
 export type ItemInfo = (id: number) => { tier: number; slot: string } | null;
@@ -106,7 +106,7 @@ export function scoreSet(m: Fitted, hero: number, cards: FitCard[]): { u: number
 }
 
 const CLOSE_NOTE = 'Close call with ';
-/** The rule call with its cards ordered by the utilities `u`, `p` their fitted probabilities (what `callFitted` returns). */
+/** The rule call with its cards ordered by the utilities `u`, `p` their fitted probabilities */
 export function rankCall(ruled: Call, u: number[], p: number[]): Call {
   const order = u.map((_, i) => i).sort((a, b) => u[b] - u[a] || a - b);
   const [first, second] = order;
@@ -139,7 +139,7 @@ export interface ModelRow {
 }
 export const TIER_INPUTS_END = ROW_KEYS.length + FIT_TIERS.length * FIT_ROUNDS.length + FIT_TIERS.length * FIT_REROLLS;
 /**
- * The fitted table as the mod carries it (data/fit-059.json): `ids` the item ids; `card` a flat list of card number and
+ * The fitted table as the mod carries it (packed by the build from the fit file): `ids` the item ids; `card` a flat list of card number and
  * value; `hero` the same per hero id. A card number is 2 x (index into ids) + 1 for an enhanced copy, written as its
  * step from the one before (the lists are in rising order). Values and `w` are ten-thousandths; `mean` and `sd` are
  * millionths. The fit rounds its table to those steps before it is scored, so the packed table is the scored one.

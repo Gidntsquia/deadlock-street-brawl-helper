@@ -17,8 +17,8 @@ export function drawCtx(input: BrawlInput, enemies: number[], rules: DrawRules =
 function drawValue(
   input: BrawlInput,
   owned: number[],
-  move: (id: number) => number = (id) => scoreMove(input, id, owned),
-  bases = baseScores(input),
+  move: (id: number) => number,
+  bases: ReturnType<typeof baseScores>,
 ): (id: number, enhanced: boolean) => number {
   const actives = owned.filter((id) => input.items.find((i) => i.id === id)?.is_active_item).length;
   return (id, enhanced) => {

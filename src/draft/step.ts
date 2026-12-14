@@ -63,8 +63,7 @@ function warm(hero: number): void {
   const input = inputFor(data, hero);
   if (input) gradesOf(tierData(data), input.items);
   // the hero's letters, worked out once from the fitted table (no letter table is shipped)
-  const fit = fitted;
-  if (input && fit) tryGet(() => heroTiersOf(input, fit));
+  if (input && fitted) heroTiersOf(input, fitted);
   const out: string[] = [];
   for (const id of data.imbueItems) {
     const s = imbueFor(hero, nameOf(id));
@@ -211,7 +210,6 @@ function logDraft(reads: Reads, call: Call | null, line: string, isNew: boolean,
     engineMs: now - t,
   });
 }
-/** Works out the call on the set as it reads now and puts it on screen. */
 /** The set as one step read it: the three cards, their names (`key` joins them), the round label and the hero. */
 interface SetRead {
   cards: Panel[];
@@ -220,6 +218,7 @@ interface SetRead {
   rt: string;
   hero: number;
 }
+/** Works out the call on the set as it reads now and puts it on screen. */
 function advise({ cards, names, key, rt, hero }: SetRead, sig: string, revealed: boolean[]): void {
   const d = state.draft;
   const isNew = !d.shown || d.shown.key !== key;
@@ -253,7 +252,7 @@ function advise({ cards, names, key, rt, hero }: SetRead, sig: string, revealed:
     d.resumeChecked = true;
     if (round > 1) say('resume', { round, named: owned.length, slots: named.length, saved: storedNames(ATTR.names).length });
   }
-  const imbue = cards.map((_, i) => (call && call.plates[i] && hero ? imbueFor(hero, names[i]) : null));
+  const imbue = cards.map((_, i) => (call && call.plates[i] ? imbueFor(hero, names[i]) : null));
   d.shown = { key, sig, call, line, n: d.n, imbue, revealed, owned: reads.owned };
   draw(cards);
   if (isNew) d.plateLogAt = Date.now() + 300;

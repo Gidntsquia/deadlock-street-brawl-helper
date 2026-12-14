@@ -78,7 +78,7 @@ export function winLine(input: BrawlInput, itemId: number): string {
 }
 export const imbueText = (bar: number, ability: string, short: boolean): string => (short || !ability ? `Imbue: ${bar}` : `Imbue: ${bar} ${ability}`);
 
-/** Rough width in layout px of a plate holding these cells (20 px text, 8 px between cells, 10 px padding each side). */
+/** Rough width in layout px of a plate holding these cells (measured on screen: 22 px of padding, about 10.5 px a character, 10 px a cell). */
 export function plateWidth(cells: string[]): number {
   return 22 + cells.filter(Boolean).reduce((w, c) => w + c.length * 10.5 + 10, 0);
 }

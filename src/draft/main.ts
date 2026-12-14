@@ -38,7 +38,7 @@ function tick(): void {
   const { perf } = state.tick;
   if (tryGet(() => ctx.visible) === false) {
     hiddenTick(s);
-    tryGet(() => $.Schedule(HIDDEN_S, tick));
+    $.Schedule(HIDDEN_S, tick);
     return;
   }
   if (state.tick.wasHidden) {
@@ -55,7 +55,7 @@ function tick(): void {
   perf.sum += d;
   if (d > perf.max) perf.max = d;
   if (d >= 8) perf.slow++;
-  tryGet(() => $.Schedule(state.tick.busy ? TICK_S : IDLE_S, tick));
+  $.Schedule(state.tick.busy ? TICK_S : IDLE_S, tick);
 }
 
 say('start', {
