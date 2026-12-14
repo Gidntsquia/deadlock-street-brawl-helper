@@ -63,7 +63,8 @@ export function fail(where: string, e: unknown): void {
 
 /**
  * The mouse in screen px, or null when the call gives nothing usable. `$.MousePosition` is the one cursor call this
- * script has (Deadlock gives the draft script no `GameUI`); no Valve script calls it, so its result is read as `[x, y]` or `{x, y}`.
+ * script has (Deadlock gives the draft script no `GameUI`). The answer comes from the game untyped, so it is checked here:
+ * Panorama hands a point to scripts as a pair or as named fields (this game's `GetPositionWithinWindow` logged `{"x":0,"y":0}`).
  */
 export function cursor(): [number, number] | null {
   const c = tryGet(() => $.MousePosition()) as { [k: string]: unknown } | null;
@@ -87,11 +88,15 @@ export function hud(): Panel {
   hudRoot = p;
   return p;
 }
-/** A panel found once from the HUD root and kept: a search of the whole HUD every tick would cost the game time. */
-const kept = new Map<string, Panel | null>();
+/**
+ * A panel found from the HUD root and kept: a search of the whole HUD every tick would cost the game time. A panel not
+ * there yet is looked for again on the next call, since the game builds parts of the HUD after the draft script loads.
+ */
+const kept = new Map<string, Panel>();
 export function hudPanel(id: string): Panel | null {
-  if (!kept.get(id)) kept.set(id, find(hud(), id));
-  return kept.get(id) ?? null;
+  const p = kept.get(id) ?? find(hud(), id);
+  if (p) kept.set(id, p);
+  return p;
 }
 export const hudAttr = (name: string): string => String(tryGet(() => hud().GetAttributeString(name, '')) ?? '');
 export const setHudAttr = (name: string, value: string): void => void tryGet(() => hud().SetAttributeString(name, value));
