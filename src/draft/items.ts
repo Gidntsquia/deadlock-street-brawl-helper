@@ -1,12 +1,7 @@
 import { itemTiers } from '@app/src/brawl/tierlist';
 import type { BrawlInput } from '@app/src/brawl/types';
 
-export const norm = (s: string): string =>
-  String(s || '')
-    .toLowerCase()
-    .replace(/[‘’`]/g, "'")
-    .replace(/\s+/g, ' ')
-    .trim();
+export const norm = (s: string): string => s.toLowerCase().replace(/[‘’`]/g, "'").replace(/\s+/g, ' ').trim();
 
 export type AnyItem = BrawlInput['items'][number];
 export const draftable = (i: AnyItem): boolean => !i.disabled && i.item_tier >= 1 && !/^upgrade_|Disabled/.test(i.name);
@@ -38,7 +33,7 @@ export function gradesOf(tiers: unknown, items: AnyItem[]): Map<number, string> 
 export function componentsOf(items: AnyItem[], item: AnyItem): Set<string> {
   const out = new Set<string>();
   const stack = [...(item.component_items ?? [])];
-  while (stack.length && out.size < 20) {
+  while (stack.length) {
     const c = stack.pop() as string;
     if (out.has(c)) continue;
     out.add(c);
