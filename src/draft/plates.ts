@@ -241,7 +241,7 @@ export function pollHover(): void {
     if (state.tip.hovered !== want) showTip(want, via);
   } else if (state.tip.hovered && state.tip.via !== 'event') hideTip(state.tip.hovered);
 }
-/** Where the plates, their slots and the cards are on screen, logged once per draft 300 ms after the plates are drawn. */
+/** Where the plates, their slots and the cards are on screen (the report counts the plates placed), logged once per draft 300 ms after the plates are drawn. */
 export function logPlates(cards: Panel[]): void {
   state.draft.plateLogAt = 0;
   const shown = state.draft.shown;
@@ -256,11 +256,6 @@ export function logPlates(cards: Panel[]): void {
       plate: round1(absPos(ui.plate[i])),
       slot: round1(absPos(ui.slot[i])),
       card: round1(absPos(cards[i])),
-      hover: hoverStyle(ui.plate[i]),
-      cardHover: hoverStyle(cards[i]),
-      visible: tryGet(() => ui.plate[i]?.visible),
-      hittest: tryGet(() => ui.plate[i]?.hittest),
-      enabled: tryGet(() => ui.plate[i]?.enabled),
     })),
   });
 }

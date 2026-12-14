@@ -6,8 +6,6 @@ interface Panel {
   readonly paneltype: unknown;
   text: unknown;
   readonly visible: unknown;
-  readonly hittest?: unknown;
-  readonly enabled?: unknown;
   readonly heroid?: unknown;
   readonly actualxoffset: unknown;
   readonly actualyoffset: unknown;
