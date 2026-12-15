@@ -68,7 +68,7 @@ test('the Fit window: matches from the patch on and below the first Test match; 
   assert.ok(!many.fresher.some((d) => d.m === fresh[0].m));
 });
 
-test('the tie margin: the widest margin under which the top card is kept within 2 SE of half the time, and never under the first', () => {
+test('the tie margin: the widest margin bin whose top card is kept within 2 SE of half the time, and never under the first', () => {
   assert.deepEqual(
     sharesUnder([bin(0.1, 400, 200), bin(0.2, 400, 240)]).map((x) => [x.under, x.sets, Math.round(x.share)]),
     [
@@ -77,7 +77,8 @@ test('the tie margin: the widest margin under which the top card is kept within 
     ],
   );
   assert.equal(tieMarginOf([bin(0.1, 400, 196), bin(0.2, 400, 208), bin(0.3, 400, 260), bin(0.4, 400, 260)]), 0.2);
-  assert.equal(tieMarginOf([bin(0.1, 400, 240), bin(0.2, 400, 200)]), 0.1);
+  assert.equal(tieMarginOf([bin(0.1, 400, 240), bin(0.2, 400, 240)]), 0.1);
+  assert.equal(tieMarginOf([bin(0.1, 400, 240), bin(0.2, 400, 200)]), 0.2);
   assert.equal(tieMarginOf([bin(0.1, 0, 0), bin(0.2, 100, 52)]), 0.2);
   assert.equal(tieMarginOf([0.1, 0.2, 0.3, 0.4, 0.5].map((u) => bin(u, 100, 52))), 0.5);
 });

@@ -1,11 +1,10 @@
-import { fork } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Call, Reads } from '../../src/draft/core/types.ts';
 import { ROOT, etStamp } from '../paths.ts';
 import { firstCard, hitOf, type Hit } from './yardstick.ts';
+import { fromWorkers, partOf, servePart, workerCount } from './workers.ts';
 import { DRAFTS, FRESH, gameFactsOf, readDrafts, readsOf, rng, rowsOf, splitAt, type GameFacts, type SetRow } from './sets.ts';
 import type { DraftMatch } from './replays/read-match.ts';
 
@@ -58,45 +57,13 @@ async function shippedCall(): Promise<(reads: Reads) => Call | null> {
   return (await import('../report/replay.ts')).replayCall;
 }
 
-function workerCount(): number {
-  const n = Number(process.env.SBH_WORKERS ?? Math.min(3, availableParallelism() - 1));
-  return Number.isInteger(n) && n > 0 ? n : 0;
-}
-const PART = '--part';
-
-async function workPart(part: number, of: number): Promise<void> {
+async function workPart(at: { part: number; of: number }): Promise<void> {
   const { fullData } = await import('../build/bundle-data.ts');
   const { reads } = testRows(readDrafts(), readDrafts(FRESH), gameFactsOf(fullData()));
   const call = await shippedCall();
-  const send = (msg: unknown): Promise<void> =>
-    new Promise((done) => {
-      if (process.send) process.send(msg, () => done());
-    });
-  for (let i = part; i < reads.length; i += of) {
+  await servePart(at, reads.length, (i) => {
     const r = reads[i];
-    await send({ i, first: r ? firstCard(call(r)) : null });
-  }
-  await send({ done: true });
-  process.exit(0);
-}
-
-function callsFromWorkers(n: number, count: number): Promise<(ReturnType<typeof firstCard> | null)[]> {
-  const out: (ReturnType<typeof firstCard> | null)[] = new Array(count).fill(null);
-  return new Promise((resolve, reject) => {
-    let left = n;
-    for (let part = 0; part < n; part++) {
-      const child = fork(fileURLToPath(import.meta.url), [PART, String(part), String(n)]);
-      let done = false;
-      child.on('message', (msg: { i: number; first: ReturnType<typeof firstCard> } | { done: true }) => {
-        if ('done' in msg) done = true;
-        else out[msg.i] = msg.first;
-      });
-      child.on('error', reject);
-      child.on('exit', (code) => {
-        if (code !== 0 || !done) reject(new Error(`yardstick process ${part} of ${n} stopped with exit ${code} before its last set`));
-        else if (!--left) resolve(out);
-      });
-    }
+    return r ? firstCard(call(r)) : null;
   });
 }
 
@@ -113,7 +80,9 @@ async function main(): Promise<void> {
   const { rows, reads } = testRows(ds, fresh, g);
   const n = workerCount();
   const call = await shippedCall();
-  const firsts = n ? await callsFromWorkers(n, rows.length) : reads.map((r) => (r ? firstCard(call(r)) : null));
+  const firsts = n
+    ? await fromWorkers<ReturnType<typeof firstCard>>(fileURLToPath(import.meta.url), n, rows.length)
+    : reads.map((r) => (r ? firstCard(call(r)) : null));
   const freshIds = new Set(fresh.map((d) => d.m));
   const frozenHits: (Hit & { m: number })[] = [];
   const freshHits: (Hit & { m: number })[] = [];
@@ -139,7 +108,8 @@ export function readYardstick(file = YARDSTICK): Yardstick | null {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  (process.argv[2] === PART ? workPart(Number(process.argv[3]), Number(process.argv[4])) : main()).catch((e: unknown) => {
+  const at = partOf(process.argv.slice(2));
+  (at ? workPart(at) : main()).catch((e: unknown) => {
     console.error(e);
     process.exit(1);
   });

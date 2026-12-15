@@ -73,16 +73,18 @@ export function marginBins(m: Fitted, sets: XSet[]): MarginBin[] {
   return bins;
 }
 
+const shareOf = (under: number, sets: number, top: number): MarginShare => {
+  const p = sets ? top / sets : 0.5;
+  return { under, sets, share: 100 * p, se: sets ? 100 * Math.sqrt((p * (1 - p)) / sets) : 0 };
+};
+export const sharesIn = (bins: MarginBin[]): MarginShare[] => bins.map((b) => shareOf(b.under, b.sets, b.top));
 export function sharesUnder(bins: MarginBin[]): MarginShare[] {
-  return bins.map((b, i) => {
-    const sets = bins.slice(0, i + 1).reduce((a, x) => a + x.sets, 0);
-    const p = sets ? bins.slice(0, i + 1).reduce((a, x) => a + x.top, 0) / sets : 0.5;
-    return { under: b.under, sets, share: 100 * p, se: sets ? 100 * Math.sqrt((p * (1 - p)) / sets) : 0 };
-  });
+  const sum = (i: number, key: 'sets' | 'top'): number => bins.slice(0, i + 1).reduce((a, x) => a + x[key], 0);
+  return bins.map((b, i) => shareOf(b.under, sum(i, 'sets'), sum(i, 'top')));
 }
 
 export function tieMarginOf(bins: MarginBin[]): number {
-  const even = sharesUnder(bins).filter((s) => s.sets > 0 && Math.abs(s.share - 50) <= TIE_SES * s.se);
+  const even = sharesIn(bins).filter((s) => s.sets > 0 && Math.abs(s.share - 50) <= TIE_SES * s.se);
   return even.length ? Math.max(...even.map((s) => s.under)) : TIE_GRID[0];
 }
 
