@@ -111,6 +111,16 @@ function overlay(m: PipMark, used: (Panel | null)[]): boolean {
   setClass(m.over, 'SbhOn', true);
   return true;
 }
+const unplaced = (m: PipMark, pip: string, slot: boolean, column: boolean): Record<string, unknown> => ({
+  pip,
+  slot,
+  column,
+  pill: !!m.box,
+  spare: !!m.over,
+  anchorAt: round1(absPos(m.anchor)),
+  rootAt: round1(absPos(ui.root)),
+});
+const stillOn = (old: PipMark, box: Panel | null, column: Panel | null): boolean => old.box === box && (old.how === 'style' || old.anchor === (box || column));
 function markOne(slots: (Panel | null)[], used: (Panel | null)[], w: Pip): Marked {
   const pip = pipName(w);
   const column = find(slots[w.ability], 'AbilityUpgradePips');
@@ -120,23 +130,14 @@ function markOne(slots: (Panel | null)[], used: (Panel | null)[], w: Pip): Marke
     if (old) unmark(old);
     return { ...marked(pip, null), bought: true };
   }
-  if (old && old.box === box && (old.how === 'style' || old.anchor === (box || column))) return marked(pip, old);
+  if (old && stillOn(old, box, column)) return marked(pip, old);
   if (old) unmark(old);
   const m: PipMark = { ability: w.ability, tier: w.tier, how: 'style', box, label: box ? costLabel(box) : null, over: null, anchor: null };
   const refused = box ? stylePill(m, box) : null;
   if (refused) return marked(pip, m, refused);
   m.anchor = box || column;
   if (overlay(m, used)) return marked(pip, m);
-  const diag = {
-    pip,
-    slot: !!slots[w.ability],
-    column: !!column,
-    pill: !!box,
-    spare: !!m.over,
-    anchorAt: round1(absPos(m.anchor)),
-    rootAt: round1(absPos(ui.root)),
-  };
-  return { ...marked(pip, null), missing: box ? 'style' : 'lookup', diag };
+  return { ...marked(pip, null), missing: box ? 'style' : 'lookup', diag: unplaced(m, pip, !!slots[w.ability], !!column) };
 }
 const whereOf = (m: PipMark): Record<string, unknown> => {
   const shown = m.how === 'style' ? m.box : m.over;

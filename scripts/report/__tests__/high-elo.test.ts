@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import type { Call, Plate, Reads } from '../../../src/draft/core/types.ts';
 import { MAX_HIGH_ELO_SCREENS, highEloScreens, screensMd, tiedNames, PLAN_DRAFTS } from '../high-elo.ts';
-import type { CallAs, Choice } from '../choices.ts';
+import type { Choice, Replay } from '../choices.ts';
 import type { Yardstick } from '../../train/yardstick-full.ts';
 
 const y: Yardstick = {
@@ -50,11 +50,13 @@ const callOf = (r: Reads, scores: number[]): Call => {
     call: `take ${r.cards[best].name}`,
     tie: 0,
     gain: null,
-    hold: null,
     chance: null,
+    best: null,
+    expected: null,
+    deals: null,
   };
 };
-const call: CallAs = (r) => callOf(r, [1.5, 2.304, 2.3]);
+const call: Replay = (r) => callOf(r, [1.5, 2.304, 2.3]);
 const md = (yy: Yardstick | null = y, orders = null) => screensMd(highEloScreens(yy, saved, call, orders), '2026-12-11');
 
 test('the screens: each heading opening with one Answer, no table, the text rules kept', () => {
@@ -77,7 +79,7 @@ test("the first screen: the mod's frozen and fresh rates with SEs; the takes scr
   assert.match(text, /first on 70\.3% of the frozen Test sets and 71\.4% of the fresh ones\./);
   assert.match(text, /Frozen, 12,038 sets of 368 matches: 70\.3% \(SE 0\.4\)\./);
   assert.match(text, /With a close second card counted: 73\.9% \(SE 0\.4\) frozen and 75\.0% \(SE 0\.6\) fresh\./);
-  assert.deepEqual(tiedNames(call(reads(['Spirit Snatch', 'Greater Expansion', 'Spirit Burn']), 14) as Call), ['Greater Expansion', 'Spirit Burn']);
+  assert.deepEqual(tiedNames(call(reads(['Spirit Snatch', 'Greater Expansion', 'Spirit Burn'])) as Call), ['Greater Expansion', 'Spirit Burn']);
   assert.match(text, /Of your 2 logged takes, the mod's call puts your card first on 2\./);
 });
 

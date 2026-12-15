@@ -10,7 +10,18 @@ const madeCall = (ids: number[], scores: (number | null)[], tie = 0, reroll = fa
   scores.forEach((x, k) => {
     if (x !== null && (best < 0 || x > (scores[best] as number))) best = k;
   });
-  return { plates, take: reroll ? 0 : best + 1, reroll, call: reroll ? 're-roll' : `take card ${ids[best]}`, tie, gain: null, hold: null, chance: null };
+  return {
+    plates,
+    take: reroll ? 0 : best + 1,
+    reroll,
+    call: reroll ? 're-roll' : `take card ${ids[best]}`,
+    tie,
+    gain: null,
+    chance: null,
+    best: null,
+    expected: null,
+    deals: null,
+  };
 };
 
 test('a made-up tie for first holding the kept card scores a hit; a card 0.01 behind does not', () => {

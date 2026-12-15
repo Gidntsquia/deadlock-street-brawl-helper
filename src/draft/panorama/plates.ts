@@ -1,3 +1,4 @@
+import type { Call } from '../core/types.ts';
 import { imbueText, plateCells, rerollLines, tipLines } from '../core/plate-text.ts';
 import { cardPanels, TYPE_CLASS } from './hud.ts';
 import { say } from './log.ts';
@@ -86,39 +87,41 @@ function platesTouch(plates: { cx: number; y: number; w: number }[], h: number):
 }
 const tipHeight = (rows: number): number => ROW_H * Math.min(ui.tipRows.length, rows) + 12;
 
+function layCard(b: Box, i: number, o: { x: number; y: number }, pitch: number, call: Call | null): number {
+  const d = Math.round(b.w * CIRCLE);
+  const cx = b.x + (b.w - d) / 2 - o.x;
+  const cy = b.y + (b.h - d) / 2 - o.y;
+  const sw = Math.max(b.w, Math.min(SLOT_W, pitch));
+  place(ui.slot[i], { x: b.x - o.x - Math.round((sw - b.w) / 2), y: Math.round(cy - PLATE_H - 6), w: sw, h: PLATE_H });
+  place(ui.veil[i], { x: Math.round(cx), y: Math.round(cy), w: d, h: d });
+  place(ui.glow[i], { x: Math.round(cx), y: Math.round(cy), w: d, h: d });
+  if (state.tip.hovered === i + 1) {
+    const h = tipHeight(call ? tipLines(call.plates[i]).length : 1);
+    place(ui.tip, { x: b.x - o.x + Math.round((b.w - state.tip.width) / 2), y: Math.round(cy), w: state.tip.width, h });
+  }
+  return b.y + b.h - o.y;
+}
+
+function layReroll(btn: Box, o: { x: number; y: number }, call: Call | null): number {
+  place(ui.rerollSlot, { x: Math.round(btn.x + btn.w / 2 - 200 - o.x), y: btn.y - REROLL_H - 12 - o.y, w: 400, h: REROLL_H });
+  place(ui.rerollGlow, { x: btn.x - o.x, y: btn.y - o.y, w: btn.w, h: btn.h });
+  if (state.tip.hovered === REROLL_SLOT) {
+    const pl = relPos(ui.rerollPlate);
+    const h = tipHeight(rerollLines(call).length);
+    const right = pl && pl.w > 20 ? pl.x + pl.w - o.x : Math.round(btn.x + btn.w / 2 + 200 - o.x);
+    place(ui.tip, { x: Math.round(right + 10), y: btn.y - 12 - o.y - h, w: state.tip.width, h });
+  }
+  return btn.y + btn.h - o.y;
+}
+
 export function layout(cards: Panel[]): void {
   const shown = state.draft.shown;
   if (!shown) return;
   const o = relPos(ui.root) ?? { x: 0, y: 0 };
-  let bottom = 0;
   const pitch = Math.abs(cardBox(cards, 1).x - cardBox(cards, 0).x) || SLOT_W;
-  for (let i = 0; i < 3; i++) {
-    const b = cardBox(cards, i);
-    const d = Math.round(b.w * CIRCLE);
-    const cx = b.x + (b.w - d) / 2 - o.x;
-    const cy = b.y + (b.h - d) / 2 - o.y;
-    const sw = Math.max(b.w, Math.min(SLOT_W, pitch));
-    place(ui.slot[i], { x: b.x - o.x - Math.round((sw - b.w) / 2), y: Math.round(cy - PLATE_H - 6), w: sw, h: PLATE_H });
-    place(ui.veil[i], { x: Math.round(cx), y: Math.round(cy), w: d, h: d });
-    place(ui.glow[i], { x: Math.round(cx), y: Math.round(cy), w: d, h: d });
-    bottom = Math.max(bottom, b.y + b.h - o.y);
-    if (state.tip.hovered === i + 1) {
-      const h = tipHeight(shown.call ? tipLines(shown.call.plates[i]).length : 1);
-      place(ui.tip, { x: b.x - o.x + Math.round((b.w - state.tip.width) / 2), y: Math.round(cy), w: state.tip.width, h });
-    }
-  }
+  let bottom = Math.max(0, ...[0, 1, 2].map((i) => layCard(cardBox(cards, i), i, o, pitch, shown.call)));
   const btn = relPos(find(ctx, 'ReRollButton'));
-  if (btn) {
-    place(ui.rerollSlot, { x: Math.round(btn.x + btn.w / 2 - 200 - o.x), y: btn.y - REROLL_H - 12 - o.y, w: 400, h: REROLL_H });
-    place(ui.rerollGlow, { x: btn.x - o.x, y: btn.y - o.y, w: btn.w, h: btn.h });
-    bottom = Math.max(bottom, btn.y + btn.h - o.y);
-    if (state.tip.hovered === REROLL_SLOT) {
-      const pl = relPos(ui.rerollPlate);
-      const h = tipHeight(rerollLines(shown.call).length);
-      const right = pl && pl.w > 20 ? pl.x + pl.w - o.x : Math.round(btn.x + btn.w / 2 + 200 - o.x);
-      place(ui.tip, { x: Math.round(right + 10), y: btn.y - 12 - o.y - h, w: state.tip.width, h });
-    }
-  }
+  if (btn) bottom = Math.max(bottom, layReroll(btn, o, shown.call));
   const rr = !!shown.call && shown.call.reroll && !!btn && shown.revealed.every(Boolean);
   setClass(ui.rerollSlot, 'SbhOn', rr);
   setClass(ui.rerollGlow, 'SbhOn', rr);

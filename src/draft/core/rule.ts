@@ -78,34 +78,31 @@ function scoredPlate(d: Dealt, base: RuledPlate, ro: Ranked, fit: number | null)
   const m = withMoves(d.input, ro, breakdownRows(ro.parts, ro.score, ro.known, ro.enhancedBonus, ro.enhancedNote));
   const read = d.r.cards[base.slot - 1].bonus;
   const bonus = read?.length ? bonusAdjust(d.input, d.r, ro.item, read) : null;
+  const bonusCents = bonus ? bonus.cents : 0;
   const fitCents = fit === null ? 0 : Math.round(fit * 100);
-  let score = m.cents ? addCents(ro.score, m.cents) : ro.score;
-  if (bonus) score = addCents(score, bonus.cents);
-  if (fit !== null) score = addCents(score, fitCents);
+  const added = [
+    { on: m.cents !== 0, cents: m.cents },
+    { on: bonus !== null, cents: bonusCents },
+    { on: fit !== null, cents: fitCents },
+  ];
+  const score = added.reduce((sum, a) => (a.on ? addCents(sum, a.cents) : sum), ro.score);
+  const bonusRows = bonus ? bonus.rows : [];
   const rows = [
     ...rowTexts(m.parts),
-    ...(bonus?.rows ?? []).map((row) => (UNCOUNTED.test(row.label) ? row.label : `${row.label} ${formatSigned(row.cents)}`)),
+    ...bonusRows.map((row) => (UNCOUNTED.test(row.label) ? row.label : `${row.label} ${formatSigned(row.cents)}`)),
     ...(fit === null ? [] : [`Build fit ${formatSigned(fitCents)}`]),
   ];
   return {
     ...base,
     score,
-    bonus: bonus ? bonus.cents / 100 : null,
-    bonusCounted: !!bonus && bonus.rows.some((row) => !UNCOUNTED.test(row.label)),
+    bonus: bonus ? bonusCents / 100 : null,
+    bonusCounted: bonusRows.some((row) => !UNCOUNTED.test(row.label)),
     rows,
     notes: [
       ...(rows.some((x) => /^Bonus, average/.test(x)) ? ['Hover the bonus picture to count the exact item'] : []),
-      ...(bonus?.cands ?? []).map((c) => `With ${c.name} ${addCents(score, c.cents).toFixed(2)}`),
+      ...(bonus ? bonus.cands : []).map((c) => `With ${c.name} ${addCents(score, c.cents).toFixed(2)}`),
     ],
-    nums: {
-      ...ro.parts,
-      winLift: ro.parts.winLift + m.win,
-      unbacked: m.unbacked,
-      pair: 0,
-      bonus: bonus ? bonus.cents / 100 : 0,
-      fit: fit ?? 0,
-      beats: 0,
-    },
+    nums: { ...ro.parts, winLift: ro.parts.winLift + m.win, unbacked: m.unbacked, pair: 0, bonus: bonusCents / 100, fit: fit ?? 0, beats: 0 },
   };
 }
 

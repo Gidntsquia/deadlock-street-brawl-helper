@@ -1,18 +1,36 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "oxc"],
-  "ignorePatterns": ["vendor", "build", "dist", "extracted", "tools", "report"],
+  "plugins": [
+    "typescript",
+    "oxc",
+    "import"
+  ],
+  "ignorePatterns": [
+    "vendor",
+    "build",
+    "dist",
+    "extracted",
+    "tools",
+    "report"
+  ],
   "rules": {
     "no-unused-vars": [
       "warn",
       {
-        "caughtErrors": "none"
+        "caughtErrors": "none",
+        "ignoreRestSiblings": true
       }
     ],
     "no-empty": "error",
     "no-useless-catch": "error",
-    "max-depth": ["error", 4],
-    "max-params": ["error", 5],
+    "max-depth": [
+      "error",
+      4
+    ],
+    "max-params": [
+      "error",
+      5
+    ],
     "max-lines-per-function": [
       "error",
       {
@@ -22,68 +40,21 @@
       }
     ],
     "typescript/no-explicit-any": "error",
-    "typescript/no-non-null-assertion": "error"
-  },
-  "overrides": [
-    {
-      "files": ["src/**/*.ts"],
-      "rules": {
-        "max-lines": [
-          "error",
-          {
-            "max": 400
-          }
-        ]
+    "typescript/no-non-null-assertion": "error",
+    "complexity": [
+      "error",
+      {
+        "max": 15
       }
-    },
-    {
-      "files": ["scripts/**/*.ts"],
-      "rules": {
-        "max-lines": [
-          "error",
-          {
-            "max": 500
-          }
-        ]
+    ],
+    "import/no-cycle": "error",
+    "max-lines": [
+      "error",
+      {
+        "max": 500,
+        "skipBlankLines": true,
+        "skipComments": true
       }
-    },
-    {
-      "files": ["**/__tests__/**"],
-      "rules": {
-        "max-lines": "off",
-        "max-lines-per-function": "off"
-      }
-    },
-    {
-      "files": ["src/draft/__tests__/reads-and-pills.test.ts"],
-      "rules": {
-        "typescript/no-explicit-any": "off"
-      }
-    },
-    {
-      "files": [
-        "src/draft/__tests__/core.test.ts",
-        "src/draft/__tests__/fitted-table.test.ts",
-        "src/draft/__tests__/hero-letters.test.ts",
-        "src/draft/__tests__/hover-boxes.test.ts",
-        "src/draft/__tests__/madeup.ts",
-        "src/draft/__tests__/reads-and-pills.test.ts",
-        "src/draft/__tests__/reroll-box.test.ts",
-        "src/draft/__tests__/reroll.test.ts",
-        "src/draft/__tests__/rule-call.test.ts",
-        "src/draft/__tests__/scoring.test.ts",
-        "src/draft/__tests__/signs-and-rows.test.ts",
-        "src/draft/draw.ts"
-      ],
-      "rules": {
-        "typescript/no-non-null-assertion": "off"
-      }
-    },
-    {
-      "files": ["src/draft/draw.ts"],
-      "rules": {
-        "max-params": "off"
-      }
-    }
-  ]
+    ]
+  }
 }

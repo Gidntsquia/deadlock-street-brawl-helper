@@ -56,12 +56,8 @@ export function creditSets(sets: DraftSet[], items: Purchase[], offset: number, 
   }
   for (const [t, id] of items) {
     if (!id) continue;
-    let to: DraftSet | null = null;
-    for (const s of sets) {
-      if (!s.o.includes(id)) continue;
-      if (t < s.t0 / rate + offset || t > s.t1 / rate + offset + KEPT_AFTER_S) continue;
-      if (!to || s.t0 > to.t0) to = s;
-    }
+    const open = sets.filter((s) => s.o.includes(id) && t >= s.t0 / rate + offset && t <= s.t1 / rate + offset + KEPT_AFTER_S);
+    const to = open.reduce<DraftSet | null>((last, s) => (!last || s.t0 > last.t0 ? s : last), null);
     if (to) credited.set(to, [...(credited.get(to) ?? []), { id, t }]);
   }
   for (const s of sets) {

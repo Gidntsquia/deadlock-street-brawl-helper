@@ -1,329 +1,166 @@
-import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { BrawlAnalytics } from '@app/src/brawl/types';
-import { FIT_INPUTS } from '../../src/draft/core/fit-table.ts';
+import { type FitCard, packFit, type PackedFit, roundFit, scoreSet, unpackFit } from '../../src/draft/core/fit-table.ts';
+import type { Fitted } from '../../src/draft/core/types.ts';
+import { FIT_TABLE, fullData } from '../build/bundle-data.ts';
 import { ROOT, etStamp } from '../paths.ts';
+import { replayRule } from '../report/replay.ts';
+import { infoOf, tiedTop } from './fit.ts';
+import { fitX, holdOut, MOD_INPUTS, trainable, xSetOf, type XModel, type XSet } from './fit-pairs.ts';
 import type { DraftMatch } from './replays/read-match.ts';
-import type * as X from './fit-pairs.ts';
-import type { XModel } from './fit-pairs.ts';
-import { readMeta, type MetaPick } from './qualifying-players.ts';
-import { cardKey, rowsOf, tokensOf, type GameFacts, type SetRow } from './sets.ts';
+import { gameFactsOf, readWindows, rowsOf } from './sets.ts';
 
-const QUALIFYING = join(ROOT, 'build', 'train', 'qualifying.json');
-const QUAL_SEQS = join(ROOT, 'build', 'train', 'qual-seqs.json');
-const PLAIN_MODEL_BUILD = join(ROOT, 'build', 'train', 'model-059.json');
-export const MIN_OFFERS = 50;
-const MIN_PICKS = 50;
-const MIN_MODEL_ROWS = 50;
+const SHIPPED_BEFORE = join(ROOT, 'build', 'train', 'fit-before.json');
+const L2_GRID = [2, 4, 8, 16];
+const PAIR_SCALES = [0, 0.25, 0.5, 0.75, 1];
+const SCALE_SLACK = 0.1;
+export const TIE_GRID = [0.1, 0.2, 0.3, 0.4, 0.5];
+const TIE_SES = 2;
 
-type WinPicks = [number, number];
-export interface HeroCounts {
-  cards: Record<string, [number, number]>;
-  items: Record<string, WinPicks>;
-  only: Record<string, WinPicks>;
-  plain: Record<string, WinPicks>;
-  vs: Record<string, Record<string, WinPicks>>;
-  pairs: Record<string, WinPicks>;
-  players: number;
-  winners: number;
-}
-export interface Tables {
-  made: string;
-  fit: number[];
-  players: number;
+export interface MarginBin {
+  under: number;
   sets: number;
-  metaPlayers: number;
-  metaBefore: number | null;
-  heroes: Record<string, HeroCounts>;
+  share: number;
+  se: number;
 }
-
-const emptyHero = (): HeroCounts => ({ cards: {}, items: {}, only: {}, plain: {}, vs: {}, pairs: {}, players: 0, winners: 0 });
-const add = (t: Record<string, WinPicks>, k: string, won: boolean): void => {
-  const v = (t[k] ??= [0, 0]);
-  if (won) v[0]++;
-  v[1]++;
-};
-
-function keptCard(r: SetRow): { id: number; enhanced: boolean } | null {
-  return r.kept === null ? null : (r.cards.find((c) => c.id === r.kept) ?? null);
-}
-
-function addPicks(h: HeroCounts, won: boolean, picked: Map<number, boolean>, enemies: number[]): void {
-  const ids = [...picked.keys()].sort((a, b) => a - b);
-  for (const id of ids) {
-    const key = String(id);
-    add(h.items, key, won);
-    add(picked.get(id) ? h.only : h.plain, key, won);
-    for (const e of enemies) add((h.vs[String(e)] ??= {}), key, won);
-  }
-  for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) add(h.pairs, `${ids[a]}:${ids[b]}`, won);
-}
-
-const enhancedBits = (bits: number): boolean => (bits & 2) !== 0;
-
-interface MetaSource {
-  rows: MetaPick[];
-  before: number;
-}
-
-function countOffers(h: HeroCounts, t: Tables, rows: ReturnType<typeof rowsOf>, pi: number): Map<number, boolean> {
-  const picked = new Map<number, boolean>();
-  for (const r of rows) {
-    if (r.p !== pi) continue;
-    t.sets++;
-    const k = keptCard(r);
-    if (k) picked.set(k.id, (picked.get(k.id) ?? false) || k.enhanced);
-    if (!k && r.rer !== 'yes') continue;
-    for (const c of r.cards) {
-      const v = (h.cards[cardKey(c)] ??= [0, 0]);
-      v[1]++;
-      if (c === k) v[0]++;
-    }
-  }
-  return picked;
-}
-
-export function buildTables(ds: DraftMatch[], g: GameFacts, fit: Set<number>, seqs: Record<string, number[][]> = {}, meta?: MetaSource): Tables {
-  const t: Tables = {
-    made: `${etStamp(new Date())} ET`,
-    fit: [...fit].sort((a, b) => a - b),
-    players: 0,
-    sets: 0,
-    metaPlayers: 0,
-    metaBefore: meta?.before ?? null,
-    heroes: {},
-  };
-  const winner = (h: HeroCounts, hero: number, items: [number, number, number, number][]): void => {
-    const seq = tokensOf(
-      g.bar(hero),
-      [...items].sort((a, b) => a[0] - b[0]),
-      g.draftable,
-    );
-    if (seq.length) {
-      (seqs[String(hero)] ??= []).push(seq);
-      h.winners++;
-    }
-  };
-  for (const d of ds) {
-    if (!fit.has(d.m)) continue;
-    const rows = rowsOf(d, g);
-    for (const [pi, p] of d.players.entries()) {
-      if (!p.qual || p.out) continue;
-      const h = (t.heroes[String(p.hero)] ??= emptyHero());
-      t.players++;
-      if (!meta) h.players++;
-      if (!meta && p.won) winner(h, p.hero, p.items);
-      const picked = countOffers(h, t, rows, pi);
-      if (!meta)
-        addPicks(
-          h,
-          p.won,
-          picked,
-          d.players.filter((x) => x.team !== p.team).map((x) => x.hero),
-        );
-    }
-  }
-  const before = meta?.before ?? 0;
-  for (const r of meta?.rows ?? []) {
-    if (r.m >= before) continue;
-    const h = (t.heroes[String(r.h)] ??= emptyHero());
-    h.players++;
-    t.metaPlayers++;
-    if (r.w) winner(h, r.h, r.p);
-    const picked = new Map<number, boolean>();
-    for (const [, id, , bits] of r.p) if (g.draftable(id)) picked.set(id, (picked.get(id) ?? false) || enhancedBits(bits));
-    addPicks(h, r.w === 1, picked, r.e);
-  }
-  return t;
-}
-
-const rowsAt = (t: Record<string, WinPicks>, min = MIN_PICKS): { item_id: number; wins: number; matches: number }[] =>
-  Object.entries(t)
-    .filter(([, [, n]]) => n >= min)
-    .map(([k, [w, n]]) => ({ item_id: Number(k), wins: w, matches: n }));
-
-export function analyticsOf(t: Tables, hero: number): BrawlAnalytics {
-  const h = t.heroes[String(hero)] ?? emptyHero();
-  const stat = (r: { item_id: number; wins: number; matches: number }) => ({
-    ...r,
-    losses: r.matches - r.wins,
-    players: r.matches,
-    avg_buy_time_s: 0,
-    avg_sell_time_s: 0,
-    avg_buy_time_relative: 0,
-    avg_sell_time_relative: 0,
-  });
-  return {
-    hero_id: hero,
-    game_mode: 'street_brawl',
-    item_stats: rowsAt(h.items).map(stat) as BrawlAnalytics['item_stats'],
-    permutation_stats: Object.entries(h.pairs)
-      .filter(([, [, n]]) => n >= MIN_PICKS)
-      .map(([k, [w, n]]) => ({ item_ids: k.split(':').map(Number), wins: w, losses: n - w, matches: n })),
-    vs: Object.fromEntries(
-      Object.entries(h.vs)
-        .map(([e, rows]) => [e, rowsAt(rows)] as const)
-        .filter(([, rows]) => rows.length),
-    ),
-    enhanced_stats: { only: rowsAt(h.only), plain: rowsAt(h.plain), pooled_only: [], pooled_plain: [] },
-  };
-}
-
-export function pickRate(t: Tables, hero: number, c: { id: number; enhanced: boolean }): number | null {
-  const v = t.heroes[String(hero)]?.cards[cardKey(c)];
-  return v && v[1] >= MIN_OFFERS ? v[0] / v[1] : null;
-}
-export const offersOf = (t: Tables, hero: number, c: { id: number; enhanced: boolean }): number => t.heroes[String(hero)]?.cards[cardKey(c)]?.[1] ?? 0;
-
-export function coverage(t: Tables): {
-  cards: number;
-  cardsRated: number;
-  items: number;
-  itemsRated: number;
-  pairsRated: number;
-  vsRated: number;
-  enhancedRated: number;
-} {
-  const out = { cards: 0, cardsRated: 0, items: 0, itemsRated: 0, pairsRated: 0, vsRated: 0, enhancedRated: 0 };
-  for (const h of Object.values(t.heroes)) {
-    for (const [, n] of Object.values(h.cards)) {
-      out.cards++;
-      if (n >= MIN_OFFERS) out.cardsRated++;
-    }
-    for (const [, n] of Object.values(h.items)) {
-      out.items++;
-      if (n >= MIN_PICKS) out.itemsRated++;
-    }
-    out.pairsRated += Object.values(h.pairs).filter(([, n]) => n >= MIN_PICKS).length;
-    for (const rows of Object.values(h.vs)) out.vsRated += Object.values(rows).filter(([, n]) => n >= MIN_PICKS).length;
-    out.enhancedRated += [...Object.values(h.only), ...Object.values(h.plain)].filter(([, n]) => n >= MIN_PICKS).length;
-  }
-  return out;
-}
-
-interface Facts {
-  fitSets: number;
+export interface FitFacts {
   fitMatches: number;
-  newest: number;
+  fitSets: number;
+  newMatches: number;
+  newTestMatches: number;
+  withNew: boolean;
   holdSets: number;
-  refit: { l2: number };
-  logit: { l2: number; tried: { l2: number; y1: number }[]; pairs: number; weights: { name: string; w: number }[] };
-  offline: { l2: number };
-  trees: { rounds: number; holdY1: number; bytes: number; packed?: number };
+  l2: number;
+  l2Tried: { l2: number; y1: number }[];
+  pairScale: number;
+  scalesTried: { scale: number; y1: number }[];
+  tie: number;
+  margins: MarginBin[];
+  freshSets: number;
+  freshY1: { refit: number; shipped: number };
+  shipped: 'refit' | 'earlier table';
 }
-
-const PAIRED_FIT_BUILD = join(ROOT, 'build', 'train', 'fit-tables.json');
-const TREES_IN = join(ROOT, 'build', 'train', 'trees-in.json');
-const TREES_OUT = join(ROOT, 'build', 'train', 'trees-out.json');
-interface PairedFit {
+export interface FitFile {
   made: string;
-  facts: Facts;
-  refit: XModel;
-  logit: XModel;
-  offline: XModel;
-  curve: { share: number; newest: number; model: XModel }[];
-  shuffles: XModel[];
-  trees: { rounds: number; holdY1: number; bytes: number; packed?: number; scores: Record<string, number[]> };
+  facts: FitFacts;
+  table: PackedFit;
 }
 
-async function main(): Promise<void> {
-  const { gameFactsOf, readDrafts, DRAFTS, FRESH, FIRST_TEST } = await import('./sets.ts');
-  const ds = readDrafts();
-  if (!ds.length) {
-    console.log(`no drafts at ${DRAFTS}: run npm run drafts:read first`);
-    process.exit(1);
+export function scaledPairs<T extends Fitted>(m: T, scale: number): T {
+  return roundFit({ ...m, pair: Object.fromEntries(Object.entries(m.pair ?? {}).map(([k, v]) => [k, v * scale])) });
+}
+
+const utilitiesOf = (m: Fitted, s: XSet): number[] => scoreSet(m, s.hero, s.cards as FitCard[]).u;
+export const y1Of = (m: Fitted, sets: XSet[]): number =>
+  sets.length ? (100 * sets.filter((s) => tiedTop(utilitiesOf(m, s)).includes(s.kept)).length) / sets.length : 0;
+
+export function marginBins(m: Fitted, sets: XSet[]): MarginBin[] {
+  const bins = TIE_GRID.map((under) => ({ under, sets: 0, top: 0 }));
+  for (const s of sets) {
+    const u = utilitiesOf(m, s);
+    const [first, second] = u.map((_, i) => i).sort((a, b) => u[b] - u[a] || a - b);
+    const bin = bins.find((b) => u[first] - u[second] < b.under);
+    if (!bin || (s.kept !== first && s.kept !== second)) continue;
+    bin.sets++;
+    if (s.kept === first) bin.top++;
   }
-  const { fullData } = await import('../build/bundle-data.ts');
-  const { replayRule } = await import('../report/replay.ts');
-  const { infoOf, topWeights, CONTEXT, L2_GRID, SHUFFLE_SEEDS } = await import('./fit.ts');
-  const x = await import('./fit-pairs.ts');
-  const full = fullData();
+  return bins.map(({ under, sets: n, top }) => {
+    const p = n ? top / n : 0.5;
+    return { under, sets: n, share: 100 * p, se: n ? 100 * Math.sqrt((p * (1 - p)) / n) : 0 };
+  });
+}
+
+export function tieMarginOf(bins: MarginBin[]): number {
+  let tie = TIE_GRID[0];
+  for (const b of bins) {
+    if (!b.sets || Math.abs(b.share - 50) > TIE_SES * b.se) break;
+    tie = b.under;
+  }
+  return tie;
+}
+
+export function smallestNear<T extends { y1: number }>(tried: T[], slack: number): T {
+  const best = Math.max(...tried.map((t) => t.y1));
+  return tried.find((t) => t.y1 >= best - slack) as T;
+}
+
+function setsOf(ds: DraftMatch[], full: ReturnType<typeof fullData>): XSet[] {
   const g = gameFactsOf(full);
   const info = infoOf(full.items);
-  const log = (l: string): void => console.log(`${etStamp(new Date())} ET  ${l}`);
-  const setsOf = (rows: SetRow[]): { key: string; s: X.XSet }[] =>
-    rows.flatMap((r) => {
-      const s = r.kept === null ? null : x.xSetOf(r, g, (reads) => replayRule({ ...reads, rerolls: 0 }), info);
-      return s ? [{ key: x.setKey(r), s }] : [];
-    });
-  const rows = ds.flatMap((d) => rowsOf(d, g));
-  const fitSets = x.trainable(setsOf(rows.filter((r) => r.m < FIRST_TEST)).map((v) => v.s));
-  const test = setsOf(rows.filter((r) => r.m >= FIRST_TEST));
-  const fresh = setsOf(readDrafts(FRESH).flatMap((d) => rowsOf(d, g)));
-  const matches = [...new Set(fitSets.map((s) => s.m))].sort((a, b) => a - b);
-  const newest = matches[matches.length - 1];
-  if (!(newest < FIRST_TEST)) throw new Error(`Fit match ${newest} is not below ${FIRST_TEST}`);
-  log(`${fitSets.length} Fit sets of ${matches.length} matches, ${test.length} frozen and ${fresh.length} fresh Test sets read`);
-  const refit = x.chooseFit(fitSets, L2_GRID, { inputs: FIT_INPUTS, pairs: false }, 'refit', log);
-  const logit = x.chooseFit(fitSets, x.WIDE_L2, { inputs: x.MOD_INPUTS, pairs: true }, 'logit', log);
-  const offline = x.chooseFit(fitSets, x.WIDE_L2, { inputs: x.ALL_INPUTS, pairs: true }, 'all inputs', log);
-  const curve = x.CURVE_SHARES.slice(0, -1).map((share) => {
-    const part = x.oldest(fitSets, share);
-    const c = x.chooseFit(part, x.WIDE_L2, { inputs: x.MOD_INPUTS, pairs: true }, `oldest ${100 * share}%`, log);
-    return { share, newest: Math.max(...part.map((s) => s.m)), model: c.model };
-  });
-  const shuffles = SHUFFLE_SEEDS.map((seed) => {
-    const m = x.fitX(x.shuffledX(fitSets, seed), { l2: logit.model.l2, inputs: x.MOD_INPUTS, pairs: true });
-    log(`shuffled (seed ${seed}) fit: ${m.iterations} iterations, ${m.converged ? 'converged' : 'not converged'}`);
-    if (!m.converged) throw new Error('a shuffled fit did not converge');
-    return m;
-  });
-  const { old, hold } = x.holdOut(fitSets);
-  const keyed = (list: X.XSet[]) => list.map((s, i) => ({ key: String(i), s }));
-  writeFileSync(TREES_IN, JSON.stringify(x.treesInput({ old: keyed(old), hold: keyed(hold), fit: keyed(fitSets), test, fresh }, fitSets)));
-  execFileSync(
-    'uv',
-    [
-      'run',
-      '--offline',
-      '--with',
-      'lightgbm',
-      '--with',
-      'scipy',
-      '--with',
-      'numpy',
-      'python',
-      join(ROOT, 'scripts', 'train', 'fit-trees.py'),
-      TREES_IN,
-      TREES_OUT,
-    ],
-    { stdio: 'inherit' },
+  return trainable(
+    ds
+      .flatMap((d) => rowsOf(d, g))
+      .flatMap((r) => (r.kept === null ? [] : [xSetOf(r, g, (reads) => replayRule({ ...reads, rerolls: 0 }), info)]))
+      .filter((s): s is XSet => s !== null),
   );
-  const trees = JSON.parse(readFileSync(TREES_OUT, 'utf8')) as PairedFit['trees'];
-  const names = [...CONTEXT, ...x.NEW_INPUT_NAMES];
-  const out: PairedFit = {
-    made: `${etStamp(new Date())} ET`,
-    facts: {
-      fitSets: fitSets.length,
-      fitMatches: matches.length,
-      newest,
-      holdSets: logit.holdSets,
-      refit: { l2: refit.model.l2 },
-      logit: {
-        l2: logit.model.l2,
-        tried: logit.tried,
-        pairs: Object.keys(logit.model.pair).length,
-        weights: topWeights({ ...logit.model, context: names.slice(0, x.MOD_INPUTS) }),
-      },
-      offline: { l2: offline.model.l2 },
-      trees: { rounds: trees.rounds, holdY1: trees.holdY1, bytes: trees.bytes, packed: trees.packed },
-    },
-    refit: refit.model,
-    logit: logit.model,
-    offline: offline.model,
-    curve,
-    shuffles,
-    trees,
-  };
-  writeFileSync(PAIRED_FIT_BUILD, JSON.stringify(out) + '\n');
-  log(`${PAIRED_FIT_BUILD} written`);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  main().catch((e: unknown) => {
-    console.error(e);
-    process.exit(1);
-  });
+function converged(m: XModel, name: string): XModel {
+  if (!m.converged) throw new Error(`the ${name} fit stopped at ${m.iterations} iterations before it converged`);
+  return m;
 }
+
+function chosenOnHoldout(
+  fitSets: XSet[],
+  log: (l: string) => void,
+): Pick<FitFacts, 'holdSets' | 'l2' | 'l2Tried' | 'pairScale' | 'scalesTried' | 'tie' | 'margins'> {
+  const { old, hold } = holdOut(fitSets);
+  const fits = L2_GRID.map((l2) => {
+    const model = fitX(old, { l2, inputs: MOD_INPUTS, pairs: true });
+    log(`L2 ${l2}: Y1 on the newest ${hold.length} Fit sets ${y1Of(model, hold).toFixed(2)}`);
+    return { l2, y1: y1Of(model, hold), model };
+  });
+  const best = fits.reduce((a, t) => (t.y1 >= a.y1 ? t : a));
+  const scalesTried = PAIR_SCALES.map((scale) => ({ scale, y1: y1Of(scaledPairs(best.model, scale), hold) }));
+  const { scale } = smallestNear(scalesTried, SCALE_SLACK);
+  const margins = marginBins(scaledPairs(best.model, scale), hold);
+  return {
+    holdSets: hold.length,
+    l2: best.l2,
+    l2Tried: fits.map(({ l2, y1 }) => ({ l2, y1 })),
+    pairScale: scale,
+    scalesTried,
+    tie: tieMarginOf(margins),
+    margins,
+  };
+}
+
+function main(): void {
+  const log = (l: string): void => console.log(`${etStamp(new Date())} ET  ${l}`);
+  const w = readWindows();
+  if (!w.fit.length) throw new Error('no Fit matches: run npm run drafts:read first');
+  if (!existsSync(SHIPPED_BEFORE)) copyFileSync(FIT_TABLE, SHIPPED_BEFORE);
+  const earlier = unpackFit((JSON.parse(readFileSync(SHIPPED_BEFORE, 'utf8')) as FitFile).table);
+  const full = fullData();
+  const fitSets = setsOf(w.fit, full);
+  const fresh = setsOf(w.fresh, full);
+  log(
+    `${fitSets.length} Fit sets of ${w.fit.length} matches (${w.withNew ? 'with' : 'without'} the ${w.fresher.length} new matches), ${fresh.length} fresh Test sets`,
+  );
+  const chosen = chosenOnHoldout(fitSets, log);
+  log(`L2 ${chosen.l2}, pair scale ${chosen.pairScale}, tie margin ${chosen.tie}`);
+  const refit = scaledPairs(converged(fitX(fitSets, { l2: chosen.l2, inputs: MOD_INPUTS, pairs: true }), 'final'), chosen.pairScale);
+  const freshY1 = { refit: y1Of(refit, fresh), shipped: y1Of(earlier, fresh) };
+  const shipped = freshY1.refit < freshY1.shipped ? 'earlier table' : 'refit';
+  const { mean, sd, w: weights, card, heroCard, pair } = shipped === 'refit' ? refit : scaledPairs(earlier, chosen.pairScale);
+  const file: FitFile = {
+    made: `${etStamp(new Date())} ET`,
+    facts: {
+      fitMatches: w.fit.length,
+      fitSets: fitSets.length,
+      newMatches: w.fresher.length,
+      newTestMatches: w.newTest.length,
+      withNew: w.withNew,
+      ...chosen,
+      freshSets: fresh.length,
+      freshY1,
+      shipped,
+    },
+    table: packFit({ mean, sd, w: weights, card, heroCard, pair }),
+  };
+  writeFileSync(FIT_TABLE, JSON.stringify(file) + '\n');
+  log(`fresh Test Y1: refit ${freshY1.refit.toFixed(2)}, shipped ${freshY1.shipped.toFixed(2)}; the ${shipped} is written to ${FIT_TABLE}`);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();

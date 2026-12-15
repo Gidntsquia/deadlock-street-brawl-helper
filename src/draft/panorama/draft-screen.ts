@@ -249,6 +249,11 @@ function matchStart(): void {
   setHudAttr(ATTR.seq, '');
   newMatchWalk();
 }
+function logResume(round: number, named: number, slots: number): void {
+  if (seen.resumeChecked) return;
+  seen.resumeChecked = true;
+  if (round > 1) say('resume', { round, named, slots, saved: storedNames(ATTR.names).length });
+}
 function advise(set: SetRead, sig: string, revealed: boolean[]): void {
   const d = state.draft;
   const { cards, names, key, hero } = set;
@@ -264,10 +269,7 @@ function advise(set: SetRead, sig: string, revealed: boolean[]): void {
   const reads = readsOf(set, owned);
   const advice = adviceFor(hero, reads, named);
   const { call } = advice;
-  if (isNew && !seen.resumeChecked) {
-    seen.resumeChecked = true;
-    if (round > 1) say('resume', { round, named: owned.length, slots: named.length, saved: storedNames(ATTR.names).length });
-  }
+  if (isNew) logResume(round, owned.length, named.length);
   const imbue = cards.map((_, i) => (call && call.plates[i] ? imbueFor(hero, names[i]) : null));
   d.shown = { key, sig, call, line: advice.line, n: d.n, imbue, revealed, owned: reads.owned };
   drawPlates(cards);

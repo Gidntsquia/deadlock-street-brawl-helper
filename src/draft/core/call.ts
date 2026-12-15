@@ -26,7 +26,7 @@ function unfitted(ruled: Ruled, input: BrawlInput, m: Fitted | null): Call {
   const tiers = m ? heroTiersOf(input, m) : null;
   const { take, tie } = ruled;
   const plates = ruled.plates.map((pl): Plate => {
-    const { nums: _nums, ...card } = pl;
+    const { nums, ...card } = pl;
     return {
       ...card,
       grade: pl.itemId === null || !tiers ? '?' : (tiers.get(pl.itemId)?.grade ?? '-'),
@@ -49,7 +49,7 @@ function fittedCall(s: FitSet, ruled: Ruled, odds: Odds | null): Call {
   const tie = take && second !== undefined && s.u[first] - s.u[second] < TIE_MARGIN ? second + 1 : 0;
   const tiers = heroTiersOf(s.input, s.m);
   const plates = ruled.plates.map((pl, i): Plate => {
-    const { nums: _nums, ...card } = pl;
+    const { nums, ...card } = pl;
     const t = tiers.get(pl.itemId as number) ?? { grade: '-', h: 0 };
     const model = bucketRows(s.m, s.r.hero, s.cards[i], s.u[i]);
     const box = model.map(bucketLine);

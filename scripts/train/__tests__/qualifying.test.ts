@@ -1,143 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { test } from 'node:test';
-import type { DraftMatch, DraftPlayer, DraftSet } from '../replays/read-match.ts';
-import { MIN_OFFERS, analyticsOf, buildTables, coverage, offersOf, pickRate, type HeroCounts, type Tables } from '../fit-tables.ts';
+import type { DraftMatch } from '../replays/read-match.ts';
+import { type MarginBin, smallestNear, tieMarginOf } from '../fit-tables.ts';
 import { markWindow, metaPickOf } from '../qualifying-players.ts';
-import type { GameFacts } from '../sets.ts';
+import { FIRST_TEST, MIN_NEW_MATCHES, PATCH, windowsOf } from '../sets.ts';
 
-const g: GameFacts = { name: (id) => `card ${id}`, draftable: () => true, bar: () => [], rerollsPerRound: [1, 1, 1, 1, 1] };
-const set = (o: number[], kept: number | null, t0: number, rer: 'yes' | 'no' = 'no', ub = [2, 2, 2]): DraftSet => ({
-  r: 1,
-  rr: 3,
-  id: 1,
-  o,
-  rare: [false, false, false],
-  ub,
-  t0,
-  t1: t0 + 64,
-  s: 1,
-  z: false,
-  choice: 1,
-  round: 1,
-  credit: 1,
-  kept,
-  kt: 2,
-  rer,
-});
-const player = (hero: number, team: number, won: boolean, sets: DraftSet[], qual = true): DraftPlayer => ({
-  acc: hero * 100 + team,
-  hero,
-  team,
-  won,
-  badge: 80,
-  games: 0,
-  wins: 0,
-  earlier: 20,
-  marks: { badge: true, wr: false },
-  high: qual,
-  qual,
-  pawn: 0,
-  out: null,
-  rounds: 1,
-  items: [],
-  sets,
-});
-const match = (m: number, players: DraftPlayer[]): DraftMatch => ({ m, t: 0, dur: 0, win: 0, tickRate: 64, tickAssumed: true, offset: 0, players });
-
-test('the tables by hand: qualifying Fit players only, offers on known or rerolled sets, enhanced copies apart, picks per player-match', () => {
-  const ds = [
-    match(1, [
-      player(1, 0, true, [
-        set([10, 20, 30], 10, 64),
-        set([10, 20, 40], 20, 192, 'no', [2, 6, 2]),
-        set([30, 40, 50], null, 320, 'yes'),
-        set([10, 30, 50], null, 448),
-      ]),
-      player(2, 1, false, [set([10, 20, 30], 10, 64)]),
-      player(3, 1, false, [set([10, 20, 30], 30, 64)], false),
-    ]),
-    match(2, [player(1, 0, false, [set([10, 20, 30], 30, 64)]), player(2, 1, true, [set([20, 30, 40], 20, 64)])]),
-    match(3, [player(1, 0, true, [set([10, 20, 30], 10, 64)])]),
-  ];
-  ds[0].players[2].out = null;
-  const seqs: Record<string, number[][]> = {};
-  const t = buildTables(ds, g, new Set([1, 2]), seqs);
-  const h1 = t.heroes['1'] as HeroCounts;
-  assert.deepEqual(h1.cards, {
-    '10:0': [1, 3],
-    '20:0': [0, 2],
-    '20:1': [1, 1],
-    '30:0': [1, 3],
-    '40:0': [0, 2],
-    '50:0': [0, 1],
-  });
-  assert.deepEqual(h1.items, { '10': [1, 1], '20': [1, 1], '30': [0, 1] });
-  assert.deepEqual(h1.only, { '20': [1, 1] });
-  assert.deepEqual(h1.plain, { '10': [1, 1], '30': [0, 1] });
-  assert.deepEqual(h1.vs, { '2': { '10': [1, 1], '20': [1, 1], '30': [0, 1] }, '3': { '10': [1, 1], '20': [1, 1] } });
-  assert.deepEqual(h1.pairs, { '10:20': [1, 1] });
-  assert.equal(h1.players, 2);
-  assert.equal(h1.winners, 0);
-  assert.deepEqual(t.heroes['2'].items, { '10': [0, 1], '20': [1, 1] });
-  assert.equal(t.heroes['3'], undefined);
-  assert.equal(t.players, 4);
-  assert.deepEqual(t.fit, [1, 2]);
-  assert.equal(offersOf(t, 1, { id: 20, enhanced: true }), 1);
-  assert.equal(pickRate(t, 1, { id: 10, enhanced: false }), null);
-});
-
-test('with the metadata: offers from the Fit replays, every pick table and the winners from qualifying metadata below the first Test match', () => {
-  const ds = [
-    match(1, [player(1, 0, true, [set([10, 20, 30], 10, 64), set([10, 20, 40], 20, 192, 'no', [2, 6, 2])]), player(2, 1, false, [set([10, 20, 30], 30, 64)])]),
-    match(5, [player(1, 0, true, [set([10, 20, 30], 10, 64)])]),
-  ];
-  const draftable = (id: number): boolean => id !== 99;
-  const gm: GameFacts = { ...g, draftable };
-  const meta = {
-    before: 5,
-    rows: [
-      {
-        m: 1,
-        h: 1,
-        w: 1 as const,
-        e: [2, 4],
-        p: [
-          [30, 10, 0, 1],
-          [60, 20, 0, 1],
-          [61, 20, 0, 3],
-          [62, 99, 0, 1],
-        ] as [number, number, number, number][],
-      },
-      {
-        m: 3,
-        h: 1,
-        w: 0 as const,
-        e: [2],
-        p: [
-          [30, 10, 0, 3],
-          [90, 30, 0, 1],
-        ] as [number, number, number, number][],
-      },
-      { m: 5, h: 1, w: 1 as const, e: [2], p: [[30, 10, 0, 1]] as [number, number, number, number][] },
-    ],
-  };
-  const seqs: Record<string, number[][]> = {};
-  const t = buildTables(ds, gm, new Set([1]), seqs, meta);
-  const h1 = t.heroes['1'] as HeroCounts;
-  assert.deepEqual(h1.cards, { '10:0': [1, 2], '20:0': [0, 1], '20:1': [1, 1], '30:0': [0, 1], '40:0': [0, 1] });
-  assert.deepEqual(h1.items, { '10': [1, 2], '20': [1, 1], '30': [0, 1] });
-  assert.deepEqual(h1.only, { '10': [0, 1], '20': [1, 1] });
-  assert.deepEqual(h1.plain, { '10': [1, 1], '30': [0, 1] });
-  assert.deepEqual(h1.vs, { '2': { '10': [1, 2], '20': [1, 1], '30': [0, 1] }, '4': { '10': [1, 1], '20': [1, 1] } });
-  assert.deepEqual(h1.pairs, { '10:20': [1, 1], '10:30': [0, 1] });
-  assert.equal(h1.players, 2);
-  assert.equal(h1.winners, 1);
-  assert.deepEqual(t.heroes['2'].items, {});
-  assert.deepEqual(t.heroes['2'].cards, { '10:0': [0, 1], '20:0': [0, 1], '30:0': [1, 1] });
-  assert.deepEqual([t.players, t.sets, t.metaPlayers, t.metaBefore], [2, 3, 2, 5]);
-});
+const match = (m: number, t: number): DraftMatch => ({ m, t, dur: 0, win: 0, tickRate: 64, tickAssumed: true, offset: 0, players: [] });
+const bin = (under: number, sets: number, share: number, se: number): MarginBin => ({ under, sets, share, se });
 
 test('the metadata: who qualifies in a window match (badge or win rate, and 10 earlier games on the hero) and the join on match and hero', () => {
   const win = [
@@ -176,70 +45,39 @@ test('the metadata: who qualifies in a window match (badge or win rate, and 10 e
   assert.equal(metaPickOf(marked, { ...row(11, 1), m: 101 }), null);
 });
 
-const tables = (card: [number, number], item: [number, number]): Tables => ({
-  made: '',
-  fit: [],
-  players: 0,
-  sets: 0,
-  metaPlayers: 0,
-  metaBefore: null,
-  heroes: {
-    '1': {
-      cards: { '10:0': card, '10:1': [card[1], card[1]] as [number, number] },
-      items: { '10': item },
-      only: { '10': item },
-      plain: { '10': item },
-      vs: { '2': { '10': item } },
-      pairs: { '10:20': item },
-      players: 0,
-      winners: 0,
-    },
-  },
+test('the Fit window: matches from the patch on and below the first Test match; new matches join only at 300, less their newest fifth', () => {
+  const old = [match(FIRST_TEST - 2, PATCH - 1), match(FIRST_TEST - 1, PATCH), match(FIRST_TEST, PATCH + 5)];
+  const fresh = [match(FIRST_TEST + 10, PATCH + 9)];
+  const late = (n: number): DraftMatch[] => [fresh[0], ...Array.from({ length: n }, (_, i) => match(FIRST_TEST + 1000 + i, PATCH + 100 + i))];
+  const few = windowsOf(old, fresh, late(MIN_NEW_MATCHES - 1));
+  assert.equal(few.withNew, false);
+  assert.deepEqual(
+    few.fit.map((d) => d.m),
+    [FIRST_TEST - 1],
+  );
+  assert.equal(few.newTest.length, MIN_NEW_MATCHES - 1);
+  assert.deepEqual(
+    few.frozen.map((d) => d.m),
+    [FIRST_TEST],
+  );
+  const many = windowsOf(old, fresh, late(MIN_NEW_MATCHES).reverse());
+  assert.equal(many.withNew, true);
+  assert.equal(many.fit.length, 1 + MIN_NEW_MATCHES * 0.8);
+  assert.equal(many.newTest.length, MIN_NEW_MATCHES * 0.2);
+  assert.ok(Math.min(...many.newTest.map((d) => d.m)) > Math.max(...many.fit.map((d) => d.m)));
+  assert.ok(!many.fresher.some((d) => d.m === fresh[0].m));
 });
 
-test('the 50 rules: a pick rate from 50 offers, a win rate and every other table from 50 picks; under that no row', () => {
-  assert.equal(MIN_OFFERS, 50);
-  assert.equal(pickRate(tables([20, 49], [0, 0]), 1, { id: 10, enhanced: false }), null);
-  assert.equal(pickRate(tables([20, 50], [0, 0]), 1, { id: 10, enhanced: false }), 0.4);
-  assert.equal(pickRate(tables([20, 50], [0, 0]), 1, { id: 10, enhanced: true }), 1);
-  const under = analyticsOf(tables([0, 0], [30, 49]), 1);
-  assert.deepEqual(
-    [
-      under.item_stats.length,
-      under.permutation_stats.length,
-      Object.keys(under.vs ?? {}).length,
-      under.enhanced_stats?.only.length,
-      under.enhanced_stats?.plain.length,
-    ],
-    [0, 0, 0, 0, 0],
-  );
-  const at = analyticsOf(tables([0, 0], [30, 50]), 1);
-  assert.deepEqual(
-    at.item_stats.map((r) => [r.item_id, r.wins, r.matches]),
-    [[10, 30, 50]],
-  );
-  assert.deepEqual(at.permutation_stats, [{ item_ids: [10, 20], wins: 30, losses: 20, matches: 50 }]);
-  assert.deepEqual(at.vs, { '2': [{ item_id: 10, wins: 30, matches: 50 }] });
-  assert.deepEqual(at.enhanced_stats, {
-    only: [{ item_id: 10, wins: 30, matches: 50 }],
-    plain: [{ item_id: 10, wins: 30, matches: 50 }],
-    pooled_only: [],
-    pooled_plain: [],
-  });
-  assert.deepEqual(coverage(tables([20, 50], [30, 50])), { cards: 2, cardsRated: 2, items: 1, itemsRated: 1, pairsRated: 1, vsRated: 1, enhancedRated: 2 });
+test('the tie margin: the widest margin whose every bin below it is within 2 SE of 50%, and never under the first', () => {
+  assert.equal(tieMarginOf([bin(0.1, 400, 49, 2.5), bin(0.2, 400, 54.9, 2.5), bin(0.3, 400, 55.1, 2.5), bin(0.4, 400, 50, 2.5)]), 0.2);
+  assert.equal(tieMarginOf([bin(0.1, 400, 60, 2.5), bin(0.2, 400, 50, 2.5)]), 0.1);
+  assert.equal(tieMarginOf([bin(0.1, 400, 51, 2.5), bin(0.2, 0, 50, 0), bin(0.3, 400, 50, 2.5)]), 0.1);
+  assert.equal(tieMarginOf([0.1, 0.2, 0.3, 0.4, 0.5].map((u) => bin(u, 100, 52, 5))), 0.5);
 });
 
-test("the qualifying tables read no table of players at large: the table builder name no analytics file or data/model.json; only the fit step reads the rule score's rows", () => {
-  const FIT_STEP = 'async function main(): Promise<void> {';
-  for (const f of ['qualifying.ts', 'qual-meta.ts']) {
-    let text = readFileSync(join(import.meta.dirname, '..', 'train', f), 'utf8');
-    if (f === 'qualifying.ts') {
-      const [tables, fitStep] = text.split(FIT_STEP);
-      assert.ok(fitStep, 'the fit step is marked');
-      assert.match(fitStep, /fullData/);
-      text = tables;
-    }
-    const src = text.replace(/^\s*\/\/.*$/gm, '');
-    assert.doesNotMatch(src, /analytics\/|tier-list|model\.json'|fullData|fullInput|slimData/, f);
-  }
+test('the pair scale: the smallest tried one within the slack of the best', () => {
+  const tried = [0, 0.25, 0.5, 0.75, 1].map((scale, i) => ({ scale, y1: [69.0, 69.5, 69.72, 69.8, 69.6][i] }));
+  assert.equal(smallestNear(tried, 0.1).scale, 0.5);
+  assert.equal(smallestNear(tried, 0).scale, 0.75);
+  assert.equal(smallestNear(tried, 1).scale, 0);
 });

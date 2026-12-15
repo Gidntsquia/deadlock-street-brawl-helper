@@ -63,6 +63,16 @@ const writeGz = (f: string, v: unknown): void => {
 };
 const readGz = <T>(f: string): T => JSON.parse(gunzipSync(readFileSync(f)).toString('utf8')) as T;
 
+function busyWait(res: Response, text: string, busy: number): number {
+  let next = 0;
+  try {
+    next = Number(JSON.parse(text)?.error?.quota?.next_request_in) || 0;
+  } catch {
+    next = 0;
+  }
+  return Math.max(Number(res.headers.get('retry-after')) || 0, next, Math.min(60, 5 * busy));
+}
+
 export async function get<T = never>(url: string, okMissing = false, maxWait = 3 * 3600): Promise<T> {
   let last = '';
   let errors = 0;
@@ -76,13 +86,7 @@ export async function get<T = never>(url: string, okMissing = false, maxWait = 3
       last = `HTTP ${res.status} ${text.slice(0, 200)}`;
       if (res.status === 429 || res.status === 503) {
         busy++;
-        let next = 0;
-        try {
-          next = Number(JSON.parse(text)?.error?.quota?.next_request_in) || 0;
-        } catch {
-          next = 0;
-        }
-        const s = Math.max(Number(res.headers.get('retry-after')) || 0, next, Math.min(60, 5 * busy));
+        const s = busyWait(res, text, busy);
         if (busy === 1 || busy % 10 === 0) log(`HTTP ${res.status} on ${url.slice(0, 60)}: waiting ${s} s (${text.slice(0, 120)})`);
         waited += s;
         if (waited > maxWait) break;
@@ -363,6 +367,16 @@ async function rank(dir: string, from: number, to: number): Promise<[number, num
   return list;
 }
 
+async function fetchedDemo(m: number, dir: string, deadline: number, at: { ok: number; k: number; of: number }): Promise<DemoResult> {
+  const r = await demo(m, dir, deadline);
+  if (r.status === 'deadline') return r;
+  writeGz(join(dir, 'demo', `${m}.json.gz`), r);
+  rmSync(join(dir, 'pending.json'), { force: true });
+  const detail = `${r.rows ? `, ${r.rows.length} rows` : ''}${r.error ? ` (${r.error})` : ''}`;
+  log(`match ${m}: ${r.status}${detail}; ${at.ok + (r.status === 'ok' ? 1 : 0)} ok, ${at.k + 1} of ${at.of} in ${relative(ROOT, dir)}`);
+  return r;
+}
+
 async function demos(dir: string, order: [number, number][], deadline: number, stop?: (ok: number) => boolean): Promise<void> {
   mkdirSync(join(dir, 'demo'), { recursive: true });
   let ok = 0;
@@ -379,17 +393,8 @@ async function demos(dir: string, order: [number, number][], deadline: number, s
       await badges(dir, [...new Set(next.flatMap((x) => (items[x] ?? []).map((p) => p.acc)).filter((a) => a > 0))]);
     }
     if (items[m]?.length) {
-      let r: DemoResult;
-      if (cached) r = readGz<DemoResult>(file);
-      else {
-        r = await demo(m, dir, deadline);
-        if (r.status === 'deadline') break;
-        writeGz(file, r);
-        rmSync(join(dir, 'pending.json'), { force: true });
-        log(
-          `match ${m}: ${r.status}${r.rows ? `, ${r.rows.length} rows` : ''}${r.error ? ` (${r.error})` : ''}; ${ok + (r.status === 'ok' ? 1 : 0)} ok, ${k + 1} of ${order.length} in ${relative(ROOT, dir)}`,
-        );
-      }
+      const r = cached ? readGz<DemoResult>(file) : await fetchedDemo(m, dir, deadline, { ok, k, of: order.length });
+      if (r.status === 'deadline') break;
       if (r.status === 'ok') ok++;
     }
     if (!cached || k % 100 === 0) writeJson(join(dir, 'read.json'), { read: k + 1 });

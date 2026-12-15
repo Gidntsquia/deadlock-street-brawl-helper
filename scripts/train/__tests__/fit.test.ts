@@ -1,18 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type Fitted, packFit, PAIRED_FIT_INPUTS, pairedCardsOf, unpackFit } from '../../../src/draft/core/fit-table.ts';
-import { type Call, type Plate, type Reads, ROW_KEYS } from '../../../src/draft/core/types.ts';
+import { packFit, PAIRED_FIT_INPUTS, pairedCardsOf, scoreSet, unpackFit } from '../../../src/draft/core/fit-table.ts';
+import { type Fitted, type Reads, ROW_KEYS, type Ruled, type RuledPlate } from '../../../src/draft/core/types.ts';
 import {
-  CLOSE_PROB,
   CONTEXT,
   L2_GRID,
   SHUFFLE_SEEDS,
-  callFitted,
   cardsOf,
   fit,
   fitSetOf,
   fitTable,
-  scoreSet,
   shuffled,
   tiedTop,
   topWeights,
@@ -178,32 +175,37 @@ test('the penalty is chosen on the newest 20% of Fit matches, the final fit uses
 });
 
 const info: ItemInfo = (id) => (id >= 100 ? { tier: Math.floor(id / 100), slot: id % 2 ? 'weapon' : 'spirit' } : null);
-const nums = (v: Partial<Record<(typeof ROW_KEYS)[number], number>>): Plate['nums'] =>
-  ({ ...Object.fromEntries(ROW_KEYS.map((k) => [k, 0])), ...v }) as Plate['nums'];
-const baseCall = (ids: (number | null)[], opts: { reroll?: boolean; enhanced?: boolean[]; nums?: Plate['nums'][] } = {}): Call => ({
-  plates: ids.map(
-    (id, k) =>
-      ({
-        slot: k + 1,
-        name: `card ${id}`,
-        itemId: id,
-        score: 3 - k,
-        enhanced: opts.enhanced?.[k] ?? false,
-        nums: opts.nums ? opts.nums[k] : nums({}),
-        rows: [`row of ${id}`],
-        notes: k === 0 ? ['Close call with card 0', 'a note'] : [],
-        look: 'other',
-      }) as unknown as Plate,
-  ),
-  take: opts.reroll ? 0 : 1,
-  reroll: !!opts.reroll,
-  call: opts.reroll ? 're-roll' : `take card ${ids[0]}`,
+const nums = (v: Partial<Record<(typeof ROW_KEYS)[number], number>>): RuledPlate['nums'] =>
+  ({ ...Object.fromEntries(ROW_KEYS.map((k) => [k, 0])), ...v }) as RuledPlate['nums'];
+const baseCall = (ids: (number | null)[], opts: { enhanced?: boolean[]; nums?: RuledPlate['nums'][] } = {}): Ruled => ({
+  plates: ids.map((id, k) => ({
+    slot: k + 1,
+    name: `card ${id}`,
+    itemId: id,
+    score: 3 - k,
+    enhanced: opts.enhanced?.[k] ?? false,
+    nums: opts.nums ? opts.nums[k] : nums({}),
+    rows: [`row of ${id}`],
+    notes: [],
+    grade: 'B',
+    bonus: null,
+    bonusCounted: false,
+  })),
+  take: 1,
   tie: 0,
-  gain: 1,
-  hold: 0.5,
-  chance: 0.6,
 });
-const reads = (over: Partial<Reads> = {}): Reads => ({ hero: 1, enemies: [], cards: [], round: 2, choice: 1, rerolls: 1, owned: [], ...over });
+const reads = (over: Partial<Reads> = {}): Reads => ({
+  hero: 1,
+  enemies: [],
+  cards: [],
+  round: 2,
+  choice: 1,
+  rerolls: 1,
+  owned: [],
+  ownedEnhanced: [],
+  seq: [],
+  ...over,
+});
 
 test("a card's context inputs: the rule score's rows as numbers, tier by round, tier by re-rolls left, owned items in its category", () => {
   const c = baseCall([101, 202, 303], { enhanced: [false, true, false], nums: [nums({ winLift: 0.4, fit: 0.1 }), nums({ tier: 1 }), nums({ beats: 0.25 })] });
@@ -231,50 +233,11 @@ test("a card's context inputs: the rule score's rows as numbers, tier by round, 
   assert.equal(new Set(CONTEXT).size, CONTEXT.length);
   assert.equal(CONTEXT.length, ROW_KEYS.length + 20 + 12 + 1);
   assert.equal(cardsOf(reads(), baseCall([101, null, 303]), info), null);
-  assert.equal(cardsOf(reads(), baseCall([101, 202, 303], { nums: [nums({}), undefined, nums({})] }), info), null);
+  assert.equal(cardsOf(reads(), baseCall([101, 202, 303], { nums: [nums({}), null, nums({})] }), info), null);
   assert.equal(cardsOf(reads(), baseCall([101]), info)?.length, 1);
 });
 
-test("the fitted call: the highest utility first, a second card within 0.10 of fitted probability, the rule score's rows and re-roll call kept", () => {
-  const model = fit([set(1, 1, ['101:0', '202:0', '303:0'], 0)], 0.5, false);
-  model.heroCard = {};
-  model.card = { '101:0': -2, '202:0': 1, '303:0': 1.204 };
-  const a = baseCall([101, 202, 303]);
-  const c = callFitted(model, reads(), a, info) as Call;
-  assert.deepEqual([c.take, c.call, c.reroll], [3, 'take card 303', false]);
-  assert.deepEqual(
-    c.plates.map((p) => p.score),
-    [-2, 1, 1.2],
-  );
-  const { p } = scoreSet(model, 1, must(cardsOf(reads(), a, info)));
-  assert.ok(p[2] - p[1] <= CLOSE_PROB);
-  assert.equal(c.tie, 2);
-  assert.deepEqual(
-    c.plates.map((x) => x.look),
-    ['other', 'take', 'take'],
-  );
-  assert.deepEqual(
-    c.plates.map((x) => x.rows.slice(2)),
-    a.plates.map((x) => x.rows),
-  );
-  assert.deepEqual(c.plates[2].rows.slice(0, 2), [`Kept by high-elo players: ${Math.round(p[2] * 100)}%`, 'Rule score: 1.00, from the rows below']);
-  assert.deepEqual(c.plates[2].notes, ['Close call with card 202']);
-  assert.deepEqual(c.plates[1].notes, ['Close call with card 303']);
-  assert.deepEqual(c.plates[0].notes, ['a note']);
-  assert.deepEqual(
-    a.plates.map((x) => x.score),
-    [3, 2, 1],
-  );
-  model.card['202:0'] = 0;
-  assert.equal((callFitted(model, reads(), a, info) as Call).tie, 0);
-  model.card['202:0'] = 1;
-  const rr = callFitted(model, reads(), baseCall([101, 202, 303], { reroll: true }), info) as Call;
-  assert.deepEqual([rr.take, rr.tie, rr.reroll, rr.call, rr.gain, rr.chance], [0, 0, true, 're-roll', 1, 0.6]);
-  assert.deepEqual(
-    rr.plates.map((x) => x.score),
-    [-2, 1, 1.2],
-  );
-  assert.equal(callFitted(model, reads(), baseCall([101, null, 303]), info), null);
+test('the cards that tie for first are those within a cent of the best', () => {
   assert.deepEqual(tiedTop([1.204, 1.2, 0.5]), [0, 1]);
   assert.deepEqual(tiedTop([1.21, 1.2, 0.5]), [0]);
 });
@@ -298,7 +261,7 @@ test('a replay set as the fit reads it: the kept card by its place among the car
     rer: 'no',
     s: 1,
   };
-  const ruled = (r: Reads): Call => baseCall(r.cards.map((c) => Number(c.name.slice(5))));
+  const ruled = (r: Reads): Ruled => baseCall(r.cards.map((c) => Number(c.name.slice(5))));
   assert.deepEqual(
     [must(fitSetOf(row, g, ruled, info))].map((s) => [s.m, s.hero, s.kept, s.cards.map((c) => c.key)]),
     [[9, 4, 2, ['101:0', '202:0', '303:0']]],
@@ -337,13 +300,10 @@ test('two more inputs against the best other card, pair terms for the enemy team
     heroCard: { '1|202:0': 0.25 },
     pair: { 'e7|202:0': 1.5, 'o105|303:0': -0.75, 'e9|101:0': 4 },
   };
-  const c = callFitted(model, r, a, info) as Call;
-  assert.deepEqual(
-    c.plates.map((p) => p.score),
-    [0.6, 1.65, -0.95],
-  );
-  assert.deepEqual([c.take, c.call], [2, 'take card 202']);
-  assert.equal((callFitted(model, reads({ cards: three, owned: [105] }), a, info) as Call).take, 1);
+  const cents = (u: number[]): number[] => u.map((v) => Math.round(v * 100) / 100);
+  assert.deepEqual(cents(scoreSet(model, 1, cards).u), [0.6, 1.65, -0.95]);
+  const alone = scoreSet(model, 1, must(pairedCardsOf(reads({ cards: three, owned: [105] }), a, info))).u;
+  assert.equal(alone.indexOf(Math.max(...alone)), 0);
   const packed = packFit(model);
   assert.deepEqual(Object.keys(packed.enemy ?? {}), ['7', '9']);
   assert.deepEqual(unpackFit(JSON.parse(JSON.stringify(packed))), { ...model, mean: z, sd: model.sd, w: model.w });

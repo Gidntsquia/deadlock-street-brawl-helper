@@ -152,64 +152,76 @@ const PAIR_MIN = 3;
 
 export type OutReason = 'no pawn' | 'pawn under 3' | 'pawn two ways' | 'no game time' | 'over 5 rounds';
 
-export function pairPawns(pawns: PawnSets[], playerItems: number[][]): { pawnOf: Map<number, PawnSets>; why: Map<number, OutReason> } {
-  const P = pawns.length;
-  const K = playerItems.length;
-  const n = pawns.map((p) => {
+function sharedCounts(pawns: PawnSets[], playerItems: number[][]): number[][] {
+  return pawns.map((p) => {
     const opts = new Set(p.sets.flatMap((s) => s.o).filter((x) => x));
     return playerItems.map((items) => {
       const own = new Set(items);
-      let c = 0;
-      for (const id of opts) if (own.has(id)) c++;
-      return c;
+      return [...opts].filter((id) => own.has(id)).length;
     });
   });
+}
+
+const NEG = -Infinity;
+const free = (mask: number, k: number, count: number): boolean => !(mask & (1 << k)) && count > 0;
+
+function bestBefore(n: number[][], K: number): number[][] {
   const M = 1 << K;
-  const NEG = -Infinity;
-  const fwd = Array.from({ length: P + 1 }, () => new Array<number>(M).fill(NEG));
-  const bwd = Array.from({ length: P + 1 }, () => new Array<number>(M).fill(0));
+  const fwd = Array.from({ length: n.length + 1 }, () => new Array<number>(M).fill(NEG));
   fwd[0][0] = 0;
-  for (let i = 0; i < P; i++)
+  for (let i = 0; i < n.length; i++)
     for (let mask = 0; mask < M; mask++) {
       const f = fwd[i][mask];
       if (f === NEG) continue;
-      if (f > fwd[i + 1][mask]) fwd[i + 1][mask] = f;
-      for (let k = 0; k < K; k++) {
-        if (mask & (1 << k) || n[i][k] === 0) continue;
-        const v = f + n[i][k];
-        if (v > fwd[i + 1][mask | (1 << k)]) fwd[i + 1][mask | (1 << k)] = v;
-      }
+      fwd[i + 1][mask] = Math.max(fwd[i + 1][mask], f);
+      for (let k = 0; k < K; k++) if (free(mask, k, n[i][k])) fwd[i + 1][mask | (1 << k)] = Math.max(fwd[i + 1][mask | (1 << k)], f + n[i][k]);
     }
-  for (let i = P - 1; i >= 0; i--)
+  return fwd;
+}
+
+function bestAfter(n: number[][], K: number): number[][] {
+  const M = 1 << K;
+  const bwd = Array.from({ length: n.length + 1 }, () => new Array<number>(M).fill(0));
+  for (let i = n.length - 1; i >= 0; i--)
     for (let mask = 0; mask < M; mask++) {
       let b = bwd[i + 1][mask];
-      for (let k = 0; k < K; k++) if (!(mask & (1 << k)) && n[i][k] > 0) b = Math.max(b, n[i][k] + bwd[i + 1][mask | (1 << k)]);
+      for (let k = 0; k < K; k++) if (free(mask, k, n[i][k])) b = Math.max(b, n[i][k] + bwd[i + 1][mask | (1 << k)]);
       bwd[i][mask] = b;
     }
+  return bwd;
+}
+
+function totalsByPlayer(counts: number[], before: number[], after: number[]): { k: number; total: number }[] {
+  const best = (k: number): number => {
+    let v = NEG;
+    for (let mask = 0; mask < before.length; mask++) {
+      if (before[mask] === NEG) continue;
+      if (k < 0) v = Math.max(v, before[mask] + after[mask]);
+      else if (!(mask & (1 << k))) v = Math.max(v, before[mask] + counts[k] + after[mask | (1 << k)]);
+    }
+    return v;
+  };
+  return [-1, ...counts.map((_, k) => k).filter((k) => counts[k] !== 0)].map((k) => ({ k, total: best(k) }));
+}
+
+export function pairPawns(pawns: PawnSets[], playerItems: number[][]): { pawnOf: Map<number, PawnSets>; why: Map<number, OutReason> } {
+  const K = playerItems.length;
+  const n = sharedCounts(pawns, playerItems);
+  const fwd = bestBefore(n, K);
+  const bwd = bestAfter(n, K);
   const best = bwd[0][0];
   const pawnOf = new Map<number, PawnSets>();
   const why = new Map<number, OutReason>();
-  for (let i = 0; i < P; i++) {
-    const ways: number[] = [];
-    let none = NEG;
-    for (let mask = 0; mask < M; mask++) if (fwd[i][mask] !== NEG) none = Math.max(none, fwd[i][mask] + bwd[i + 1][mask]);
-    if (none === best) ways.push(-1);
-    for (let k = 0; k < K; k++) {
-      if (n[i][k] === 0) continue;
-      let v = NEG;
-      for (let mask = 0; mask < M; mask++)
-        if (!(mask & (1 << k)) && fwd[i][mask] !== NEG) v = Math.max(v, fwd[i][mask] + n[i][k] + bwd[i + 1][mask | (1 << k)]);
-      if (v === best) ways.push(k);
-    }
-    if (ways.length > 1) {
-      for (const k of ways) if (k >= 0 && !why.has(k)) why.set(k, 'pawn two ways');
-      continue;
-    }
-    const k = ways[0];
-    if (k === undefined || k < 0) continue;
-    if (n[i][k] < PAIR_MIN) why.set(k, 'pawn under 3');
-    else pawnOf.set(k, pawns[i]);
-  }
+  pawns.forEach((pawn, i) => {
+    const ways = totalsByPlayer(n[i], fwd[i], bwd[i + 1])
+      .filter((w) => w.total === best)
+      .map((w) => w.k);
+    const players = ways.filter((k) => k >= 0);
+    if (ways.length > 1) for (const k of players) if (!why.has(k)) why.set(k, 'pawn two ways');
+    if (ways.length !== 1 || !players.length) return;
+    if (n[i][players[0]] < PAIR_MIN) why.set(players[0], 'pawn under 3');
+    else pawnOf.set(players[0], pawn);
+  });
   for (const k of pawnOf.keys()) why.delete(k);
   return { pawnOf, why };
 }

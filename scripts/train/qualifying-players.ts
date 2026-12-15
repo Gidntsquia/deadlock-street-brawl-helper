@@ -85,20 +85,25 @@ async function main(): Promise<void> {
   for (const w of win) for (const [a, h] of w.p) if (experienced(a, h, w.m) && !wr(a) && badge(a) === undefined) need.add(a);
   const todo = [...need];
   console.log(`window: ${win.length} matches; badges to fetch: ${todo.length}`);
-  if (todo.length) {
-    const { get } = await import('./replays/fetch.ts');
-    for (let i = 0; i < todo.length; i += 500) {
-      const b = todo.slice(i, i + 500);
-      const rows = await get<{ account_id: number; badge?: number }[]>(`${API}/players/rank?account_ids=${b.join(',')}`, true);
-      for (const a of b) more[a] = 0;
-      for (const r of rows) more[r.account_id] = r.badge ?? 0;
-      writeFileSync(RANKS2 + '.part', JSON.stringify(more));
-      renameSync(RANKS2 + '.part', RANKS2);
-      if ((i / 500) % 20 === 0) console.log(`rank: ${Math.min(i + 500, todo.length)} of ${todo.length}`);
-      await sleep(3200);
-    }
+  if (todo.length) await fetchBadges(todo, more);
+  await writeQualifying(markWindow(win, hs, badge));
+}
+
+async function fetchBadges(todo: number[], more: Record<string, number>): Promise<void> {
+  const { get } = await import('./replays/fetch.ts');
+  for (let i = 0; i < todo.length; i += 500) {
+    const b = todo.slice(i, i + 500);
+    const rows = await get<{ account_id: number; badge?: number }[]>(`${API}/players/rank?account_ids=${b.join(',')}`, true);
+    for (const a of b) more[a] = 0;
+    for (const r of rows) more[r.account_id] = r.badge ?? 0;
+    writeFileSync(RANKS2 + '.part', JSON.stringify(more));
+    renameSync(RANKS2 + '.part', RANKS2);
+    if ((i / 500) % 20 === 0) console.log(`rank: ${Math.min(i + 500, todo.length)} of ${todo.length}`);
+    await sleep(3200);
   }
-  const byMatch = markWindow(win, hs, badge);
+}
+
+async function writeQualifying(byMatch: ReturnType<typeof markWindow>): Promise<void> {
   const part = QUAL_META + '.part';
   const gz = createGzip();
   const done = new Promise<void>((r) => gz.pipe(createWriteStream(part)).on('finish', () => r()));
