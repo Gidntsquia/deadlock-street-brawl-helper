@@ -46,6 +46,7 @@ class LogFollower {
       if (typeof s.offset === 'number' && typeof s.head === 'string' && existsSync(dst)) this.state = s;
     } catch {
       /* first run: no state */
+      this.state = null;
     }
   }
 
