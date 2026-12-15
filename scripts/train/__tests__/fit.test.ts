@@ -187,7 +187,7 @@ test('two more inputs against the best other card, pair terms for the enemy team
   const cards = pairedCardsOf(r, a, info) as FitCard[];
   assert.equal(cards[0].x.length, PAIRED_FIT_INPUTS);
   assert.deepEqual(
-    cards.map((c) => c.x.slice(-2)),
+    cards.map((c) => c.x.slice(FIT_INPUTS, FIT_INPUTS + 2)),
     [
       [-2, 1],
       [-1, -1],
@@ -195,13 +195,13 @@ test('two more inputs against the best other card, pair terms for the enemy team
     ],
   );
   assert.deepEqual(cards[1].pairs, ['e7|202:0', 'e8|202:0', 'o105|202:0']);
-  assert.deepEqual(must(pairedCardsOf(reads({ cards: three.slice(0, 1) }), baseCall([101]), info))[0].x.slice(-2), [0, 0]);
+  assert.deepEqual(must(pairedCardsOf(reads({ cards: three.slice(0, 1) }), baseCall([101]), info))[0].x.slice(FIT_INPUTS, FIT_INPUTS + 2), [0, 0]);
   assert.equal(pairedCardsOf(r, baseCall([101, 202]), info), null);
   const z = new Array<number>(PAIRED_FIT_INPUTS).fill(0);
   const model: Fitted = {
     mean: z,
-    sd: z.map((_, j) => (j >= PAIRED_FIT_INPUTS - 2 ? 1 : 0)),
-    w: z.map((_, j) => (j === PAIRED_FIT_INPUTS - 1 ? 0.1 : 0)),
+    sd: z.map((_, j) => (j === FIT_INPUTS || j === FIT_INPUTS + 1 ? 1 : 0)),
+    w: z.map((_, j) => (j === FIT_INPUTS + 1 ? 0.1 : 0)),
     card: { '101:0': 0.5 },
     heroCard: { '1|202:0': 0.25 },
     pair: { 'e7|202:0': 1.5, 'o105|303:0': -0.75, 'e9|101:0': 4 },

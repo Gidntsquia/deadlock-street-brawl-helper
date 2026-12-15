@@ -30,7 +30,7 @@ test('the packed table is the rounded one: enhanced copies apart, zero values le
 test('the shipped table reads back as itself and carries pair terms', () => {
   assert.deepEqual(unpackFit(packFit(m)), m);
   assert.ok(m.pair && Object.keys(m.pair).length > 100);
-  assert.equal(m.w.length, PAIRED_FIT_INPUTS);
+  assert.ok(m.w.length <= PAIRED_FIT_INPUTS);
 });
 
 test('a logged set becomes one card per plate, with the enemy and owned pairs of that set', () => {

@@ -6,7 +6,8 @@ const FIT_ROUNDS = [1, 2, 3, 4, 5];
 const FIT_REROLLS = 3;
 export const FIT_INPUTS = ROW_KEYS.length + FIT_TIERS.length * FIT_ROUNDS.length + FIT_TIERS.length * FIT_REROLLS + 1;
 
-export const PAIRED_FIT_INPUTS = FIT_INPUTS + 2;
+const CHOICES = [2, 3];
+export const PAIRED_FIT_INPUTS = FIT_INPUTS + 2 + CHOICES.length + 2;
 
 export type ItemInfo = (id: number) => { tier: number; slot: string } | null;
 export interface FitCard {
@@ -49,9 +50,17 @@ export function pairedCardsOf(r: Reads, ruled: Ruled, info: ItemInfo): FitCard[]
   const score = ruled.plates.map((p) => p.score);
   if (score.some((v) => v === null)) return null;
   const above = (v: number[], i: number): number => (v.length < 2 ? 0 : v[i] - Math.max(...v.filter((_, j) => j !== i)));
+  const enhancedOwned = r.ownedEnhanced?.length ?? 0;
   return base.map((card, i) => ({
     key: card.key,
-    x: [...card.x, above(tier, i), above(score as number[], i)],
+    x: [
+      ...card.x,
+      above(tier, i),
+      above(score as number[], i),
+      ...CHOICES.map((c) => (r.choice === c ? tier[i] : 0)),
+      enhancedOwned * tier[i],
+      ruled.plates[i].enhanced ? enhancedOwned : 0,
+    ],
     pairs: [...r.enemies.map((h) => `e${h}|${card.key}`), ...r.owned.map((id) => `o${id}|${card.key}`)],
   }));
 }
