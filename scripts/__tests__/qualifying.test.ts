@@ -250,7 +250,7 @@ test('the 50 rules: a pick rate from 50 offers, a win rate and every other table
 });
 
 test("the qualifying tables read no table of players at large: the table builder name no analytics file or data/model.json; only the fit step reads the rule score's rows", () => {
-  const FIT_STEP = '// The fitted scorer, from the Fit replays';
+  const FIT_STEP = 'async function main(): Promise<void> {';
   for (const f of ['qualifying.ts', 'qual-meta.ts']) {
     let text = readFileSync(join(import.meta.dirname, '..', 'train', f), 'utf8');
     if (f === 'qualifying.ts') {
