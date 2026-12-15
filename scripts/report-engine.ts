@@ -10,7 +10,7 @@ import type { Call, Extras, Reads } from '../src/draft/types.ts';
 import { callForAs, callOnAs as callOnAsRules, CURRENT_RULES, ruleCallAs, type Rules } from './old-rules.ts';
 import type { CallAs } from './report-choices.ts';
 import { beforeMarks } from './report-marks.ts';
-import { ROOT } from './lib.ts';
+import { EXTRACTED, ROOT } from './lib.ts';
 import { PLAIN_FIT_FILE, fullData, fullInput, slimData, type FullData } from './slim.ts';
 
 export type AppCall = (reads: Reads, version?: string) => { call: string; scores: (number | null)[]; tie?: string } | null;
@@ -28,7 +28,7 @@ export function loadCommittedOnly(): void {
 
 function loaded(): { full: FullData; slim: ReturnType<typeof slimData> } {
   full ??= fullData();
-  slim ??= slimData(full);
+  slim ??= slimData(full, existsSync(join(EXTRACTED, 'vdata', 'scripts', 'abilities.vdata')) ? undefined : '');
   return { full, slim };
 }
 function modelFile(): ModelFile | null {

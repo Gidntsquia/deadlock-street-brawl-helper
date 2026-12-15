@@ -15,7 +15,7 @@ import type { Reads } from '../types.ts';
 import { inputFor, tierData } from '../data.ts';
 
 const full = fullData();
-const slim = slimData(full);
+const slim = slimData(full, '');
 const opts = { model: slim.model };
 
 const SOLOMON_DRAFT: Reads = {
