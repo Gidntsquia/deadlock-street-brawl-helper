@@ -1,3 +1,5 @@
+// Extracts the game's panorama/ tree (decompiled layouts, styles, scripts) into the gitignored extracted/ folder,
+// and writes data/draw-rules.json (the item draft's draw, numbers and ids only) from generic_data and heroes.
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { drawRules } from './draw-rules.ts';
@@ -19,11 +21,14 @@ const out = s2v([
   '--threads',
   '8',
 ]);
+// Compiled copies of the layouts and the game's own scripts: the build rewrites copies of these.
 rmSync(join(EXTRACTED, 'raw'), { recursive: true, force: true });
 s2v(['-i', join(CITADEL, 'pak01_dir.vpk'), '-f', 'panorama/layout/', '-e', 'vxml_c', '-o', join(EXTRACTED, 'raw') + '/', '-q']);
 s2v(['-i', join(CITADEL, 'pak01_dir.vpk'), '-f', 'panorama/scripts/', '-e', 'vts_c,vjs_c', '-o', join(EXTRACTED, 'raw') + '/', '-q']);
+// The item table: each item's icon class, type, tier and whether it is an active.
 rmSync(join(EXTRACTED, 'vdata'), { recursive: true, force: true });
 s2v(['-i', join(CITADEL, 'pak01_dir.vpk'), '-f', 'scripts/abilities.vdata_c', '-o', join(EXTRACTED, 'vdata') + '/', '-d', '-q']);
+// The draft's draw: rare and enhanced chances, buckets and thresholds, item and counter weights.
 for (const f of ['generic_data', 'heroes'])
   s2v(['-i', join(CITADEL, 'pak01_dir.vpk'), '-f', `scripts/${f}.vdata_c`, '-o', join(EXTRACTED, 'vdata') + '/', '-d', '-q']);
 const vdata = (f: string) => parseKv3(readFileSync(join(EXTRACTED, 'vdata', 'scripts', `${f}.vdata`), 'utf8'));

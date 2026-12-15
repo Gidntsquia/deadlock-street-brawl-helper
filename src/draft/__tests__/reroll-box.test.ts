@@ -1,3 +1,4 @@
+// The re-roll plate's box on the cards' scale. The call is unchanged.
 import { callForAs, callOnAs, ruleCallAs } from '../../../scripts/old-rules.ts';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -21,6 +22,7 @@ const rng = (seed: number) => () => {
   seed = (seed * 1664525 + 1013904223) >>> 0;
   return seed / 2 ** 32;
 };
+/** `Label +1.23`, `Label −0.40` or `Label 0.00` as hundredths. */
 const centsOf = (line: string): number => {
   const x = /^.* ([+−]?)(\d+\.\d\d)%?$/.exec(line);
   assert.ok(x, line);
@@ -59,6 +61,7 @@ function realDrafts(): Draft[] {
   }
   return out;
 }
+/** The suggested card: the highest model score, the first slot on a tie. */
 const suggested = (c: Call) => c.plates.reduce((a, p) => ((p.score as number) > (a.score as number) ? p : a));
 
 test(
@@ -75,8 +78,10 @@ test(
       const grades = gradesOf(full.tiers, input.items);
       const was = callForAs(13, input, grades, reads, { fitted: m });
       const c = callFor(input, grades, reads, { fitted: m });
+      // the pick, the close call, the re-roll rule with its numbers and every plate are unchanged
       assert.deepEqual([c.take, c.tie, c.reroll, c.call, c.gain, c.hold, c.chance], [was.take, was.tie, was.reroll, was.call, was.gain, was.hold, was.chance]);
       assert.deepEqual(c.plates, was.plates);
+      // the two pool numbers under their new names, in the call and in the log
       assert.deepEqual([c.poolBest, c.poolExpected], [was.best ?? null, was.expected ?? null]);
       const log = draftLog(c);
       assert.deepEqual([log.poolBest, log.poolExpected], [was.best ?? undefined, was.expected ?? undefined]);
@@ -97,20 +102,24 @@ test(
       assert.match(lines[1], /^Best card now (−?\d+\.\d\d)$/);
       assert.match(lines[2], /^Expected best after a re-roll (−?\d+\.\d\d)$/);
       assert.match(lines[3], /^Gain ([+−]\d+\.\d\d|0\.00)$/);
+      // best card now: the sum of the suggested card's rows, and of the three lines of its own hover box
       const rows = top.model!.reduce((a, r) => a + r.cents, 0);
       assert.equal(centsOf(lines[1]), rows, lines.join(' | '));
       assert.equal(
         centsOf(lines[1]),
         tipLines(top).reduce((a, l) => a + centsOf(l), 0),
       );
+      // best + gain = after, as the box shows them; a loss keeps its sign
       assert.equal(centsOf(lines[1]) + centsOf(lines[3]), centsOf(lines[2]), lines.join(' | '));
       assert.equal(centsOf(lines[2]), Math.round(c.expected! * 100) + 0);
       if (c.expected! < c.best!) {
         losses++;
         assert.match(lines[3], /^Gain −/);
       }
+      // the hold and the chance keep their values
       assert.deepEqual(lines.slice(4), rerollLines(was).slice(4));
       for (const l of lines) assert.deepEqual(badUiStrings(`x = '${l}'`), [], l);
+      // seeded: the same draft gives the same numbers
       assert.deepEqual(callFor(input, grades, reads, { fitted: m }), c);
     }
     assert.ok(boxes >= 40, `${boxes} drafts with a re-roll box`);
@@ -137,6 +146,7 @@ test(
       assert.equal(sets.length, c.deals);
       let sum = 0;
       for (const set of sets) {
+        // no card of the set on offer and no owned item comes back, and each slot keeps its tier and enhanced state
         set.forEach((d, i) => {
           assert.ok(!cards.some((x) => x.id === d.id) && !reads.owned.includes(d.id));
           assert.deepEqual([d.tier, d.enhanced], [cards[i].tier, cards[i].enhanced]);
@@ -145,6 +155,7 @@ test(
         const call = callForAs(13, input, grades, dealt, { fitted: m });
         sum += Math.max(...call.plates.map((p) => p.score as number));
       }
+      // plate scores are at 2 decimals, the mean in the box is of the unrounded scores
       assert.ok(Math.abs(sum / sets.length - c.expected!) <= 0.011, `${sum / sets.length} against ${c.expected}`);
       checked++;
     }
@@ -165,10 +176,13 @@ test('the heading names the model score, and with no table the box is three line
     'Better card: 87%',
   ]);
   assert.ok(!model.some((l) => /Re-roll points/.test(l)));
+  // a re-roll called by the rule that the model scores lose on: the gain keeps its sign
   assert.equal(rerollLines({ ...base, best: 1, expected: 0.4, poolBest: 2.1, poolExpected: 2.9, deals: 600 })[3], 'Gain −0.60');
+  // no table: no model numbers, so the rule's own gain with the hold and the chance
   const none = rerollLines({ ...base, best: null, expected: null, poolBest: 2.1, poolExpected: 2.9 });
   assert.deepEqual(none, ['Gain +0.80', 'Keeping it for later sets +0.25', 'Better card: 87%']);
   for (const l of [...model, ...none]) assert.deepEqual(badUiStrings(`x = '${l}'`), [], l);
+  // no re-roll numbers: no box
   assert.deepEqual(rerollLines({ ...base, gain: null, hold: null, chance: null, best: null, expected: null, poolBest: null, poolExpected: null }), []);
   assert.deepEqual(rerollLines(null), []);
 });

@@ -1,15 +1,25 @@
+// The build-fit model: per hero, a small recurrent next-pick model (one GRU layer) trained offline by
+// scripts/train/train.py on winning players' ordered Street Brawl picks. Here it only runs forward, in plain script:
+// the picks of this match go in one by one, and out comes how likely each item or ability point is to be the next pick.
+
+/** A pick as the model sees it: an item id (positive), or an ability point as -(ability * 3 + tier), ability 0-3, tier 1-3. */
 export type Token = number;
 export const abilityToken = (ability: number, tier: number): Token => -(ability * 3 + tier);
 export const tokenAbility = (t: Token): { ability: number; tier: number } | null =>
   t < 0 && t >= -12 ? { ability: Math.floor((-t - 1) / 3), tier: ((-t - 1) % 3) + 1 } : null;
 
 interface HeroModel {
+  /** int8 weights in base64, tensors in this order: emb (V+1 x E, row V starts a match), wih (3H x E), whh (3H x H), bih (3H), bhh (3H), wout (V x H), bout (V). */
   q: string;
+  /** One scale per tensor: weight = int8 * scale. */
   s: number[];
+  /** Whether the hero's training rows held ability points. */
   abilities: boolean;
 }
 export interface ModelFile {
+  /** The trained file's own version; not packed into the mod. */
   version?: string;
+  /** The model's tokens; index = output row. */
   tokens: Token[];
   embed: number;
   hidden: number;
@@ -17,6 +27,7 @@ export interface ModelFile {
 }
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+/** base64 to signed bytes; Panorama's script has no atob. */
 function int8Of(b64: string): Int8Array {
   const clean = b64.replace(/=+$/, '');
   const out = new Int8Array(Math.floor((clean.length * 3) / 4));
@@ -79,6 +90,7 @@ function netOf(file: ModelFile, hero: number): Net | null {
 
 const sigmoid = (x: number): number => 1 / (1 + Math.exp(-x));
 
+/** One GRU step (PyTorch's gate order r, z, n). */
 function stepGru(n: Net, x: number, h: Float32Array): Float32Array {
   const { E, H } = n;
   const out = new Float32Array(H);
@@ -105,6 +117,7 @@ function stepGru(n: Net, x: number, h: Float32Array): Float32Array {
 }
 
 let lastLogits: { net: Net; key: string; out: { logits: Float32Array; index: Map<Token, number>; abilities: boolean } } | null = null;
+/** Log-odds of every token being the next pick after `seq` (picks this match, in order); null with no model for the hero. */
 export function nextLogits(
   file: ModelFile | null | undefined,
   hero: number,
@@ -113,6 +126,7 @@ export function nextLogits(
   if (!file) return null;
   const n = netOf(file, hero);
   if (!n) return null;
+  // the re-roll box asks for the same picks once per dealt set: the last answer is kept
   const key = seq.join(',');
   if (lastLogits && lastLogits.net === n && lastLogits.key === key) return lastLogits.out;
   let h: Float32Array = new Float32Array(n.H);
@@ -133,6 +147,7 @@ export function nextLogits(
   return out;
 }
 
+/** How likely each of `tokens` is as the next pick, as shares of the softmax; 0 for a token the model does not know. */
 export function nextChances(file: ModelFile | null | undefined, hero: number, seq: Token[], tokens: Token[]): number[] | null {
   const r = nextLogits(file, hero, seq);
   if (!r) return null;
@@ -146,6 +161,7 @@ export function nextChances(file: ModelFile | null | undefined, hero: number, se
   });
 }
 
+/** Whether the hero's model was trained with ability points among its picks. */
 export function modelHasAbilities(file: ModelFile | null | undefined, hero: number): boolean {
   return !!file?.heroes[String(hero)]?.abilities;
 }

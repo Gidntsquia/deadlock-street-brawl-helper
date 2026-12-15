@@ -1,9 +1,12 @@
+// What the report finds in a log: every logged draft beside what the app's engine says for it, the picks, the owned
+// slots and the imbue suggestions.
 import { readsOf } from './report-choices.ts';
 import { appEngine, imbueLookup, type AppCall, type ImbueLookup, type ImbueRow } from './report-engine.ts';
 import type { Line, LogValue } from './report-log.ts';
 import { markExtras, type MarkExtras } from './report-marks.ts';
 
 interface DraftRow {
+  /** Game start the draft belongs to (1 = first `start` line). */
   load: number;
   n: number;
   at: string;
@@ -15,6 +18,7 @@ interface DraftRow {
   rerolls: number | null;
   owned: number[];
   mod: string;
+  /** The card the mod marked beside the one to take (a close call); '' when none. */
   modTie: string;
   nowTie: string;
   modScores: (number | null)[];
@@ -22,7 +26,9 @@ interface DraftRow {
   appScores: (number | null)[];
   same: boolean;
   ms: number;
+  /** Ms from the third card's reveal to the plates; null when the line carries none (old logs, or no reveal seen). */
   revealMs: number | null;
+  /** What the build that runs this report calls for the same draft, and its scores. */
   now: string;
   nowScores: (number | null)[];
 }
@@ -30,14 +36,19 @@ export interface Analysis {
   lines: number;
   drafts: DraftRow[];
   picks: { draft: number; name: string; slot: number; enhanced: boolean }[];
+  /** One entry per grid slot and icon seen: its last naming route. */
   slots: { slot: number; cls: string; route: string; name: string; candidates: string[] }[];
   seen: { reroll: boolean; pips: boolean; restart: boolean; hover: boolean; imbue: boolean; picker: boolean };
   imbue: ImbueRow[];
   errors: string[];
+  /** Every diagnostic line (see DIAG_KINDS), in log order, as logged. */
   diag: { kind: string; at: string; text: string }[];
+  /** The version of the last `start` line. */
   version: string;
+  /** Bonus pictures, buyable points, cost outside drafts. */
   extra: MarkExtras;
 }
+/** Lines REPORT.md prints whole under Diagnostics: what one match says about hover, pips, card timing and script cost. */
 export const DIAG_KINDS = [
   'start',
   'api',
@@ -66,6 +77,7 @@ export const DIAG_KINDS = [
 const sameScores = (a: (number | null)[], b: (number | null)[]): boolean =>
   a.length === b.length && a.every((x, i) => (x === null || b[i] === null ? x === b[i] : Math.abs(x - (b[i] as number)) < 0.011));
 
+/** One draft line against the engine: what the log's build called and what it and this build call now. */
 function draftRow(l: Line, v: LogValue, load: number, version: string, engine: AppCall): DraftRow {
   const reads = readsOf(v);
   const modHasCall = !/^none/.test(String(v.call));
@@ -97,6 +109,7 @@ function draftRow(l: Line, v: LogValue, load: number, version: string, engine: A
   };
 }
 
+/** The imbue row for an item on a hero, made on first sight; later lines of the same item only mark the picker. */
 function imbueRow(a: Analysis, hero: number, v: LogValue, lookup: ImbueLookup): ImbueRow {
   let row = a.imbue.find((r) => r.hero === hero && r.item === v.item);
   if (!row) {
@@ -123,6 +136,8 @@ interface Walk {
 }
 
 function takeDraft(a: Analysis, w: Walk, l: Line, v: LogValue, engine: AppCall): void {
+  // The script started in the middle of a match: the game was restarted (console.log starts afresh, so the
+  // lines from before are only in the watcher's copy).
   if (w.firstOfLoad && !v.redraw && (v.round > 1 || v.choice > 1 || a.drafts.length > 0)) a.seen.restart = true;
   w.firstOfLoad = false;
   if (v.hero) w.hero = v.hero;

@@ -1,3 +1,5 @@
+// The plate shows a sign for the model score, the hover box rows sum to it, and the call is unchanged.
+
 import { callForAs } from '../../../scripts/old-rules.ts';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -17,6 +19,7 @@ import { draftOf, full, madeUp } from './madeup.ts';
 const FIT = join(ROOT, 'data', 'fit-0510.json');
 const table = (): Fitted => unpackFit(JSON.parse(readFileSync(FIT, 'utf8')).table);
 const sumOf = (rows: { cents: number }[]): number => rows.reduce((a, r) => a + r.cents, 0);
+/** A seeded generator, so a failure repeats. */
 const rng = (seed: number) => () => {
   seed = (seed * 1664525 + 1013904223) >>> 0;
   return seed / 2 ** 32;
@@ -37,6 +40,7 @@ test('the sign of a model score: each cut point at its edge', () => {
     [12.01, '+++'],
   ];
   for (const [score, sign] of cases) assert.equal(signOf(score), sign, String(score));
+  // the minus is U+2212, not a hyphen
   assert.equal(signOf(-2).charCodeAt(0), 0x2212);
 });
 
@@ -46,6 +50,7 @@ test('model rows sum to the model score to the cent on 20,000 random cards, with
   for (let n = 0; n < 20000; n++) {
     const m: Fitted = {
       mean: Array.from({ length: PAIRED_FIT_INPUTS }, () => around(1)),
+      // some inputs with no spread: the model skips them, and so do the rows
       sd: Array.from({ length: PAIRED_FIT_INPUTS }, () => (next() < 0.1 ? 0 : 0.01 + next())),
       w: Array.from({ length: PAIRED_FIT_INPUTS }, () => around(0.6)),
       card: { '5:0': around(1) },
@@ -100,6 +105,7 @@ test('each input lands in the row the rows name: one weight at a time', () => {
     { label: 'With your items', cents: -200 },
     { label: 'High-elo picks on Hero', cents: 75 },
   ]);
+  // the Enhanced row counts from 0: the centring constant of its inputs is in Other, so a plain card has no Enhanced row
   const e = zero();
   e.w[8] = 0.5394;
   e.mean[8] = 0.023;
@@ -114,6 +120,7 @@ test('each input lands in the row the rows name: one weight at a time', () => {
   ]);
 });
 
+/** Drafts on a real hero with the table the mod carries: plain and enhanced cards, enemies, owned items, each round. */
 function realDrafts(): { input: NonNullable<ReturnType<typeof fullInput>>; reads: Reads }[] {
   const out: { input: NonNullable<ReturnType<typeof fullInput>>; reads: Reads }[] = [];
   const next = rng(5);
@@ -171,20 +178,24 @@ test(
         const score = p.score as number;
         assert.equal(p.sign, signOf(score));
         signs.add(p.sign as string);
+        // the plate: the tier letter and the sign, `Enhanced` on an enhanced card, no digit
         const cell = plateCells(p);
         assert.equal(cell.score, p.sign);
         assert.equal(cell.enh, p.enhanced ? 'Enhanced' : '');
         assert.ok(!/\d/.test(p.grade + cell.score + cell.enh + cell.bon), JSON.stringify(cell));
+        // the rows sum to the model score exactly
         assert.equal(sumOf(p.model!), Math.round(score * 100), p.name);
         const enh = p.model!.find((r) => r.label === 'Enhanced');
         if (p.enhanced) {
           enhanced++;
+          // the rule score sizes the enhanced points by hero and card (`enhancedFactor`), so the row differs by card
           assert.ok(enh && enh.cents > 0, `${p.name} enhanced row ${enh?.cents}`);
           if (enh.cents > 100) over1++;
         } else {
           plain++;
           assert.equal(enh, undefined, p.name);
         }
+        // the hover box: name with its sign; close-call and re-roll notes; win rate; kept chance; model score; the rows
         const lines = tipLines(p);
         assert.ok(lines.length <= 15, `${lines.length} lines`);
         assert.equal(lines[0], `${p.name}  ${p.sign}`);
@@ -204,10 +215,13 @@ test(
           Math.round(score * 100),
         );
         assert.equal(Number(/Model score: ([+−]?)(\d+\.\d\d)/.exec(rest[2])![2]) * (rest[2].includes('−') ? -1 : 1), score);
+        // nothing of the rule score or its rows is left
         assert.ok(!lines.some((l) => /0\.5\.8 score|Pick rate|matches on |^With .* \d+\.\d\d$/.test(l)), lines.join(' / '));
         for (const l of lines) assert.deepEqual(badUiStrings(`x = '${l.replace(/'/g, '')}'`), [], l);
+        // the same row order under the earlier rules had the rule score's rows
         assert.ok(was.plates[i].rows[1].startsWith('Rule score: '));
       });
+      // the log: scores as before, with the signs and the model rows as numbers
       const log = draftLog(c);
       assert.deepEqual(
         log.signs,
@@ -244,6 +258,7 @@ test('the win-rate line: the shrunk rate against the average item, one decimal, 
   });
   assert.match(lines[0], /: \+\d\.\d% against/);
   assert.match(lines[2], /: −\d\.\d% against/);
+  // an empty table: every card at 0.00, the lowest plus sign, no model row
   assert.deepEqual(
     c.plates.map((p) => [p.score, p.sign, p.model]),
     [0, 0, 0].map(() => [0, '+', []]),
@@ -269,5 +284,6 @@ test('with no fitted table, or a card that does not read: `?` on the plate and n
   });
   assert.deepEqual(plateCells(odd.plates[0]), { score: '?', enh: '', bon: '' });
   assert.deepEqual(tipLines(odd.plates[0]), ['Name not matched to an item']);
+  // before the signs the plate carried the number
   assert.match(plateCells(ruled.plates[0]).score, /^Score: \d+\.\d\d$/);
 });

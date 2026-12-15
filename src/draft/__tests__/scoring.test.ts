@@ -1,3 +1,4 @@
+// The rows' weights as a setting (Scoring in scoring.ts). The current rules with the earlier setting must score as the earlier rules did.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
@@ -8,6 +9,7 @@ import { rowValues, scoreMove, type Scoring, UNIT_SCORING, withScoring } from '.
 import type { Reads } from '../types.ts';
 import { madeUp } from './madeup.ts';
 
+/** Draft 15 of logs/console-2026-12-08-2328.log (Solomon, round 5): kept here because logs/ is not committed. */
 const DRAFT_15: Reads = {
   hero: 85,
   enemies: [11, 69, 78, 66],
@@ -28,6 +30,7 @@ const DRAFT_15: Reads = {
 };
 
 test('the current rules with the earlier setting give every saved draft the scores, call and re-roll odds the earlier rules give', () => {
+  // every sixth saved choice where the logs are kept (all of them take about a minute)
   const all = existsSync('logs') ? savedChoices('logs', parseLog).map((c) => c.reads) : [];
   const drafts = [DRAFT_15, ...all.filter((_, k) => k % 6 === 0)];
   let n = 0;
@@ -64,9 +67,11 @@ test('on a made-up hero, a plain card under the current rules scores its tier pl
     const want = b.item.item_tier - 1 + (Object.keys(r) as (keyof Scoring['rows'])[]).reduce((a, k) => a + r[k] * s.rows[k], 0);
     const got = withScoring(s, () => b.base + scoreMove(input, id));
     assert.ok(Math.abs(got - want) < 1e-9, `${id}: ${got} against ${want}`);
+    // the earlier setting: the rows at 1 give the earlier score
     const unitScore = b.base + withScoring(UNIT_SCORING, () => scoreMove(input, id));
     assert.ok(Math.abs(unitScore - (b.item.item_tier - 1 + r.above + r.below + r.pick + r.kit + r.unbacked)) < 1e-9);
   }
+  // the item 4 points under the mean has its whole gap in the below row, the one 3 points over has none there
   assert.ok(rowValues(input, ids[2])!.below < -0.3);
   assert.equal(rowValues(input, ids[0])!.below, 0);
 });

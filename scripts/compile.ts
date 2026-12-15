@@ -1,12 +1,17 @@
+// Writes compiled Panorama files without Valve's compiler: the layout tree (LaCo block) of a
+// copy of the game's own compiled layout gains our nodes; our stylesheet and script are wrapped in the same container.
 import { T, get, obj, remove, set, str, type Node } from './kv3.ts';
 import { readKV3 } from './kv3-read.ts';
 import { writeKV3 } from './kv3-write.ts';
 import { block, crc32, panoramaData, readResource, writeResource, type Resource } from './resource.ts';
 
 interface AstPatch {
+  /** Resource name of the stylesheet to include, e.g. panorama/styles/sb_proof.vcss_c. */
   style?: string;
   script?: string;
+  /** More scripts, included in this order after `script`. */
   scripts?: string[];
+  /** XML appended as the last children of the layout's top panel. */
   snippet?: string;
 }
 
@@ -19,6 +24,7 @@ interface XmlEl {
 const unescape = (s: string): string =>
   s.replace(/&(lt|gt|quot|apos|amp);/g, (_, e: string) => ({ lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' })[e] ?? '');
 
+/** A parser for the small XML subset the snippets use: elements and double-quoted attributes. */
 function parseXml(xml: string): XmlEl[] {
   const top: XmlEl[] = [];
   const stack: XmlEl[] = [];
@@ -62,6 +68,7 @@ interface Shapes {
   maxLine: number;
 }
 
+/** The list and line/column shapes to clone, and the highest source line in use. */
 function findShapes(root: Node): Shapes {
   let lists: Node | undefined;
   let lines: Node | undefined;
@@ -106,6 +113,7 @@ const includeNode = (name: string, line: Node): Node =>
     ['sourceLineColumn', line],
   ]);
 
+/** Builds nodes shaped like the ones already in the tree, numbering new source lines after the last one. */
 class NodeMaker {
   constructor(private readonly shapes: Shapes) {}
 
@@ -160,6 +168,7 @@ class NodeMaker {
   }
 }
 
+/** Adds nodes to a layout tree in place. Array and line/column node shapes are cloned from the tree itself. */
 function patchAst(doc: Node, p: AstPatch): void {
   const root = get(get(doc, 'm_AST') ?? obj([]), 'm_pRoot');
   if (!root || typeOf(root) !== 'ROOT') throw new Error('layout: no m_AST.m_pRoot');
@@ -189,6 +198,7 @@ function patchAst(doc: Node, p: AstPatch): void {
   for (const el of parseXml((p.snippet ?? '').trim())) make.add(panels[0], make.panel(el, 1));
 }
 
+/** A copy of a compiled layout with the patch applied to its layout tree. The other blocks stay as they were. */
 export function patchLayoutFile(compiled: Buffer, p: AstPatch): Buffer {
   const res = readResource(compiled);
   const laco = res.blocks.find((b) => b.type === 'LaCo');
@@ -199,6 +209,7 @@ export function patchLayoutFile(compiled: Buffer, p: AstPatch): Buffer {
   return writeResource(res);
 }
 
+/** Stylesheet text as the game's compiled stylesheets carry it: no comments, `selector{name: value;}`. */
 export function minifyCss(css: string): string {
   const text = css.replace(/\/\*[^]*?\*\//g, '');
   let out = '';
@@ -226,13 +237,17 @@ export function minifyCss(css: string): string {
 }
 
 interface DepNames {
+  /** Source file name, e.g. panorama/styles/sb_proof.css. */
   source: string;
+  /** Resource name without _c, e.g. panorama/styles/sb_proof.vcss. */
   resource: string;
   sourceCrc: number;
+  /** Old name of the compiler-version entry, and what it becomes. */
   rename?: [from: string, to: string, fingerprint: number];
   compiler?: [from: string, to: string];
 }
 
+/** The dependency block (RED2) of one of the game's files, renamed to describe one of ours. */
 function dependencies(templateRed2: Buffer, d: DepNames): Buffer {
   const { doc } = readKV3(templateRed2);
   const inputs = get(doc.root, 'm_InputDependencies');
@@ -275,6 +290,7 @@ function dependencies(templateRed2: Buffer, d: DepNames): Buffer {
   return writeKV3(doc);
 }
 
+/** A compiled stylesheet (PanoramaStyle, version 3). The template is any compiled game layout. */
 export function compileStyle(css: string, name: string, templateLayout: Buffer): Buffer {
   const t = readResource(templateLayout);
   const source = Buffer.from(css, 'utf8');
@@ -297,6 +313,7 @@ export function compileStyle(css: string, name: string, templateLayout: Buffer):
   return writeResource(res);
 }
 
+/** A compiled script (PanoramaScript, version 4: the data block is the script text). Template: a compiled game script. */
 export function compileScript(js: string, name: string, templateScript: Buffer): Buffer {
   const t = readResource(templateScript);
   const source = Buffer.from(js, 'utf8');

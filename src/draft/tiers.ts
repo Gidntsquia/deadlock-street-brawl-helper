@@ -6,13 +6,17 @@ import { basesOf, movesOf } from './scoring.ts';
 import { MOVE_KEY, ROW_KEYS, type RowKey } from './types.ts';
 
 export const HERO_GRADES = ['S', 'A', 'B', 'C', 'D'] as const;
+/** Tenths of a hero's ranked items at which each letter ends: S the top 10%, A the next 20%, B 40%, C 20%, D the rest. */
 const HERO_GRADE_TENTHS = [1, 3, 7, 9];
+/** `r` is 1 for the best of `n`. */
 export function heroGradeAt(r: number, n: number): string {
   let k = 0;
   while (k < HERO_GRADE_TENTHS.length && r > Math.round((HERO_GRADE_TENTHS[k] * n) / 10)) k++;
   return HERO_GRADES[k];
 }
+/** The context inputs that are the same for a hero and item in every draft: win rate, pick rate, hero fit, tier, unbacked popularity. */
 export const HERO_INPUTS = (['winLift', 'pop', 'kit', 'tier', 'unbacked'] as RowKey[]).map((k) => ROW_KEYS.indexOf(k));
+/** Those inputs for a plain card with nothing owned, as the rule call hands them to the table. */
 function heroInputs(input: BrawlInput, item: AnyItem): number[] {
   const b = basesOf(input).get(item.id);
   const v: Partial<Record<RowKey, number>> = {
@@ -31,9 +35,11 @@ function heroInputs(input: BrawlInput, item: AnyItem): number[] {
 export const termOf = (m: Fitted, j: number, x: number): number => (m.sd[j] > 0 ? (m.w[j] * (x - m.mean[j])) / m.sd[j] : 0);
 export interface HeroTier {
   grade: string;
+  /** H: the hero and item part of the model score, the same in every draft. */
   h: number;
 }
 const heroTierMaps = new WeakMap<BrawlInput, WeakMap<Fitted, Map<number, HeroTier>>>();
+/** Each draftable item's letter on the hero, ranked by H (ties by id); an item the table lacks gets `-`. Cached per hero and table. */
 export function heroTiersOf(input: BrawlInput, m: Fitted): Map<number, HeroTier> {
   let by = heroTierMaps.get(input);
   if (!by) heroTierMaps.set(input, (by = new WeakMap()));
@@ -57,6 +63,7 @@ export function heroTiersOf(input: BrawlInput, m: Fitted): Map<number, HeroTier>
   return out;
 }
 export type DraftGroup = 'enh' | 'enemy' | 'items' | 'fit' | 'round' | 'other';
+/** The draft row a context input belongs to; HERO_INPUTS are the tier row's. */
 export function draftGroupOf(j: number): DraftGroup {
   if (j < ROW_KEYS.length) {
     const k = ROW_KEYS[j];
@@ -68,6 +75,10 @@ export function draftGroupOf(j: number): DraftGroup {
 }
 export const BUCKETS = ['Base item value', 'Context', 'Extra'] as const;
 const BONUS_INPUT = ROW_KEYS.indexOf('bonus');
+/**
+ * A card's model score as three rows in hundredths that sum to it exactly. Extra's inputs count from 0, so a plain card
+ * has none; Base takes the rounding gap, so the box adds up to the plate.
+ */
 export function bucketRows(m: Fitted, hero: number, c: FitCard, u = utility(m, hero, c)): ModelRow[] {
   const plain = c.key.replace(/:1$/, ':0');
   const at = (key: string): number => (m.heroCard[`${hero}|${key}`] ?? 0) + (m.card[key] ?? 0);

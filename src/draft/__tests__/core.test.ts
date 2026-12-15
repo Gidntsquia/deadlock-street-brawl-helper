@@ -1,3 +1,4 @@
+// The data the mod carries gives the same call as the app's whole data files, hero by hero.
 import { callForAs } from '../../../scripts/old-rules.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -29,6 +30,7 @@ const full = fullData();
 const slim = slimData(full, VDATA);
 const round = (n: number | null): number | null => (n === null ? null : Math.round(n * 1e6) / 1e6);
 
+/** A small fixed random source, so a failure names the same draft every run. */
 function rng(seed: number): () => number {
   let s = seed >>> 0;
   return () => {
@@ -89,6 +91,7 @@ test('a call has a take or a re-roll, plates in card order, and rows that sum to
     rerolls: 1,
     owned: [],
   };
+  // the earlier rows, as the builds before the signs showed them (the signs put a line above them, signs-and-rows.test.ts)
   const c = callForAs(10, input, grades, reads);
   assert.deepEqual(
     c.plates.map((p) => p.slot),
@@ -106,6 +109,7 @@ test('a call has a take or a re-roll, plates in card order, and rows that sum to
     assert.equal(cents, Math.round(p.score! * 100), p.name);
   }
   assert.ok(c.plates[1].enhancedBonus > 0);
+  // no re-roll call without a read count, and none on a set with a card that matched no item
   assert.equal(callFor(input, grades, { ...reads, rerolls: null }).reroll, false);
   const q = callFor(input, grades, { ...reads, cards: [reads.cards[0], { name: 'Zzz', enhanced: false }, reads.cards[2]] });
   assert.equal(q.reroll, false);
@@ -159,14 +163,18 @@ test("an owned slot is named by class, then by the icon's own name, then by a na
   );
   out = nameSlots(table, nameOf, [{ ...shield, localized: 'Spirit Shielding' }], []);
   assert.deepEqual([out[0].name, out[0].route], ['Spirit Shielding', 'localize']);
+  // a localized text that is not a candidate names nothing
   assert.equal(nameSlots(table, nameOf, [{ ...shield, localized: 'Extended Magazine' }], [])[0].route, 'none');
   out = nameSlots(table, nameOf, [shield], ['Monster Rounds', 'battle vest']);
   assert.deepEqual([out[0].name, out[0].route, unnamedLine(out)], ['Battle Vest', 'tooltip', '']);
+  // two slots of the class and two seen names: both named; one seen name: neither
   out = nameSlots(table, nameOf, [shield, { ...shield, i: 2 }], ['Battle Vest', 'Weapon Shielding']);
   assert.deepEqual(out.map((s) => s.name).sort(), ['Battle Vest', 'Weapon Shielding']);
   assert.ok(nameSlots(table, nameOf, [shield, { ...shield, i: 2 }], ['Battle Vest']).every((s) => s.route === 'none'));
+  // a card picked this match names a look-alike slot, ahead of a tooltip name
   out = nameSlots(table, nameOf, [shield], ['Battle Vest'], ['Weapon Shielding']);
   assert.deepEqual([out[0].name, out[0].route], ['Weapon Shielding', 'pick']);
+  // a slot nothing fits
   assert.match(unnamedLine(nameSlots(table, nameOf, [slot(3, 'unknown', 'spirit', 4)], [])), /no item fits its icon/);
 });
 
@@ -184,6 +192,7 @@ test('the labels read as numbers', () => {
   assert.deepEqual(pillsFor(null, 1), []);
 });
 
+// The two bonus drafts of the 16:06 ET match of 2026-12-07 (hero 66), as the mod logged them.
 const LEECH: Reads = {
   hero: 66,
   enemies: [19, 87, 25, 58],
@@ -214,6 +223,7 @@ test('a card with a bonus item counts the bonus and subtracts the owned item it 
   const plain = callFor(input, grades, LEECH);
   assert.deepEqual([plain.call, plain.plates[1].bonus, plain.plates[1].bonusCounted], ['take Leech', null, false]);
 
+  // the picture has no name: the bonus is the average of the items it can be
   const withBonus = (name: string): Reads => ({
     ...LEECH,
     ownedEnhanced: [lifesteal.id],
@@ -235,8 +245,10 @@ test('a card with a bonus item counts the bonus and subtracts the owned item it 
   assert.ok(p.bonus! < 0, 'an enhanced owned item is worth more than an average tier 2 item');
   assert.equal(unnamed.call, 're-roll');
   assert.equal(bonusText(p.bonus!), `Bonus ${p.bonus! < 0 ? '−' : '+'}${Math.abs(p.bonus!).toFixed(2)}`);
+  // the other cards are untouched
   assert.deepEqual([unnamed.plates[0].score, unnamed.plates[2].score], [plain.plates[0].score, plain.plates[2].score]);
 
+  // a named bonus is scored as that item
   const named = callFor(input, grades, withBonus('Enduring Speed')).plates[1];
   assert.ok(
     named.rows.some((r) => /^Bonus Enduring Speed /.test(r)),
@@ -244,6 +256,7 @@ test('a card with a bonus item counts the bonus and subtracts the owned item it 
   );
   assert.equal(cents(named.rows), Math.round(named.score! * 100));
 
+  // no owned item the card is built from: the score stays and the plate says so
   const none = callFor(input, grades, { ...withBonus(''), owned: LEECH.owned.filter((id) => id !== lifesteal.id) }).plates[1];
   assert.deepEqual([none.bonus, none.bonusCounted, bonusText(0, false)], [0, false, 'Bonus ?']);
   assert.ok(none.rows.includes('Bonus not counted, replaced item not identified'));
@@ -253,8 +266,11 @@ test('the imbue suggestion needs 200 matches before win rate decides', () => {
   assert.equal(IMBUE_MIN_MATCHES, 200);
   const rows = imbueStats([1, 199, 199, 2, 200, 100, 3, 5000, 2400, 4, 300, 180]);
   assert.deepEqual(rows[0], { bar: 1, matches: 199, wins: 199 });
+  // ability 1 wins every match but has 199: ability 4 (60% of 300) is the call
   assert.equal(suggestImbue(rows, false), 4);
+  // the item cannot go on ability 4: ability 2 (50% of 200) beats ability 3 (48%)
   assert.equal(suggestImbue(rows, true), 2);
+  // nothing at 200: the most played
   assert.equal(suggestImbue(imbueStats([1, 10, 9, 2, 150, 30, 3, 199, 1]), false), 3);
   assert.equal(suggestImbue([], false), 0);
   assert.deepEqual(imbueStats(null), []);

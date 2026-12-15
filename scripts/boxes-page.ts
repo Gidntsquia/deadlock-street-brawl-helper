@@ -1,3 +1,9 @@
+// Draws the hover boxes of a saved log's drafts and the heroes' ability orders as pages a phone can show (report/boxes-0514/).
+// One page per logged draft (the three plates with their three-row boxes, and the re-roll box where there is one), one page per hero
+// (the five sets of the most common high-elo order, data/ability-orders.json). Prints each draft's added ms and dealt re-rolls,
+// and replays the log's `SBH ability` lines by round, printing the marks at each round's start beside the points bought.
+// Exits 1 when a best-now line is not the suggested card's box total or a round's marks are not its purchases.
+//   npx tsx scripts/boxes-page.ts <saved log> [out dir] [hero names, comma separated]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -51,12 +57,14 @@ interface Totals {
   slowest: number;
 }
 
+/** `Label -1.65` as hundredths. */
 function centsOf(line: string): number {
   const x = /([+−]?)(\d+\.\d\d)$/.exec(line);
   if (!x) throw new Error(`no number in "${line}"`);
   return Math.round(Number(x[2]) * 100) * (x[1] === '−' ? -1 : 1) + 0;
 }
 
+/** Every `SBH draft` line is one drawing of the plates: a set is drawn again when an owned item or a bonus name is read. */
 function drawnOf(lines: Line[], saved: Choice[], log: string): Choice[] {
   const didOf = new Map(saved.map((c) => [c.draft, c.did]));
   const out: Choice[] = [];
@@ -97,6 +105,7 @@ ${rerollPart}`,
   );
 }
 
+/** One drawing: its page, its console lines, and the check that the best-now line is the suggested card's box total. */
 function drawOne(d: Drawing, dir: string, t: Totals): void {
   const { ch } = d;
   const t0 = performance.now();
@@ -111,6 +120,7 @@ function drawOne(d: Drawing, dir: string, t: Totals): void {
   const box = rerollLines(call);
   if (call.reroll && box.length !== 6 && box.length !== 3) throw new Error(`draft ${ch.draft}: a re-roll with ${box.length} box lines`);
   if (call.reroll) t.rerolls++;
+  // the suggested card: the highest model score, the first slot on a tie (the card the plates would mark with no re-roll)
   const top = call.plates.reduce((a, p) => ((p.score ?? -Infinity) > (a.score ?? -Infinity) ? p : a));
   const total = (top.model ?? []).reduce((a, row) => a + row.cents, 0);
   const dl = draftLog(call);
@@ -132,6 +142,7 @@ function drawOne(d: Drawing, dir: string, t: Totals): void {
 
 function drawings(lines: Line[], saved: Choice[], log: string, dir: string, heroName: (id: number) => string): void {
   const t: Totals = { rerolls: 0, logged: 0, boxed: 0, differ: 0, slowest: 0 };
+  // the caches both rules share are filled before any call is timed
   if (saved[0]) callAs(saved[0].reads, 13);
   const drawn = drawnOf(lines, saved, log);
   const sets = new Set(drawn.map((d) => d.draft)).size;
@@ -178,6 +189,7 @@ function orderPages(full: Full, orders: Orders, heroes: string[], dir: string): 
   }
 }
 
+/** The log's own ability points, a round at a time, against the marks at the start of the round. */
 function abilityReplay(lines: Line[], hero: number, orders: Orders, heroName: (id: number) => string): void {
   const bought = lines.filter((l) => l.kind === 'ability' && l.value).map((l) => (Number(l.value?.ability) - 1) * 3 + Number(l.value?.level) - 1);
   if (!bought.length) {

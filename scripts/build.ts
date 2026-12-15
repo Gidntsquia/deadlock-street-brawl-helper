@@ -1,3 +1,6 @@
+// Builds the advice mod: adds our nodes and script includes to copies of the user's own extracted compiled layouts,
+// wraps our stylesheet and scripts in the same container, checks the result by decompiling it, and packs
+// build/pak06_dir.vpk and dist/sb-helper-<version>.zip.
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compileScript, compileStyle, minifyCss, patchLayoutFile } from './compile.ts';
@@ -30,6 +33,7 @@ function only(what: string, names: string[]): string {
   return names[0];
 }
 
+// The queue screen is the layout that defines the Play button. The draft is the layout whose top panel is the draft panel.
 const menu = only(
   'main menu',
   layouts().filter((f) => /id="matchmakePartyPlay"/.test(read(f))),
@@ -38,8 +42,10 @@ const draft = only(
   'draft',
   layouts().filter((f) => /reroll/i.test(read(f)) && /<CitadelItemDraftPanel>/.test(read(f))),
 );
+// The layouts that print an item's name beside its icon.
 const nameLayouts = ['tooltips/citadel_tooltip_mod_details.xml', 'popups/popup_sell_max_items.xml', 'hud_quickbuy_entry.xml'];
 for (const n of nameLayouts) if (!/id="(ModName|modNameToPurchase)"/.test(read(n))) throw new Error(`${n}: no item name label`);
+// The imbue picker: the popup with the four ability options.
 const picker = 'popups/popup_activated_ability_selection.xml';
 if (!/id="SignatureSlotMenu"/.test(read(picker)) || !/id="modNameToPurchase"/.test(read(picker)))
   throw new Error(`${picker}: no SignatureSlotMenu or item name label`);
@@ -63,6 +69,7 @@ patches[picker] = { scripts: [IMBUE] };
 
 const scripts: Record<string, string> = { [DRAFT]: await draftScript(), [NAMES]: namesScript(), [IMBUE]: imbueScript() };
 const css = readFileSync(join(ROOT, 'src', 'layout', `${ADDON}.css`), 'utf8');
+// Never part of this mod: a purchase listener, a focus call, a listener or panel on a card.
 for (const [name, js] of Object.entries(scripts)) {
   for (const bad of ['CitadelPurchaseModItem', 'CitadelShopModIconClickedInPurchasePanel', 'SetFocus'])
     if (js.includes(bad)) throw new Error(`${name} mentions ${bad}`);
@@ -83,6 +90,8 @@ for (const [name, p] of Object.entries(patches)) {
   patched[name] = patchLayout(stripBanner(read(name)), { rootTag: rootTag(name), style: p.style, scripts: p.scripts.map(script), snippet: p.snippet });
 }
 
+// The CSDK resource compiler could not be run on this machine (see the wiki page Mod-How-It-Works), so the compiled files are written
+// by this repo: our nodes go into the layout tree of a copy of the game's own compiled layout.
 const rawDir = join(EXTRACTED, 'raw', 'panorama');
 const raw = (rel: string): Buffer => {
   const p = join(rawDir, rel);
@@ -108,6 +117,7 @@ for (const [name, p] of Object.entries(patches)) {
 emit(`panorama/styles/${ADDON}.vcss_c`, compileStyle(css, ADDON, raw(`layout/${menu.replace(/\.xml$/, '.vxml_c')}`)));
 for (const [name, js] of Object.entries(scripts)) emit(`panorama/scripts/${name}.vjs_c`, compileScript(js, name, raw('scripts/async.vts_c')));
 
+// Pack only our files, and check the result by decompiling it again.
 const stage = join(BUILD, 'vpk');
 for (const f of want) cpSync(join(outDir, f), join(stage, f));
 const vpk = join(BUILD, INSTALL_NAME);
@@ -119,13 +129,16 @@ const listed = s2v(['-i', vpk, '-l'])
   .filter((l) => l.startsWith('panorama/') || l.startsWith('resource/'))
   .sort();
 if (JSON.stringify(listed) !== JSON.stringify([...want].sort())) throw new Error(`vpk holds ${listed.join(', ')}`);
+// The build model may add at most 1 MB to the first release's vpk (6,508,610 bytes).
 const VPK_040_BYTES = 6508610;
 const grew = statSync(vpk).size - VPK_040_BYTES;
 if (grew > 1024 * 1024) throw new Error(`the vpk grew ${grew} bytes over 0.4.0, more than 1 MB`);
 console.log(`vpk ${statSync(vpk).size} bytes, ${grew >= 0 ? '+' : ''}${grew} over 0.4.0`);
+// The game's colours only; the old teal nowhere.
 for (const [name, text] of [['stylesheet', css], ...Object.entries(scripts)] as [string, string][])
   if (/2ec4b6/i.test(text)) throw new Error(`${name} still holds the 0.4.0 teal #2ec4b6`);
 {
+  // every colour the stylesheet uses is one the game's own stylesheets use (alpha aside)
   const gameCss = readdirSync(join(EXTRACTED, 'panorama', 'styles'))
     .filter((f) => f.endsWith('.css'))
     .map((f) => readFileSync(join(EXTRACTED, 'panorama', 'styles', f), 'utf8'))
@@ -155,12 +168,14 @@ for (const [name, js] of Object.entries(scripts)) {
   if (jsBack.replace(/\r/g, '') !== js.replace(/\r/g, '')) throw new Error(`the packed script ${name} does not decompile to the source`);
   writeFileSync(join(BUILD, `${name}.js`), js);
 }
+// Done 1: the decompiled draft script holds the engine.
 const draftBack = readFileSync(join(back, 'panorama', 'scripts', `${DRAFT}.js`), 'utf8');
 for (const mark of ['adviseDraft', 'unknownCeiling', 'breakdownRows']) if (!draftBack.includes(mark)) throw new Error(`the packed draft script has no ${mark}`);
 
 mkdirSync(DIST, { recursive: true });
 const zip = join(DIST, `sb-helper-${VERSION}.zip`);
 writeFileSync(zip, zipOne(INSTALL_NAME, readFileSync(vpk)));
+// The upload folder: the zip and the pictures. Its texts are the user's own; nothing is uploaded from here.
 const gb = join(DIST, 'gamebanana');
 rmSync(gb, { recursive: true, force: true });
 mkdirSync(gb, { recursive: true });

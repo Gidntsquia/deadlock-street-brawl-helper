@@ -1,3 +1,6 @@
+// Reads the text form of a decompiled KV3 file (Source2Viewer's `-d` output of a .vdata_c) into plain values.
+// Objects become records, arrays arrays, numbers numbers; `resource_name:"x"` and other prefixed strings become 'x'.
+
 export type Kv3 = string | number | boolean | null | Kv3[] | { [key: string]: Kv3 };
 
 class Parser {

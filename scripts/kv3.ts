@@ -1,3 +1,8 @@
+// Binary KeyValues3, version 5: the encoding of the RED2 and LaCo blocks in the game's compiled Panorama files.
+// The reader (kv3-read.ts) keeps every node's exact binary type so a tree read from a game file is written back
+// the same way by kv3-write.ts.
+// Format reference: ValveResourceFormat's BinaryKV3 (MIT).
+
 export const T = {
   NULL: 1,
   BOOLEAN: 2,
@@ -31,17 +36,23 @@ export const T = {
 export interface Node {
   t: number;
   flag: number;
+  /** Scalars: number, bigint or string. */
   v?: number | bigint | string;
+  /** OBJECT: member names, same length as items. */
   keys?: string[];
+  /** OBJECT members, ARRAY elements, typed-array elements. */
   items?: Node[];
+  /** Typed arrays: the element type. */
   sub?: { t: number; flag: number };
 }
 
 export interface Doc {
+  /** The 16-byte format id from the header, kept as read. */
   format: Buffer;
   root: Node;
 }
 
+/** Counts and sizes of a block's header, for comparing a rewrite with the original. */
 export interface Stats {
   compression: number;
   countBytes1: number;
@@ -63,6 +74,7 @@ export const MAGIC5 = 0x4b563305;
 export const TRAILER = 0xffeedd00;
 export const align = (n: number, a: number): number => Math.ceil(n / a) * a;
 
+/** Types that carry no payload: the type byte is the whole value. */
 export const NO_PAYLOAD: ReadonlySet<number> = new Set([
   T.NULL,
   T.TRUE,
@@ -75,6 +87,7 @@ export const NO_PAYLOAD: ReadonlySet<number> = new Set([
   T.UINT32_ONE,
 ]);
 
+// Small helpers for building and reading trees.
 export const str = (v: string): Node => ({ t: T.STRING, flag: 0, v });
 export const obj = (members: [string, Node][]): Node => ({
   t: T.OBJECT,

@@ -1,20 +1,27 @@
 import type { PackedFit } from './fitted.ts';
 import type { ModelFile } from './model.ts';
+// The data the draft script carries: every hero's Street Brawl numbers cut down to the fields the app's engine reads.
+// `inputFor` turns one hero's packed rows back into the objects `adviseDraft` takes.
 import type { BrawlInput } from '@app/src/brawl/types';
 
+/** Rows of `{item_id, wins, matches}` as one flat list: index into `SlimData.ids`, wins, matches. */
 export type Packed = number[];
 
 export interface SlimHeroStats {
   is: Packed;
+  /** Two-item rows: index a, index b, wins, matches. */
   pm: number[];
   vs: Record<string, Packed>;
   eo: Packed | null;
   ep: Packed | null;
+  /** Round (1-5) that buys each pill in the app's standard order: 4 abilities in bar order x tier 1, 2, 3; null: no reliable order. */
   pills: number[] | null;
 }
 
+/** One owned-grid entry: what the grid shows for an item. */
 export interface ClassRow {
   id: number;
+  /** `m_strCSSClass` from the local abilities.vdata; '' when the item has none (the grid then shows `item_passive`). */
   cls: string;
   type: string;
   tier: number;
@@ -30,15 +37,19 @@ export interface SlimData {
   config: unknown;
   tierGames: number;
   tierItems: Packed;
+  /** The same in every hero file, so stored once. */
   po: Packed | null;
   pp: Packed | null;
   stats: Record<string, SlimHeroStats>;
   classes: ClassRow[];
+  /** Hero id -> item id -> flat `[bar 1-4, matches, wins, ...]`. */
   imbue: Record<string, Record<string, number[]>>;
   imbueItems: number[];
   imbueNonUlt: number[];
   model: ModelFile | null;
+  /** Null: the rule call stands. */
   fitted: PackedFit | null;
+  /** Hero id -> the round that buys each pill in its most common high-elo order; a hero without one keeps the model's marks. */
   orders?: Record<string, number[]>;
 }
 
@@ -50,6 +61,7 @@ function unpack(ids: number[], p: Packed): { item_id: number; wins: number; matc
 
 let last: { id: number; input: BrawlInput } | null = null;
 
+/** The engine input of one hero, or null when the hero or its numbers are not in the data. The last hero is kept. */
 export function inputFor(data: SlimData, heroId: number): BrawlInput | null {
   if (last && last.id === heroId) return last.input;
   const hero = data.heroes.find((h) => h.id === heroId);

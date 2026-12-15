@@ -48,6 +48,8 @@ const match = (m: number, players: DraftPlayer[]): DraftMatch => ({ m, t: 0, dur
 
 test('the tables by hand: qualifying Fit players only, offers on known or rerolled sets, enhanced copies apart, picks per player-match', () => {
   const ds = [
+    // Fit match 1: hero 1 (won) keeps 10 then enhanced 20, rerolls once; the enemy hero 2 (lost) keeps 10; a
+    // non-qualifying hero 3 keeps 30 and is never counted
     match(1, [
       player(1, 0, true, [
         set([10, 20, 30], 10, 64),
@@ -58,13 +60,16 @@ test('the tables by hand: qualifying Fit players only, offers on known or reroll
       player(2, 1, false, [set([10, 20, 30], 10, 64)]),
       player(3, 1, false, [set([10, 20, 30], 30, 64)], false),
     ]),
+    // Fit match 2: hero 1 (lost) keeps 30 against hero 2
     match(2, [player(1, 0, false, [set([10, 20, 30], 30, 64)]), player(2, 1, true, [set([20, 30, 40], 20, 64)])]),
+    // Test match 3: never counted
     match(3, [player(1, 0, true, [set([10, 20, 30], 10, 64)])]),
   ];
   ds[0].players[2].out = null;
   const seqs: Record<string, number[][]> = {};
   const t = buildTables(ds, g, new Set([1, 2]), seqs);
   const h1 = t.heroes['1'] as HeroCounts;
+  // hero 1's offers: match 1 sets 1, 2, 3 (rerolled) and match 2's set; set 4 (kept unknown, not rerolled) does not count
   assert.deepEqual(h1.cards, {
     '10:0': [1, 3],
     '20:0': [0, 2],
@@ -73,13 +78,16 @@ test('the tables by hand: qualifying Fit players only, offers on known or reroll
     '40:0': [0, 2],
     '50:0': [0, 1],
   });
+  // picks per player-match: match 1 (won) 10 and 20, match 2 (lost) 30
   assert.deepEqual(h1.items, { '10': [1, 1], '20': [1, 1], '30': [0, 1] });
   assert.deepEqual(h1.only, { '20': [1, 1] });
   assert.deepEqual(h1.plain, { '10': [1, 1], '30': [0, 1] });
+  // per enemy hero on the other team, whether or not the enemy qualifies (hero 3 played against match 1's hero 1)
   assert.deepEqual(h1.vs, { '2': { '10': [1, 1], '20': [1, 1], '30': [0, 1] }, '3': { '10': [1, 1], '20': [1, 1] } });
   assert.deepEqual(h1.pairs, { '10:20': [1, 1] });
   assert.equal(h1.players, 2);
   assert.equal(h1.winners, 0);
+  // hero 2: kept 10 (lost) and 20 (won); hero 3 never qualifies
   assert.deepEqual(t.heroes['2'].items, { '10': [0, 1], '20': [1, 1] });
   assert.equal(t.heroes['3'], undefined);
   assert.equal(t.players, 4);
@@ -98,6 +106,7 @@ test('with the metadata: offers from the Fit replays, every pick table and the w
   const meta = {
     before: 5,
     rows: [
+      // match 1 again from the metadata (won): 10 plain, 20 bought plain then enhanced, 99 not draftable
       {
         m: 1,
         h: 1,
@@ -110,6 +119,7 @@ test('with the metadata: offers from the Fit replays, every pick table and the w
           [62, 99, 0, 1],
         ] as [number, number, number, number][],
       },
+      // match 3 (lost): 10 enhanced, 30 plain
       {
         m: 3,
         h: 1,
@@ -120,26 +130,34 @@ test('with the metadata: offers from the Fit replays, every pick table and the w
           [90, 30, 0, 1],
         ] as [number, number, number, number][],
       },
+      // match 5 is the first Test match: not counted
       { m: 5, h: 1, w: 1 as const, e: [2], p: [[30, 10, 0, 1]] as [number, number, number, number][] },
     ],
   };
   const seqs: Record<string, number[][]> = {};
   const t = buildTables(ds, gm, new Set([1]), seqs, meta);
   const h1 = t.heroes['1'] as HeroCounts;
+  // offers: match 1's two sets only (the replays)
   assert.deepEqual(h1.cards, { '10:0': [1, 2], '20:0': [0, 1], '20:1': [1, 1], '30:0': [0, 1], '40:0': [0, 1] });
+  // picks: metadata matches 1 (won) and 3 (lost); the kept copy is enhanced when any owned copy has upgrade bits 3
   assert.deepEqual(h1.items, { '10': [1, 2], '20': [1, 1], '30': [0, 1] });
   assert.deepEqual(h1.only, { '10': [0, 1], '20': [1, 1] });
   assert.deepEqual(h1.plain, { '10': [1, 1], '30': [0, 1] });
   assert.deepEqual(h1.vs, { '2': { '10': [1, 2], '20': [1, 1], '30': [0, 1] }, '4': { '10': [1, 1], '20': [1, 1] } });
   assert.deepEqual(h1.pairs, { '10:20': [1, 1], '10:30': [0, 1] });
   assert.equal(h1.players, 2);
+  // the winners' sequences come from the metadata too: one winner (match 1)
   assert.equal(h1.winners, 1);
+  // hero 2 played in the replay only: it has offers and no pick counts
   assert.deepEqual(t.heroes['2'].items, {});
   assert.deepEqual(t.heroes['2'].cards, { '10:0': [0, 1], '20:0': [0, 1], '30:0': [1, 1] });
   assert.deepEqual([t.players, t.sets, t.metaPlayers, t.metaBefore], [2, 3, 2, 5]);
 });
 
 test('the metadata: who qualifies in a window match (badge or win rate, and 10 earlier games on the hero) and the join on match and hero', () => {
+  // match 100, team 0 wins. Accounts: 1 badge 70 with 10 earlier games on hero 11; 2 a 55% win rate over 100 games with
+  // 11 earlier on hero 12 (9 before the window, 90 and 95 inside it; 120 comes after the match); 3 badge 70 with 9 earlier;
+  // 4 badge 69 and 54% over 200; 5 and 6 both on hero 15 (cannot be joined)
   const win = [
     {
       m: 100,
@@ -171,11 +189,13 @@ test('the metadata: who qualifies in a window match (badge or win rate, and 10 e
   assert.equal((metaPickOf(marked, row(12, 1)) as { h: number }).h, 12);
   assert.equal(metaPickOf(marked, row(13, 0)), 'not qualifying');
   assert.equal(metaPickOf(marked, row(14, 0)), 'not qualifying');
+  // a win flag that disagrees with the window, a hero twice, a match outside the window
   assert.equal(metaPickOf(marked, row(11, 0)), 'mismatch');
   assert.equal(metaPickOf(marked, row(15, 1)), null);
   assert.equal(metaPickOf(marked, { ...row(11, 1), m: 101 }), null);
 });
 
+/** Tables for hero 1 with one card at the given picks and offers, and one item at the given wins and picks. */
 const tables = (card: [number, number], item: [number, number]): Tables => ({
   made: '',
   fit: [],
@@ -234,6 +254,7 @@ test("the qualifying tables read no table of players at large: the table builder
   for (const f of ['qualifying.ts', 'qual-meta.ts']) {
     let text = readFileSync(join(import.meta.dirname, '..', 'train', f), 'utf8');
     if (f === 'qualifying.ts') {
+      // the fit of the fitted scorer takes the rule score's rows as inputs, so that step alone loads their data
       const [tables, fitStep] = text.split(FIT_STEP);
       assert.ok(fitStep, 'the fit step is marked');
       assert.match(fitStep, /fullData/);

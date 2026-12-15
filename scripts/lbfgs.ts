@@ -1,7 +1,11 @@
+// Limited-memory BFGS for the approaches' logistic fits (B's ridge regression, C's row weights). The caller gives the
+// objective and its gradient; nothing here knows about heroes or items.
+
 interface Minimized {
   x: Float64Array;
   f: number;
   iterations: number;
+  /** Largest absolute gradient entry at the end. */
   gradMax: number;
   converged: boolean;
 }
@@ -23,6 +27,7 @@ interface History {
   rho: number[];
 }
 
+/** Two-loop recursion: writes d = -H g from the stored steps. */
 function direction(g: Float64Array, h: History, d: Float64Array, alpha: Float64Array): void {
   const n = g.length;
   const { S, Y, rho } = h;
@@ -45,6 +50,7 @@ function direction(g: Float64Array, h: History, d: Float64Array, alpha: Float64A
   }
 }
 
+/** Remembers the step s and gradient change y when they curve the right way; keeps the newest `m`. */
 function remember(h: History, s: Float64Array, y: Float64Array, m: number): void {
   const sy = dot(s, y);
   if (sy <= 1e-12) return;
@@ -60,6 +66,7 @@ function remember(h: History, s: Float64Array, y: Float64Array, m: number): void
 
 type Objective = (x: Float64Array, g: Float64Array) => number;
 
+/** Backtracking line search (Armijo) along d; returns the new point, its gradient and value. */
 function lineSearch(fg: Objective, x: Float64Array, f: number, d: Float64Array, slope: number) {
   const n = x.length;
   let step = 1;
@@ -75,6 +82,7 @@ function lineSearch(fg: Objective, x: Float64Array, f: number, d: Float64Array, 
   return { xn, gn, fn };
 }
 
+/** Minimizes f from x0. `fg(x, g)` returns f(x) and writes the gradient into g. */
 export function minimize(
   fg: Objective,
   x0: Float64Array,
@@ -98,6 +106,7 @@ export function minimize(
     direction(g, h, d, alpha);
     let slope = dot(g, d);
     if (!(slope < 0)) {
+      // not a descent direction: restart from the gradient
       h.S.length = h.Y.length = h.rho.length = 0;
       for (let i = 0; i < n; i++) d[i] = -g[i] / Math.max(1, absMax(g));
       slope = dot(g, d);
@@ -122,6 +131,7 @@ export function minimize(
   return { x, f, iterations: it, gradMax: absMax(g), converged };
 }
 
+/** log(1 + e^z) without overflow. */
 export const softplus = (z: number): number => (z > 0 ? z + Math.log1p(Math.exp(-z)) : Math.log1p(Math.exp(z)));
 export const sigmoid = (z: number): number => (z >= 0 ? 1 / (1 + Math.exp(-z)) : Math.exp(z) / (1 + Math.exp(z)));
 export const logit = (p: number): number => Math.log(p / (1 - p));

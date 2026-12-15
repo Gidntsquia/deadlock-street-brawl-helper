@@ -1,3 +1,4 @@
+// The game's item draw (data/draw-rules.json), the re-roll odds and the re-roll call.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -8,6 +9,7 @@ import { parseKv3 } from '../../../scripts/kv3text.ts';
 import type { Reads } from '../types.ts';
 import { HOLD_DEALS, redraws, rerollOdds, seeded, type DrawCtx, type DrawRules } from '../draw.ts';
 
+/** Draft 15 of logs/console-2026-12-08-2328.log as the mod read it (Solomon, round 5, choice 1, one re-roll left). */
 const DRAFT_15: Reads = {
   hero: 85,
   enemies: [11, 69, 78, 66],
@@ -31,6 +33,7 @@ const LOG = 'logs/console-2026-12-08-2328.log';
 test('draft 15 of the Solomon match: on the earlier scores and the game draw the call is take Prism Blast, with the re-roll chance on every card', () => {
   let reads = DRAFT_15;
   if (existsSync(LOG)) {
+    // the saved log itself, where it is kept (logs/ is not committed): the same reads
     const c = choicesOf(parseLog(readFileSync(LOG, 'utf8')), LOG).find((x) => x.draft === 15)!;
     assert.deepEqual({ ...c.reads, cards: c.reads.cards.map((x) => ({ name: x.name, enhanced: x.enhanced })) }, DRAFT_15);
     assert.equal(c.did, 'take Prism Blast');
@@ -77,6 +80,7 @@ test('the re-roll rule reads no legendary weight and no 4/27 or 3/27 guess', () 
   assert.ok(!/legendaryS|4 \/ 27|3 \/ 27/.test(src));
 });
 
+/** A made-up deck: tier 4 items 1-8 and tier 5 items 11-16, item 16 of weight 0, item 15 countered by enemy hero 900. */
 const RULES: DrawRules = {
   players: 4,
   rounds: [
@@ -125,6 +129,7 @@ test('a re-roll keeps each slot rarity and enhanced state, and leaves out the re
     }
     assert.equal(new Set(out.map((c) => c.id)).size, 3);
   }
+  // the legendary slot drew every legendary it could
   assert.deepEqual(
     [...seen].filter((id) => id > 10).sort((a, b) => a - b),
     [12, 14, 15],
@@ -133,14 +138,19 @@ test('a re-roll keeps each slot rarity and enhanced state, and leaves out the re
 
 test('a slot of tiers 1 to 4 draws its bucket by the tier shares; tier 5 has no split and follows the weights and counter weights', () => {
   const value = (id: number): number => (id === 1 || id === 15 ? 1 : 0);
+  // tier 4, replacing item 2 (Normal): Good holds item 1 alone, so it comes up 60% of the time
   const t4 = rerollOdds(CTX, 1, 2, [{ id: 2, tier: 4, enhanced: false }], [], value, 0.5)!;
   assert.ok(Math.abs(t4.chance - 0.6) < 1e-9, String(t4.chance));
   assert.equal(t4.hold, 0);
+  // tier 5, replacing item 11: 12 (0.4), 13, 14, 15 (1 x the enemy's 2), 16 never (0): 15 has 2 / 4.4
   const t5 = rerollOdds(CTX, 1, 2, [{ id: 11, tier: 5, enhanced: false }], [], value, 0.5)!;
   assert.ok(Math.abs(t5.chance - 2 / 4.4) < 1e-9, String(t5.chance));
+  // with no enemy that counters it, 1 / 3.4
   const plain = rerollOdds({ ...CTX, enemies: [] }, 1, 2, [{ id: 11, tier: 5, enhanced: false }], [], value, 0.5)!;
   assert.ok(Math.abs(plain.chance - 1 / 3.4) < 1e-9, String(plain.chance));
+  // a bucket with nothing left hands its share to the other: with item 1 owned only the Normal bucket is left
   const empty = rerollOdds(CTX, 1, 2, [{ id: 2, tier: 4, enhanced: false }], [1], (id) => (id === 3 ? 1 : 0), 0.5)!;
+  // items 3 to 8 left, all Normal
   assert.ok(Math.abs(empty.chance - 1 / 6) < 1e-9, String(empty.chance));
 });
 
@@ -164,8 +174,10 @@ test("the re-roll odds are every way the re-roll can come out: a count of the ga
   }
   assert.ok(Math.abs(odds.chance - above / n) < 0.01, `${odds.chance} vs ${above / n}`);
   assert.ok(Math.abs(odds.expected - sum / n) < 0.01, `${odds.expected} vs ${sum / n}`);
+  // the hold value: the first set keeps the re-roll for two more sets, so holding it is worth something; the last set holds nothing
   assert.ok(odds.hold > 0);
   assert.equal(rerollOdds(CTX, 1, 2, cards, [5], value, best)!.hold, 0);
+  // seeded: the same every time
   assert.equal(rerollOdds(CTX, 1, 0, cards, [5], value, best)!.hold, odds.hold);
   assert.ok(HOLD_DEALS >= 100);
 });
@@ -179,6 +191,7 @@ test('a deal never repeats a card within a set and never deals an excluded item'
     assert.equal(new Set(out.map((c) => c.id)).size, 3);
     assert.ok(out.every((c) => c.id !== 14 && c.id !== 16));
   }
+  // four tier-5 items of weight above 0 left, three slots: fine; two left: nothing to deal
   assert.deepEqual(redraws(CTX, [slot(11), slot(12), slot(13)], [], 1, rnd), []);
 });
 
@@ -238,8 +251,10 @@ test("the table is read from the game's files: rare and enhanced chances per car
   ];
   const r = drawRules(generic, heroes, items, 4);
   assert.equal(r.players, 4);
+  // round 1: 2 rare cards expected over a team of 4 with 3 even sets: 2 / 3 / 12 per card; 3 enhanced over 36 cards
   assert.ok(Math.abs(r.rounds[0].rarePerCard[0] - 2 / 3 / 12) < 1e-12);
   assert.ok(Math.abs(r.rounds[0].enhancedPerCard - 3 / 36) < 1e-12);
+  // round 2: 6 rare cards on the first two sets only, by their weights
   assert.deepEqual(
     r.rounds[1].rarePerCard.map((x) => Math.round(x * 1e6) / 1e6),
     [0.25, 0.25, 0],
@@ -249,7 +264,9 @@ test("the table is read from the game's files: rare and enhanced chances per car
   assert.deepEqual(r.buckets, { '1': { good: 60, normal: 40, threshold: 15 }, '5': { good: 20, normal: 80, threshold: null } });
   assert.deepEqual(r.weights, { '100': 0.4, '103': 0 });
   assert.deepEqual(r.counters, { '7': { '101': 2.5 } });
+  // Good: above the tier threshold in any phase; tier 5 has no threshold, so no Good items
   assert.deepEqual(r.good, { '7': [100, 101] });
+  // a hero with weights of its own does not fit one table
   const odd = parseKv3(
     `{ hero_base = { m_mapItemDraftBucketing = { item_a = { m_flWeight = 0.4 } } } hero_x = { m_HeroID = 9 m_mapItemDraftBucketing = { item_a = { m_flWeight = 0.5 } } } }`,
   );
@@ -261,6 +278,7 @@ test('data/draw-rules.json is numbers and ids only, and has five rounds of three
   assert.equal(r.rounds.length, 5);
   assert.ok(r.rounds.every((x) => x.sets.length === 3));
   const text = JSON.stringify(r);
+  // keys and values: digits, the field names of the table, and numbers
   const words = new Set(text.match(/[A-Za-z_]+/g));
   for (const w of words)
     assert.ok(

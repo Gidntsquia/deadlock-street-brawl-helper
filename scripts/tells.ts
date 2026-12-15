@@ -1,10 +1,16 @@
+// Counts the tells of unreviewed AI code that a script can find in src/ and scripts/ (tests included) and exits 1 when
+// any count is above 0. The tells a reader has to judge (what a comment says, one-use helpers) go to the judge loop.
+//   npx tsx scripts/tells.ts [--list]
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { ROOT } from './lib.ts';
 
 const DIRS = ['src', 'scripts'];
+/** A file whose comment lines pass this share of its code lines reads as narrated. */
 const COMMENT_SHARE = 0.25;
+/** Test lines per line of the code under test above which the tests outweigh what they cover. */
 const TEST_SHARE = 1.5;
+/** Lines in a repeated block: shorter runs are mostly imports and closing braces. */
 const DUP_LINES = 6;
 
 function walk(dir: string): string[] {
@@ -35,6 +41,7 @@ function grepLines(test: (line: string, file: string) => boolean, only: (f: stri
 
 const versionComment = (l: string): boolean => isComment(l) && /\b0\.\d+\.\d+\b|\b0\.5\d*\b|\brules \d+\b|\(R\d+\)|\bR\d+:/.test(l);
 const versionString = (l: string): boolean => [...l.matchAll(/['"`]v?(\d+\.\d+\.\d+)['"`]/g)].some((m) => m[1] !== VERSION);
+/** Names that carry a version or rule-set number: `call058`, `cardsOf10`, `SCORING_057`, `rules8`. */
 const NUMBERED = /\b(?:[A-Za-z_]\w*?(?:0[45]\d+|_0\d+)|[a-z]\w*(?:Of|As|rules|Rules|For)(?:[5-9]|1[0-4])|v0\d+)\b/;
 const PROBES = /\b(bonusProbe|ATTR_TRY|VAR_TRY|iconTree|census|pipDump)\b|say\('api'/;
 const BANNER = /^\s*\/\/\s*([=*#~-])\1{3,}|\p{Extended_Pictographic}/u;
@@ -54,6 +61,7 @@ function commentHeavy(): Hit[] {
     });
 }
 
+/** Exports no other file names. A file that names its own export elsewhere in its body still counts it as used. */
 function unusedExports(): Hit[] {
   const out: Hit[] = [];
   for (const f of files) {
@@ -68,6 +76,7 @@ function unusedExports(): Hit[] {
   return out;
 }
 
+/** Scripts nothing imports, runs from package.json or names in AGENTS.md. */
 function unreachableFiles(): Hit[] {
   const pkg = readFileSync(join(ROOT, 'package.json'), 'utf8');
   const agents = readFileSync(join(ROOT, 'AGENTS.md'), 'utf8');
@@ -84,6 +93,7 @@ function unreachableFiles(): Hit[] {
     .map((f) => ({ file: rel(f), line: 0, text: 'not imported or run' }));
 }
 
+/** Runs of DUP_LINES non-blank code lines that occur twice, compared with whitespace collapsed. */
 function duplicateBlocks(): Hit[] {
   const seen = new Map<string, Hit>();
   const out: Hit[] = [];

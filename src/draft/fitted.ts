@@ -1,33 +1,56 @@
 import type { BrawlInput } from '@app/src/brawl/types';
 import { type Call, type Reads, ROW_KEYS } from './types.ts';
 
+/**
+ * A table fitted on high-elo players' replay drafts to predict the card they kept (scripts/train/fit.ts, a
+ * conditional logit over a set's cards). A card's utility is `heroCard[<hero>|<key>] + card[<key>]` plus, for each
+ * context input j, `w[j] * (x[j] - mean[j]) / sd[j]`; the key is `<item id>:1` for an enhanced copy and `<item id>:0`
+ * for a plain one. The context inputs are the rule rows as numbers (ROW_KEYS), the card's tier by the round, its tier by
+ * the re-rolls left, and how many owned items share its category.
+ */
 export interface Fitted {
   mean: number[];
   sd: number[];
   w: number[];
   card: Record<string, number>;
   heroCard: Record<string, number>;
+  /**
+   * Pair terms, `e<enemy hero>|<key>` and `o<owned item id>|<key>`, added to the utility of the card `key` when
+   * that hero is on the enemy team or that item is owned. A table with `pair` reads PAIRED_FIT_INPUTS inputs (`pairedCardsOf`).
+   */
   pair?: Record<string, number>;
 }
+/** A second card is named when its fitted probability is within this of the first's. */
 export const CLOSE_PROB = 0.1;
 const FIT_TIERS = [1, 2, 3, 4];
 const FIT_ROUNDS = [1, 2, 3, 4, 5];
+/** Re-rolls left: none, 1, 2 or more. */
 const FIT_REROLLS = 3;
+/** The count of context inputs: the rows, tier by round, tier by re-rolls left, owned items in the category. */
 export const FIT_INPUTS = ROW_KEYS.length + FIT_TIERS.length * FIT_ROUNDS.length + FIT_TIERS.length * FIT_REROLLS + 1;
 
+/** A table with pair terms reads two more inputs: the card's tier and its rule score, each minus the best among the other offered cards. */
 export const PAIRED_FIT_INPUTS = FIT_INPUTS + 2;
 
+/** What the context reads of an item: its tier and its category (weapon, vitality, spirit). */
 export type ItemInfo = (id: number) => { tier: number; slot: string } | null;
+/** One card of a set: its key and its context inputs. */
 export interface FitCard {
   key: string;
   x: number[];
+  /** The names of the pair terms this card could carry in this draft. */
   pairs?: string[];
 }
 
+/**
+ * The cards of a draft as the fitted table reads them, from what the mod read and the rule call on it; null when a card
+ * is unread or the rule could not score it.
+ */
 export function cardsOf(r: Reads, ruled: Call, info: ItemInfo): FitCard[] | null {
   return readCards(r, ruled, info)?.cards ?? null;
 }
 
+/** `cardsOf` with each card's item tier beside it, which the paired inputs compare. */
 function readCards(r: Reads, ruled: Call, info: ItemInfo): { cards: FitCard[]; tiers: number[] } | null {
   const out: FitCard[] = [];
   const tiers: number[] = [];
@@ -51,6 +74,11 @@ function readCards(r: Reads, ruled: Call, info: ItemInfo): { cards: FitCard[]; t
   return out.length ? { cards: out, tiers } : null;
 }
 
+/**
+ * The cards as a table with pair terms reads them: the plain inputs, then the card's tier and its rule score above
+ * the best other card on offer (0 for a lone card), and the pair names of the enemy heroes and the owned items. Null
+ * when a card is unread or unscored.
+ */
 export function pairedCardsOf(r: Reads, ruled: Call, info: ItemInfo): FitCard[] | null {
   const read = readCards(r, ruled, info);
   if (!read || read.cards.length !== r.cards.length) return null;
@@ -65,6 +93,7 @@ export function pairedCardsOf(r: Reads, ruled: Call, info: ItemInfo): FitCard[] 
   }));
 }
 
+/** The context inputs of a set's cards as the table reads them (`pairedCardsOf` for a table with pair terms). */
 export function fitCardsOf(m: Fitted, r: Reads, ruled: Call, info: ItemInfo): FitCard[] | null {
   return m.pair ? pairedCardsOf(r, ruled, info) : cardsOf(r, ruled, info);
 }
@@ -74,6 +103,7 @@ export function utility(m: Fitted, hero: number, c: FitCard): number {
   for (let j = 0; j < m.w.length; j++) if (m.sd[j] > 0) u += (m.w[j] * (c.x[j] - m.mean[j])) / m.sd[j];
   return u;
 }
+/** The cards' utilities and fitted probabilities (a softmax over the set). */
 export function scoreSet(m: Fitted, hero: number, cards: FitCard[]): { u: number[]; p: number[] } {
   const u = cards.map((c) => utility(m, hero, c));
   const top = Math.max(...u);
@@ -83,6 +113,7 @@ export function scoreSet(m: Fitted, hero: number, cards: FitCard[]): { u: number
 }
 
 const CLOSE_NOTE = 'Close call with ';
+/** The rule call with its cards ordered by the utilities `u`, `p` their fitted probabilities */
 export function rankCall(ruled: Call, u: number[], p: number[]): Call {
   const order = u.map((_, i) => i).sort((a, b) => u[b] - u[a] || a - b);
   const [first, second] = order;
@@ -110,9 +141,16 @@ export function rankCall(ruled: Call, u: number[], p: number[]): Call {
 
 export interface ModelRow {
   label: string;
+  /** Hundredths of the model score. */
   cents: number;
 }
 export const TIER_INPUTS_END = ROW_KEYS.length + FIT_TIERS.length * FIT_ROUNDS.length + FIT_TIERS.length * FIT_REROLLS;
+/**
+ * The fitted table as the mod carries it (packed by the build from the fit file): `ids` the item ids; `card` a flat list of card number and
+ * value; `hero` the same per hero id. A card number is 2 x (index into ids) + 1 for an enhanced copy, written as its
+ * step from the one before (the lists are in rising order). Values and `w` are ten-thousandths; `mean` and `sd` are
+ * millionths. The fit rounds its table to those steps before it is scored, so the packed table is the scored one.
+ */
 export interface PackedFit {
   ids: number[];
   w: number[];
@@ -120,11 +158,13 @@ export interface PackedFit {
   sd: number[];
   card: number[];
   hero: Record<string, number[]>;
+  /** The pair terms per enemy hero id and per owned item id, each a list as `card`. */
   enemy?: Record<string, number[]>;
   owned?: Record<string, number[]>;
 }
 export const FIT_STEP = 1e4;
 export const FIT_INPUT_STEP = 1e6;
+/** A fitted table at the steps the mod carries. */
 export function roundFit<T extends Fitted>(m: T): T {
   const at = (step: number) => (v: number) => Math.round(v * step) / step;
   const each = (o: Record<string, number>): Record<string, number> => {
@@ -160,6 +200,7 @@ export function packFit(m: Fitted): PackedFit {
     }
     return out;
   };
+  /** The entries of `o` whose name starts with `lead`, grouped by the id before the bar. */
   const grouped = (o: Record<string, number>, lead: string): Record<string, number[]> => {
     const by = new Map<string, [string, number][]>();
     for (const k of Object.keys(o)) {
@@ -211,6 +252,7 @@ export function unpackFit(p: PackedFit): Fitted {
 }
 
 const infos = new WeakMap<object, ItemInfo>();
+/** The item facts the fitted table reads, from the engine's item list. */
 export function infoFor(input: BrawlInput): ItemInfo {
   let f = infos.get(input.items);
   if (!f) {

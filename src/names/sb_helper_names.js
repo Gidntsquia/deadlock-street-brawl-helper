@@ -1,3 +1,5 @@
+// SB helper: stores each item name the item tooltip, the sell popup or a quickbuy row shows, for the draft script.
+// Scripts of different layouts share no variables, so the names go in an attribute on the topmost panel.
 (function () {
   var ctx = $.GetContextPanel();
   var IDS = ['ModName', 'modNameToPurchase'];
@@ -51,6 +53,7 @@
         return ctx.BHasClass('TooltipVisible');
       }) === true;
     var t = visible ? shown() : '';
+    // a tooltip counts again each time it opens: the draft script empties the store when a match starts
     if (t && (t !== last || !wasVisible)) {
       last = t;
       var root = top();
@@ -70,6 +73,7 @@
         });
       }
     }
+    // the name the item tooltip shows now ('' while it is closed): the draft script reads the bonus item from it
     if (isTip && t !== tipNow) {
       tipNow = t;
       var r2 = top();
@@ -77,6 +81,7 @@
         r2.SetAttributeString('sbh_tip', t);
       });
     }
+    // while the draft script asks the game for a bonus item's tooltip to read its name, the tooltip stays unseen
     if (isTip) {
       var asking =
         get(function () {

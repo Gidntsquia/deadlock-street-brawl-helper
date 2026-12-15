@@ -1,7 +1,11 @@
+// data/draw-rules.json from the game's decompiled generic_data.vdata and heroes.vdata (npm run extract): the item
+// draft's rare and enhanced chances, buckets, weights and counter weights, as numbers and ids only.
 import type { DrawRound, DrawRules } from '../src/draft/draw.ts';
 import type { Kv3 } from './kv3text.ts';
 
+/** Players a side. Not in the game's files: every match in build/train/picks.jsonl.gz has 4 players per team. */
 const TEAM_PLAYERS = 4;
+/** Cards one player sees in a round: 3 sets of 3. */
 const CARDS_PER_SET = 3;
 
 type Obj = { [key: string]: Kv3 };
@@ -19,6 +23,7 @@ const tierOf = (v: Kv3 | undefined): number => {
   return Number(m[1]);
 };
 const weights = (v: Kv3 | undefined, what: string): Record<string, number> => Object.fromEntries(Object.entries(obj(v, what)).map(([k, x]) => [k, Number(x)]));
+/** Expected count under weights over counts. */
 const expected = (w: Record<string, number>): number => {
   const total = Object.values(w).reduce((a, x) => a + x, 0);
   return total ? Object.entries(w).reduce((a, [k, x]) => a + Number(k) * x, 0) / total : 0;
@@ -65,6 +70,12 @@ function bucketsOf(sb: Obj): DrawRules['buckets'] {
   return buckets;
 }
 
+/**
+ * The table. `items`: the app's item list (id, class_name, item_tier and the draftable test's fields); `heroIds`
+ * comes from each hero's m_HeroID. An item is Good for a hero when its pick rate in any phase of the hero's
+ * m_PopularItems is above its tier's threshold (the highest phase fit the 858 logged cards best: 335 Good cards
+ * against 338 expected; early, mid or late alone fit worse).
+ */
 export function drawRules(generic: Kv3, heroes: Kv3, items: { id: number; class_name: string; item_tier: number }[], players = TEAM_PLAYERS): DrawRules {
   const sb = obj(obj(generic, 'generic data').m_StreetBrawl, 'm_StreetBrawl');
   const idOf = new Map(items.map((i) => [i.class_name, i.id]));

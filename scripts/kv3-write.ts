@@ -1,3 +1,4 @@
+// Writes a KV3 tree as a version 5 binary block.
 import { lz4Store } from './kv3-lz4.ts';
 import { MAGIC5, NO_PAYLOAD, T, TRAILER, align, type Doc, type Node, type Stats } from './kv3.ts';
 
@@ -57,6 +58,7 @@ function writeScalar(t: number, v: number | bigint, lanes: OutLanes): void {
   }
 }
 
+/** Lays the lanes out one after another, each padded to its element size; empty lanes take no room. */
 function pack(start: Buffer, lanes: [Buffer, number][]): Buffer {
   const out = new Out();
   out.push(start);
@@ -121,6 +123,7 @@ class TreeWriter {
     }
     this.type(n.sub.t, n.sub.flag);
     const to = n.t === T.ARRAY_AUX ? this.aux : this.main;
+    // The header's node count leaves typed-array elements out.
     const before = this.nodes;
     for (const e of items) this.value({ ...e, t: n.sub.t, flag: n.sub.flag }, to);
     this.nodes = before + (this.nodes - before - items.length);
@@ -158,6 +161,7 @@ class TreeWriter {
   }
 }
 
+/** The uncompressed buffers and header counts of a tree, plus the main lanes' element counts. */
 interface Layout extends Stats {
   main1: number;
   main2: number;
@@ -215,6 +219,7 @@ function layoutKV3(root: Node): Layout {
   };
 }
 
+/** Version 5 block, LZ4 method with stored (literal-only) blocks, like the game's own files minus the matching. */
 export function writeKV3(doc: Doc): Buffer {
   const s = layoutKV3(doc.root);
   const comp1 = lz4Store(s.buffer1);
@@ -222,7 +227,7 @@ export function writeKV3(doc: Doc): Buffer {
   const head = new Out();
   head.num(4, (b) => b.writeUInt32LE(MAGIC5));
   head.push(doc.format);
-  head.num(4, (b) => b.writeUInt32LE(1));
+  head.num(4, (b) => b.writeUInt32LE(1)); // LZ4
   head.num(2, (b) => b.writeUInt16LE(0));
   head.num(2, (b) => b.writeUInt16LE(16384));
   head.i32(s.countBytes1);

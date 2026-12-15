@@ -1,3 +1,6 @@
+// Draws the yardstick's sample: 300 frozen Test sets spread over heroes and rounds in proportion to the Test sets, each
+// with its reads, the kept card and the mod's call on it. No account id is written. Needs build/train (npm run drafts:read).
+//   npm run yardstick:sample
 import { writeFileSync } from 'node:fs';
 import type { Reads } from '../../src/draft/types.ts';
 import { callAs } from '../report.ts';
@@ -8,6 +11,7 @@ import { SAMPLE, storedCall, type SampleSet } from './yardstick-quick.ts';
 const SIZE = 300;
 const SEED = 14;
 
+/** Picks `size` rows: each hero-round cell gets its share by largest remainder, then rows within a cell are drawn by seed. */
 function stratified<T>(rows: T[], cell: (r: T) => string, size: number, seed: number): T[] {
   const cells = new Map<string, T[]>();
   for (const r of rows) cells.set(cell(r), [...(cells.get(cell(r)) ?? []), r]);

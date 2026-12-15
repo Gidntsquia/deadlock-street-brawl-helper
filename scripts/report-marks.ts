@@ -1,3 +1,6 @@
+// The report's mark parts: bonus pictures read, ability points marked that were buyable, what a tick costs
+// outside drafts, the build model's held-out agreement, Infernus's tier-4 ranks at both popularity weights and the
+// list of items the advice ranks far from where winners pick them.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { baseScores } from '@app/src/brawl/engine';
@@ -11,6 +14,7 @@ interface Agreement {
   top3: number;
   n: number;
 }
+/** data/model-eval.json: the build model's held-out agreement. */
 interface ModelEval {
   cutoff: number;
   newest: number;
@@ -22,6 +26,7 @@ const modelEval = (): ModelEval | null => {
   return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as ModelEval) : null;
 };
 
+/** True for logs written before the ability marks existed. */
 export const beforeMarks = (v: string | undefined | null): boolean => {
   const [a = 0, b = 0] = String(v || '')
     .split('.')
@@ -35,17 +40,24 @@ const clock = (at: string): number | null => {
 };
 
 export interface MarkExtras {
+  /** Per card with a bonus picture: the item it names, or 'not read'. */
   bonus: { draft: number; slot: number; n: number; name: string }[];
+  /** Pills marked (first pips line of each draft) and how many of them the game showed as buyable. */
   marked: number;
   buyable: number;
+  /** How buyable was told: the game's pill classes or the unlock order (older logs carry no class). */
   buyableBy: string;
+  /** Points bought (`SBH ability` lines) that were marked when bought. */
   boughtMarked: number;
+  /** `SBH ability` lines: points bought. */
   bought: number;
+  /** Outside drafts: ticks per second and ms of script per second; null when the log does not tell. */
   idle: { ticksPerS: number; msPerS: number; seconds: number; how: string } | null;
 }
 
 const BUYABLE = /canAffordUpgrade|canUnlock/;
 
+/** Running counts while the lines are read. */
 interface Tally {
   byClass: number;
   byOrder: number;
@@ -57,6 +69,7 @@ interface Tally {
   hidden: { ticks: number; ms: number; s: number };
 }
 
+/** A bonus picture's item per card: a redraw of the same draft counts too, as the tooltip names a bonus item only once the cursor is on it. */
 function readBonus(out: MarkExtras, v: LogValue): void {
   (v.cards ?? []).forEach((c, i) =>
     (c.bonus ?? []).forEach((b, k) => {
@@ -68,9 +81,12 @@ function readBonus(out: MarkExtras, v: LogValue): void {
   );
 }
 
+/** The first pips line of a draft: how many of the marked pills the game showed as buyable, and how that was told. */
 function readPips(out: MarkExtras, v: LogValue, where: { pip?: string; cls?: string }[], t: Tally): void {
   t.counted.add(v.draft);
   out.marked += where.length;
+  // at a draft the game shows no pill as buyable yet, and the marks are the whole round's plan, so the marks are the next
+  // open points in order and a pill above a marked one counts the same way
   const openOnly = typeof v.state === 'string' && Array.isArray(v.buyable) && (!v.buyable.length || v.plan === true);
   for (const w of where) {
     const [ab, tier] = String(w.pip).split(':').map(Number);
@@ -81,18 +97,21 @@ function readPips(out: MarkExtras, v: LogValue, where: { pip?: string; cls?: str
       t.byClass++;
       if (BUYABLE.test(String(w.cls ?? '')) || (Array.isArray(v.buyable) && v.buyable.includes(String(w.pip)))) out.buyable++;
     } else {
+      // no class logged: a pill can be bought only when the one below it is bought (tier 1 always can)
       t.byOrder++;
       if (tier === 1 || (v.bought ?? []).includes(`${ab}:${tier - 1}`)) out.buyable++;
     }
   }
 }
 
+/** A perf line: ticks and script ms outside drafts, from the hidden counts or (old logs) the span before the first round. */
 function readPerf(v: LogValue, at: number | null, t: Tally): void {
   if (typeof v.hiddenTicks === 'number') {
     t.hidden.ticks += v.hiddenTicks;
     t.hidden.ms += v.hiddenMs ?? 0;
     t.hidden.s += v.hiddenS ?? 0;
   } else if ((v.round as unknown) === '' && at !== null && t.lastAt !== null && beforeMarks(t.version)) {
+    // old logs have no hidden count; the span before the first round label is all outside drafts (panel hidden)
     const steps = v.steps ?? 0;
     t.old.ticks += steps;
     t.old.ms += steps * (v.avgMs ?? 0);
@@ -156,6 +175,7 @@ export function markExtraLines(e: MarkExtras): string[] {
   return out;
 }
 
+/** The build model's held-out agreement, from data/model-eval.json. */
 export function modelLines(): string[] {
   const ev = modelEval();
   if (!ev) return ['Build model: not trained (data/model-eval.json missing)'];
@@ -170,6 +190,10 @@ export function modelLines(): string[] {
   ];
 }
 
+/**
+ * Items of one tier for a hero, best first, by the engine's base score at popularity weight `w`, less `share` of the
+ * popularity that neither wins nor the kit back (0: no such rule).
+ */
 export function advisedRanks(full: FullData, hero: number, tier: number, w: number, share = 0): { id: number; name: string; base: number }[] {
   const input = fullInput(full, hero);
   if (!input) return [];
@@ -183,9 +207,11 @@ export function advisedRanks(full: FullData, hero: number, tier: number, w: numb
     share,
   );
 }
+/** The ranks the current build advises by. */
 export const currentRanks = (full: FullData, hero: number, tier: number) => advisedRanks(full, hero, tier, POPULARITY_WEIGHT, UNBACKED_SHARE);
 
 export const INFERNUS = 1;
+/** Infernus's tier-4 items ranked at full popularity weight, at half of it and as the current build ranks them (a fifth, less unbacked popularity), side by side. */
 export function infernusTable(full: FullData): string[] {
   const one = advisedRanks(full, INFERNUS, 4, 1.0);
   const half = advisedRanks(full, INFERNUS, 4, 0.5);
@@ -200,6 +226,7 @@ export function infernusTable(full: FullData): string[] {
   return out;
 }
 
+/** data/winner-picks.json: how often each hero's winners picked each item. */
 interface WinnerPicks {
   q75?: number | null;
   heroes: Record<string, { top: Record<string, number>; picks: Record<string, number> } | undefined>;
@@ -211,6 +238,10 @@ interface Gap {
   advised: number;
   winners: number;
 }
+/**
+ * Per hero and tier, the items whose advised rank (the current build's) and winners' pick rank differ by 5 places or
+ * more. Winners in the top quarter by badge when the data has a badge, else every winner.
+ */
 function gapList(full: FullData): { gaps: Gap[]; basis: string } {
   const file = join(ROOT, 'data', 'winner-picks.json');
   const wp = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as WinnerPicks) : null;

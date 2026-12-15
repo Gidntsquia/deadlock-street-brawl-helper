@@ -1,3 +1,11 @@
+// npm run drafts:fetch: the drafts of high-elo players. First the old window (2026-11-29 to 12-06 ET): every match of the
+// ranked pool (build/train/drafts/order.json) not yet fetched. Then a fresh window, 2026-12-07 00:00 ET to the fetch's
+// first start, into build/train/drafts-fresh/ (ranked while the pool is fetched). Each window: Street Brawl metadata with
+// account ids, every player marked (badge from /v1/players/rank, Street Brawl win rate and earlier games on the hero from
+// /v1/players/hero-stats), matches ranked by qualifying players, the demo query run in that order, one at a time, at
+// most 200 an hour. SBH_DEADLINE (e.g. 2026-12-11T10:00:00-05:00): no demo query is sent after it. Everything fetched
+// stays on disk, so a restart repeats no request: a demo query in flight is polled again, never sent again. Writes
+// build/train/drafts.jsonl.gz and drafts-fresh.jsonl.gz. Account ids stay in build/.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { gunzipSync, gzipSync, zstdDecompressSync } from 'node:zlib';
@@ -7,14 +15,19 @@ import { boundedOrder, isHigh, marksOf, waitBeforePost, HERO_GAMES_MIN, type Dem
 import { earlierFrom, readCaches, writeDrafts } from './drafts-read.ts';
 
 const API = 'https://api.deadlock-api.com/v1';
+/** The old window's start: 2026-11-29 00:00 ET (EST, UTC-5). */
 const FROM = Date.UTC(2026, 10, 29, 5) / 1000;
 const TO = Date.UTC(2026, 11, 7, 5) / 1000;
+/** The fresh window starts where the old one ends. */
 const FRESH_FROM = TO;
+/** Matches ranked exactly. */
 const SPARE = 2000;
 const TRAIN = join(ROOT, 'build', 'train');
+/** The caches and restart state; `SBH_DRAFTS_DIR` points it elsewhere (the restart test uses a temporary folder). */
 export const DIR = process.env.SBH_DRAFTS_DIR ?? join(TRAIN, 'drafts');
 const FRESH_DIR = `${DIR}-fresh`;
 const LOG = join(DIR, 'fetch.log');
+/** The research file's demo query ("Drafts inside replays"). */
 const QUERY =
   'SELECT entity_index, "m_ItemDraftRoundState__m_nID" AS id, "m_ItemDraftRoundState__m_nDraftsRemaining" AS dr, "m_ItemDraftRoundState__m_nDraftsTotal" AS dt, "m_ItemDraftRoundState__m_nRoundsRemaining" AS rr, "m_ItemDraftRoundState__m_nRoundsTotal" AS rt, "m_ItemDraftRoundState__m_vecOptions__m_unItemID" AS items, "m_ItemDraftRoundState__m_vecOptions__m_bHasBeenDrafted" AS drafted, "m_ItemDraftRoundState__m_vecOptions__m_bRare" AS rare, "m_ItemDraftRoundState__m_vecOptions__m_nUpgradeBits" AS ub, "m_ItemDraftRoundState__m_vecOptions__m_nAbilityLevel" AS al, MIN(tick) AS t0, MAX(tick) AS t1 FROM CCitadelPlayerPawn GROUP BY 1,2,3,4,5,6,7,8,9,10,11 ORDER BY entity_index, t0';
 
@@ -60,6 +73,11 @@ const writeGz = (f: string, v: unknown): void => {
 };
 const readGz = <T>(f: string): T => JSON.parse(gunzipSync(readFileSync(f)).toString('utf8')) as T;
 
+/**
+ * A GET that waits out 429 and 503 (the larger of `Retry-After`, the body's `next_request_in` and a backoff up to a minute)
+ * for up to three hours of quota (hero-stats and metadata share a budget of 65,000 MB read per IP per hour; a hero-stats call of
+ * 200 accounts reads about 22 MB), and retries network errors 10 times.
+ */
 export async function get<T = never>(url: string, okMissing = false, maxWait = 3 * 3600): Promise<T> {
   let last = '';
   let errors = 0;
@@ -102,10 +120,12 @@ interface WindowMatch {
   t: number;
   dur: number;
   win: number;
+  /** [account, hero, team, slot] */
   p: [number, number, number, number][];
 }
 const teamOf = (t: string | number): number => (typeof t === 'number' ? t : t === 'Team1' ? 1 : 0);
 
+/** Step 1: every Street Brawl match of the window with its players' accounts, heroes and teams. */
 async function windowMatches(dir: string, from: number, to: number): Promise<WindowMatch[]> {
   const f = join(dir, 'window.json.gz');
   if (existsSync(f)) return readGz<WindowMatch[]>(f);
@@ -137,9 +157,11 @@ async function windowMatches(dir: string, from: number, to: number): Promise<Win
 interface AccountStats {
   games: number;
   wins: number;
+  /** hero id -> [games below the window's first match id, then the hero's match ids from there up to the window's last] */
   heroes: Record<string, number[]>;
 }
 
+/** Step 2: Street Brawl hero stats of every account, 200 per call, 4 calls at once. Keeps games, wins and per hero the count of ids below the window and the ids inside it. */
 async function heroStats(dir: string, accounts: number[], lo: number, hi: number): Promise<Map<number, AccountStats>> {
   const f = join(dir, 'herostats.json.gz');
   const have: Record<string, AccountStats> = existsSync(f) ? readGz(f) : {};
@@ -168,12 +190,14 @@ async function heroStats(dir: string, accounts: number[], lo: number, hi: number
   return new Map(Object.entries(have).map(([k, v]) => [Number(k), v]));
 }
 
+/** The hero stats already on disk, with no call. */
 function cachedStats(dir: string): Map<number, AccountStats> {
   const f = join(dir, 'herostats.json.gz');
   const have: Record<string, AccountStats> = existsSync(f) ? readGz(f) : {};
   return new Map(Object.entries(have).map(([k, v]) => [Number(k), v]));
 }
 
+/** Step 3: badges, 500 per call; the rank endpoints allow 10,000 accounts a minute and 100,000 an hour. */
 async function badges(dir: string, accounts: number[]): Promise<Map<number, number>> {
   const f = join(dir, 'ranks.json');
   const have: Record<string, number> = existsSync(f) ? readJson(f) : {};
@@ -190,6 +214,11 @@ async function badges(dir: string, accounts: number[]): Promise<Map<number, numb
   return new Map(Object.entries(have).map(([k, v]) => [Number(k), v]));
 }
 
+/**
+ * Items of the players of these matches, from the per-match metadata (`/v1/matches/{id}/metadata`, served from S3 at 100
+ * calls per 10 s per IP). The bulk metadata endpoint gives the same items (checked on match 149525546, all 8 players) but
+ * draws on the 65,000 MB an hour read budget that hero-stats uses up. 4 calls at once, at most 8 a second.
+ */
 async function itemsOf(dir: string, ids: number[]): Promise<Record<string, MetaPlayer[]>> {
   const f = join(dir, 'items.json.gz');
   const have: Record<string, MetaPlayer[]> = existsSync(f) ? readGz(f) : {};
@@ -197,6 +226,7 @@ async function itemsOf(dir: string, ids: number[]): Promise<Record<string, MetaP
   let done = 0;
   async function worker(): Promise<void> {
     for (let m = todo.shift(); m !== undefined; m = todo.shift()) {
+      // a match the API cannot serve answers 503 ("A needed request failed"), not 404: after 2 minutes it counts as missing
       const d = await get<ApiDetail | null>(`${API}/matches/${m}/metadata`, true, 120).catch((e: unknown) => {
         log(`match ${m}: no metadata (${String(e).slice(-120)})`);
         return null;
@@ -225,6 +255,7 @@ export interface DemoResult {
   job?: string;
   rows?: DemoRow[];
 }
+/** Times of every demo query sent from either window: the hour's limit is per IP. */
 function posted(dir: string): number[] {
   return [...new Set([dir, DIR, FRESH_DIR])].flatMap((d) => {
     const f = join(d, 'posts.jsonl');
@@ -236,6 +267,7 @@ function posted(dir: string): number[] {
   });
 }
 
+/** Epoch ms after which no demo query is sent. */
 function deadlineOf(v: string | undefined): number {
   if (!v) return Infinity;
   const t = Date.parse(v);
@@ -248,6 +280,7 @@ function decompress(buf: Buffer): string {
   return execFileSync('zstd', ['-dc'], { input: buf, maxBuffer: 256 * 1024 * 1024 }).toString('utf8');
 }
 
+/** Polls a job to its end and reads its rows. */
 async function finish(m: number, job: string): Promise<DemoResult> {
   for (let i = 0; i < 400; i++) {
     const s = await get<{ status: string; result_url: string; error?: string; estimated_wait_seconds?: number }>(`${API}/matches/demo/query/${job}`);
@@ -267,6 +300,7 @@ async function finish(m: number, job: string): Promise<DemoResult> {
   return { status: 'failed', job, error: `match ${m}: job ${job} still running after polling` };
 }
 
+/** One demo query, never sent twice: a job in flight (pending.json) is polled, a query is sent only after the hour's count allows it. */
 export async function demo(m: number, dir = DIR, deadline = Infinity): Promise<DemoResult> {
   const pending = join(dir, 'pending.json');
   if (existsSync(pending)) {
@@ -300,6 +334,7 @@ export async function demo(m: number, dir = DIR, deadline = Infinity): Promise<D
   }
 }
 
+/** Steps 1 to 3: the window's matches ranked by qualifying players, kept in order.json (read from there once ranked). */
 async function rank(dir: string, from: number, to: number): Promise<[number, number][]> {
   const done = join(dir, 'order.json');
   if (existsSync(done)) return readJson<[number, number][]>(done);
@@ -311,9 +346,15 @@ async function rank(dir: string, from: number, to: number): Promise<[number, num
   log(`accounts: ${accounts.length}`);
   const lo = win.reduce((a, w) => Math.min(a, w.m), Infinity);
   const hi = win.reduce((a, w) => Math.max(a, w.m), 0);
+  // SBH_FRESH_PARTIAL=1: rank on the hero stats already in the cache and fetch no more. An account without stats does
+  // not qualify, so a set still counts only for a qualifying player; the ranking just misses some matches.
   const partial = dir === FRESH_DIR && process.env.SBH_FRESH_PARTIAL === '1';
   const hs = partial ? cachedStats(dir) : await heroStats(dir, accounts, lo, hi);
   if (partial) log(`partial ranking: hero stats of ${accounts.filter((x) => hs.has(x)).length} of ${accounts.length} accounts, from the cache only`);
+  // badges are needed only where they can change the order: a match's qualifying count lies between its players marked by
+  // win rate with 10 or more earlier games (lo) and all its players with 10 or more earlier games (hi). Matches are read
+  // from the highest hi down; once the SPARE-th best exact count (or lo) is over the next match's hi, no later match can
+  // enter the first SPARE, so the rest need no badge.
   const earlier = (acc: number, hero: number, m: number): number => earlierFrom(hs.get(acc)?.heroes[hero], m);
   const wrMark = (acc: number): boolean => {
     const s = hs.get(acc);
@@ -345,6 +386,10 @@ async function rank(dir: string, from: number, to: number): Promise<[number, num
   return list;
 }
 
+/**
+ * Step 4: the demo query on the ranked matches in order until the list or the deadline ends. read.json holds how far the
+ * order was worked through, so drafts:read knows which caches must be there.
+ */
 async function demos(dir: string, order: [number, number][], deadline: number, stop?: (ok: number) => boolean): Promise<void> {
   mkdirSync(join(dir, 'demo'), { recursive: true });
   let ok = 0;
@@ -358,8 +403,10 @@ async function demos(dir: string, order: [number, number][], deadline: number, s
     if (!(m in items)) {
       const next = order.slice(k, k + 400).map((o) => o[0]);
       items = await itemsOf(dir, next);
+      // badges of every player of these matches, for the counts by mark
       await badges(dir, [...new Set(next.flatMap((x) => (items[x] ?? []).map((p) => p.acc)).filter((a) => a > 0))]);
     }
+    // a match without metadata items cannot give kept cards: the next in rank takes its place, without a demo query
     if (items[m]?.length) {
       let r: DemoResult;
       if (cached) r = readGz<DemoResult>(file);
@@ -380,6 +427,7 @@ async function demos(dir: string, order: [number, number][], deadline: number, s
   log(`${relative(ROOT, dir)}: ${ok} matches with a demo, ${k} of ${order.length} worked through`);
 }
 
+/** The drafts file, read from the caches just written, the same way npm run drafts:read reads them. */
 async function write(dir: string, out: string): Promise<void> {
   const { fullData } = await import('../slim.ts');
   const { gameFactsOf } = await import('./sets.ts');
@@ -389,6 +437,7 @@ async function write(dir: string, out: string): Promise<void> {
   log(`done: ${read.lines.length} matches in ${relative(ROOT, out)}`);
 }
 
+/** The fresh window's end: the fetch's first start, kept so a restart ranks the same window. */
 function freshEnd(): number {
   const f = join(FRESH_DIR, 'bounds.json');
   mkdirSync(FRESH_DIR, { recursive: true });
@@ -400,8 +449,10 @@ async function main(): Promise<void> {
   const deadline = deadlineOf(process.env.SBH_DEADLINE);
   log(`start: demo queries until ${deadline === Infinity ? 'the pools end' : `${etStamp(new Date(deadline))} ET`}`);
   const pool = await rank(DIR, FROM, TO);
+  // the fresh window is ranked while the pool is fetched: hero stats and badges, no demo query
   const fresh = rank(FRESH_DIR, FRESH_FROM, freshEnd());
   fresh.catch((e: unknown) => log(`fresh ranking failed: ${String(e).slice(0, 200)}`));
+  // SBH_FRESH_FIRST=<n>: once the fresh window is ranked, its first n matches with a demo come before the rest of the pool
   const first = Number(process.env.SBH_FRESH_FIRST ?? 0);
   if (first > 0) {
     let ranked = false;

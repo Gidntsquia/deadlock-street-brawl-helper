@@ -1,3 +1,4 @@
+// Removes exactly the file the direct install added (addons\pak06_dir.vpk), and only when it is this mod's own build.
 import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { ADDONS, BUILD, INSTALL_NAME, addonState, diffStates, s2v, sha256 } from './lib.ts';

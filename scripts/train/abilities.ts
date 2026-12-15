@@ -1,3 +1,15 @@
+// npm run abilities: every hero's most common high-elo ability order, for the marks on the ability pills.
+// Reads build/train/qual-meta.jsonl.gz (npm run qualifying:meta: the qualifying player-matches of the drafts window, no
+// account id) and writes data/ability-orders.json:
+//  - per hero, the order most players with all 12 points used. An order is five sets, one per round: a point belongs to
+//    the first round whose summed points (6, 12, 17, 22, 32) cover the summed cost so far (`roundsOfOrder`). Two orders
+//    with the same count: more wins first, then the one that puts the lower slots earlier.
+//  - a hero whose leading order has under ORDER_MIN matches gets none and keeps the build-fit model's marking.
+//  - `agreement`: orders counted the same way from the matches below FIRST_TEST only, scored on the later matches. A
+//    player-round counts when the player went on to spend points of a later round (or spent all 32); it is a hit when the
+//    pills the mod would mark at the round's first purchase equal the pills the player bought with that round's points.
+//    The old marking (the model's next-pick chance, `pipPlan`) and the new one (`orderPlan`) are scored on the same rounds.
+// No network. About 2 minutes.
 import { createReadStream, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -10,14 +22,18 @@ import { fullData, fullInput, pillRoundsOf, type FullData } from '../slim.ts';
 
 const QUAL_META = join(ROOT, 'build', 'train', 'qual-meta.jsonl.gz');
 export const ORDERS = join(ROOT, 'data', 'ability-orders.json');
+/** The first frozen Test match of the yardstick: orders for the agreement figure come from matches below it. */
 export const FIRST_TEST = 149643942;
+/** A hero's leading order is shipped when this many matches used it. */
 export const ORDER_MIN = 30;
 
+/** One full order as counted: the round per pill (ability * 3 + tier - 1), how many matches used it and how many won. */
 interface OrderCount {
   rounds: number[];
   matches: number;
   wins: number;
 }
+/** The orders of a hero, counted: `add` takes a player's 12 pills in the order bought. */
 export class OrderTally {
   full = 0;
   private by = new Map<string, OrderCount>();
@@ -31,18 +47,22 @@ export class OrderTally {
     c.matches++;
     if (win) c.wins++;
   }
+  /** Most matches first; then more wins; then the order whose lower slots come in earlier rounds. */
   ranked(): OrderCount[] {
     return [...this.by.values()].sort((a, b) => b.matches - a.matches || b.wins - a.wins || lowerSlotsFirst(a.rounds, b.rounds));
   }
+  /** The order to ship: the leading one when `min` or more matches used it, else null (the hero keeps the model's marking). */
   lead(min = ORDER_MIN): OrderCount | null {
     const top = this.ranked()[0];
     return top && top.matches >= min ? top : null;
   }
 }
+/** Negative when `a` buys the lower slots earlier than `b`: the first pill, in bar order, that the two put in different rounds. */
 export function lowerSlotsFirst(a: number[], b: number[]): number {
   for (let i = 0; i < 12; i++) if (a[i] !== b[i]) return a[i] - b[i];
   return 0;
 }
+/** The five sets of an order as `slot.tier` names, inside a round by cost and then by slot (the walk of `orderPlan`). */
 export function setsOf(rounds: number[]): string[][] {
   return [1, 2, 3, 4, 5].map((r) =>
     rounds
@@ -53,6 +73,7 @@ export function setsOf(rounds: number[]): string[][] {
   );
 }
 
+/** A player's ability points of one match by round, for as far as he got: the pills per round and the rounds that are closed. */
 export function roundsPlayed(pills: number[]): { sets: number[][]; closed: number } {
   const sets: number[][] = [[], [], [], [], []];
   let spent = 0;
@@ -64,17 +85,20 @@ export function roundsPlayed(pills: number[]): { sets: number[][]; closed: numbe
     sets[r].push(i);
     last = r + 1;
   }
+  // a round is closed when a later round's points were spent, or every point of the match was
   return { sets, closed: spent >= AP_SUMS[AP_SUMS.length - 1] ? 5 : Math.max(0, last - 1) };
 }
 
 interface Row {
   m: number;
   w: number;
+  /** Tokens in the order picked: item ids and ability points (`abilityToken`). */
   seq: Token[];
 }
 interface HeroRow {
   id: number;
   name: string;
+  /** Ability class names; the first four are the bar. */
   abilities: string[];
 }
 interface Score {
@@ -100,6 +124,7 @@ function tallyOf(by: Map<number, OrderTally>, hero: number): OrderTally {
   return t;
 }
 
+/** The pills and the pick tokens of one player-match, or null for a hero with no bar. */
 function readPicks(p: [number, number, number, number][], bar: Map<number, number>, items: Set<number>): { seq: Token[]; pills: number[] } {
   const seq: Token[] = [];
   const pills: number[] = [];
@@ -144,6 +169,7 @@ interface Shipped {
   full: number;
 }
 
+/** Every hero's leading order, and the names of the heroes that keep the model's marking. */
 function leadingOrders(heroes: HeroRow[], all: Map<number, OrderTally>): { shipped: Record<string, Shipped>; onModel: string[] } {
   const shipped: Record<string, Shipped> = {};
   const onModel: string[] = [];
@@ -165,6 +191,7 @@ interface Marking {
   lead: OrderCount | null;
 }
 
+/** Both markings at one round of one player-match, as hits against the pills bought with that round's points. */
 function hitsAt(c: Marking, seq: Token[], r: number, bought: boolean[], want: number[]): { old: boolean; now: boolean } {
   const state: PipState[] = bought.map((b) => ({ bought: b, buyable: false }));
   const memo: (number[] | null)[] = [];
@@ -176,6 +203,7 @@ function hitsAt(c: Marking, seq: Token[], r: number, bought: boolean[], want: nu
   return { old: same(marks(old), want), now: same(marks(now), want) };
 }
 
+/** Scores one player-match's closed rounds into the given totals; false when no round was closed. */
 function scoreRow(c: Marking, row: Row, totals: { sum: Score; byRound: Score[]; mine: Score }): boolean {
   const played = roundsPlayed(row.seq.filter((t) => t < 0).map((t) => -t - 1));
   if (!played.closed) return false;
@@ -184,6 +212,7 @@ function scoreRow(c: Marking, row: Row, totals: { sum: Score; byRound: Score[]; 
   for (let r = 1; r <= played.closed; r++) {
     const want = played.sets[r - 1];
     if (want.length) {
+      // the picks before the round's first point: what the mod has seen when that point is about to be bought
       while (at < row.seq.length && !(row.seq[at] < 0 && -row.seq[at] - 1 === want[0])) at++;
       const hit = hitsAt(c, row.seq.slice(0, at).slice(-80), r, bought, want);
       for (const s of [totals.sum, totals.byRound[r - 1], totals.mine]) {
@@ -197,6 +226,7 @@ function scoreRow(c: Marking, row: Row, totals: { sum: Score; byRound: Score[]; 
   return true;
 }
 
+/** The agreement figure: orders from the Fit matches, both markings on the later matches' closed rounds. */
 function agreementOf(full: FullData, heroes: HeroRow[], counted: Counted) {
   const modelPath = join(ROOT, 'data', 'model.json');
   const model: ModelFile | null = existsSync(modelPath) ? (JSON.parse(readFileSync(modelPath, 'utf8')) as ModelFile) : null;

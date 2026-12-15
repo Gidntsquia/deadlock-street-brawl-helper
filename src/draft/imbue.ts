@@ -1,3 +1,4 @@
+/** `bar` is the ability's place, 1 to 4. */
 interface ImbueStat {
   bar: number;
   matches: number;
@@ -5,6 +6,7 @@ interface ImbueStat {
 }
 export const IMBUE_MIN_MATCHES = 200;
 
+/** The best win rate among abilities with 200 matches or more, else the most matches; ability 4 is barred with `nonUlt`. */
 export function suggestImbue(rows: ImbueStat[], nonUlt: boolean): number {
   const ok = rows.filter((r) => r.bar >= 1 && r.bar <= (nonUlt ? 3 : 4) && r.matches > 0);
   if (!ok.length) return 0;

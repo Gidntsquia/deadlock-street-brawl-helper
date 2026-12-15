@@ -7,6 +7,7 @@ export type AnyItem = BrawlInput['items'][number];
 export const draftable = (i: AnyItem): boolean => !i.disabled && i.item_tier >= 1 && !/^upgrade_|Disabled/.test(i.name);
 
 const nameMaps = new WeakMap<object, Map<string, AnyItem>>();
+/** Item by the exact name a card prints (case and spacing aside); the first of two items under one name. */
 export function itemByName(items: AnyItem[], name: string): AnyItem | null {
   let m = nameMaps.get(items);
   if (!m) {
@@ -18,6 +19,7 @@ export function itemByName(items: AnyItem[], name: string): AnyItem | null {
 }
 
 const gradeMaps = new WeakMap<object, Map<number, string>>();
+/** The plate's letter: the app's tier list grade of the item among its own tier. */
 export function gradesOf(tiers: unknown, items: AnyItem[]): Map<number, string> {
   let m = gradeMaps.get(tiers as object);
   if (!m) {
@@ -27,6 +29,7 @@ export function gradesOf(tiers: unknown, items: AnyItem[]): Map<number, string> 
   return m;
 }
 
+/** Class names of every item `item` is built from, directly or through another item. */
 export function componentsOf(items: AnyItem[], item: AnyItem): Set<string> {
   const out = new Set<string>();
   const stack = [...(item.component_items ?? [])];

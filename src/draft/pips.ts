@@ -1,10 +1,13 @@
 import { AP_PER_ROUND } from '@app/src/brawl/abilities';
 
+/** What the game shows on one pill: bought, and buyable now (the `canAffordUpgrade` class). */
 export interface PipState {
   bought: boolean;
   buyable: boolean;
 }
+/** What the three tiers of an ability cost, in ability points. */
 export const PILL_COST = [1, 2, 5];
+/** The marks with what the `SBH pips` line logs of them. */
 export interface PipPlan {
   owed: number;
   spent: number;
@@ -12,12 +15,18 @@ export interface PipPlan {
   marks: { ability: number; tier: number; cost: number }[];
 }
 const cost = (i: number): number => PILL_COST[i % 3];
+/** The points to plan with: those handed out by this round less those spent, at least the dearest pill shown buyable. */
 function planStart(state: PipState[], round: number, ap: readonly number[]): PipPlan {
   const owed = ap.slice(0, Math.max(0, round)).reduce((a, x) => a + x, 0);
   const spent = state.reduce((a, s, i) => a + (s.bought ? cost(i) : 0), 0);
   const shown = state.reduce((a, s, i) => (s.buyable && !s.bought ? Math.max(a, cost(i)) : a), 0);
   return { owed, spent, budget: Math.max(owed - spent, shown), marks: [] };
 }
+/**
+ * Every pill the round's points buy, not only the next. The budget is the points handed out so far less what was bought,
+ * not what the order spends by now: the order carries a point between rounds, and that point would go unmarked.
+ * `rate`, when given, is asked again after each planned pill. `state` null (not read) marks nothing.
+ */
 export function pipPlan(
   pills: number[] | null,
   round: number,
@@ -44,7 +53,9 @@ export function pipPlan(
   return plan;
 }
 
+/** The points Street Brawl has handed out by the end of each round. */
 export const AP_SUMS = AP_PER_ROUND.map((_, i) => AP_PER_ROUND.slice(0, i + 1).reduce((a, x) => a + x, 0));
+/** A full order of the 12 pills as the round each is bought in: the first whose summed points cover it. Null unless every pill is there once. */
 export function roundsOfOrder(pills: number[], sums: readonly number[] = AP_SUMS): number[] | null {
   if (pills.length !== 12 || new Set(pills).size !== 12 || pills.some((i) => !(i >= 0 && i < 12))) return null;
   const out = new Array<number>(12).fill(0);
@@ -57,6 +68,7 @@ export function roundsOfOrder(pills: number[], sums: readonly number[] = AP_SUMS
   }
   return out;
 }
+/** The marks from a hero's high-elo order: walked by round, then cost, then slot, stopping at the first pill that does not fit. */
 export function orderPlan(rounds: number[], round: number, state: PipState[] | null, ap: readonly number[] = AP_PER_ROUND): PipPlan {
   if (!state || state.length !== 12 || rounds.length !== 12) return { owed: 0, spent: 0, budget: 0, marks: [] };
   const plan = planStart(state, round, ap);
@@ -73,6 +85,7 @@ export function orderPlan(rounds: number[], round: number, state: PipState[] | n
   return plan;
 }
 
+/** Pills (ability 0-3, tier 1-3) the standard order buys in `round`. */
 export function pillsFor(pills: number[] | null, round: number): { ability: number; tier: number }[] {
   const out: { ability: number; tier: number }[] = [];
   if (!pills) return out;

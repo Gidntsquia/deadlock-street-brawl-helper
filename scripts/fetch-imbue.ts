@@ -1,3 +1,6 @@
+// npm run fetch-imbue: asks deadlock-api.com, once per hero, how each imbue item did on each ability it was put on in
+// Street Brawl, and writes data/imbue.json (hero, item, ability, matches, wins). The window starts where the app's
+// own data starts (2026-11-26 UTC).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +14,7 @@ const imbueUrl = (hero: number): string =>
 export interface ImbueRow {
   hero: number;
   item: number;
+  /** Ability id, as in the app's abilities.json. */
   ability: number;
   matches: number;
   wins: number;
@@ -21,6 +25,7 @@ export interface ImbueFile {
   rows: ImbueRow[];
 }
 
+/** The API's rows for one hero as the file keeps them. A row with no ability (bucket 0) is not an imbue. */
 export function rowsOf(hero: number, api: unknown): ImbueRow[] {
   if (!Array.isArray(api)) throw new Error(`hero ${hero}: the answer is not a list`);
   return api

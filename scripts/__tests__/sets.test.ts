@@ -31,6 +31,8 @@ test('a set as the rule score reads it: round, choice, owned items bought before
       [4, 3],
     ],
   );
+  // bought before the set's first tick. Round 2 choice 2 opened after the choice-1 card (bought at 293 s); its own
+  // kept card was bought at 297 s, 0.4 s after choice 3 opened (296.6 s), so it is owned only from round 3 on
   assert.ok(rows[0].owned.includes(2463960640));
   assert.ok(!rows[0].owned.includes(2095565695));
   assert.ok(!rows[1].owned.includes(2095565695));
@@ -39,6 +41,7 @@ test('a set as the rule score reads it: round, choice, owned items bought before
   const team = (h: number) => FIX.players.find((p) => p.hero === h)?.team;
   assert.ok(rows[0].enemies.every((h) => team(h) !== team(72)));
   assert.ok(rows.every((r) => r.rerolls === real.rerollsPerRound[r.round - 1]));
+  // a set with an empty slot shows two cards
   assert.deepEqual(
     rows[5].cards.map((c) => c.id),
     [1152158042, 951866250],
@@ -87,6 +90,7 @@ test('the split is by match id: below the first Test match is Fit, whatever else
   assert.deepEqual([...s.test], [9, 8]);
   assert.deepEqual([...splitAt([5, 1, 9, 8, 2, 3], 8).test], [9, 8]);
 });
+/** A made-up match id m with one qualifying player per hero, each with one set of three plain cards and a kept card. */
 const draftMatch = (m: number, sets: { hero: number; o: number[]; kept: number; won: boolean }[]): DraftMatch => ({
   m,
   t: 0,

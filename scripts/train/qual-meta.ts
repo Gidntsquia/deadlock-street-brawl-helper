@@ -1,3 +1,12 @@
+// npm run qualifying:meta: every qualifying player of the drafts window (2026-11-29 to 12-06 ET, 484k Street Brawl
+// matches) with his picks, for the tables that count picks rather than offers (win rate, enhanced and plain copy,
+// enemy, pair) and for the build-fit model. A player qualifies as in the replays (`readMatch`): badge 70+, or a 55%+
+// Street Brawl win rate over 100+ games, and 10+ earlier games on the hero. Accounts from the window cache, games and
+// earlier games from the hero-stats cache, badges from ranks.json and, for the players the replays never needed,
+// /v1/players/rank (the only network step, skipped when no badge is missing; 500 accounts a call, under the endpoint's
+// 10,000 a minute) into build/train/drafts/qual-ranks.json. Picks from build/train/picks.jsonl.gz (npm run train:fetch),
+// joined on match and hero. Writes build/train/qual-meta.jsonl.gz, one line per qualifying player-match:
+// { m, h, w, e: enemy heroes, p: [game_time_s, item_id, 0, upgrade bits] } with no account id.
 import { createReadStream, createWriteStream, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -12,6 +21,7 @@ export const QUAL_META = join(TRAIN, 'qual-meta.jsonl.gz');
 const RANKS2 = join(DIR, 'qual-ranks.json');
 const API = 'https://api.deadlock-api.com/v1';
 
+/** One qualifying player-match from the metadata. */
 export interface MetaPick {
   m: number;
   h: number;
@@ -20,6 +30,7 @@ export interface MetaPick {
   p: [number, number, number, number][];
 }
 
+/** A line of build/train/picks.jsonl.gz. */
 interface PicksRow {
   m: number;
   h: number;
@@ -31,6 +42,7 @@ export interface WindowMatch {
   t: number;
   dur: number;
   win: number;
+  /** [account, hero, team, slot] */
   p: [number, number, number, number][];
 }
 export interface AccountStats {
@@ -40,6 +52,7 @@ export interface AccountStats {
 }
 type Marked = Map<number, { win: number; heroes: Map<number, { team: number; q: boolean }>; dup: Set<number> }>;
 
+/** Per window match, each hero's team and whether its player qualifies; a hero twice in one match cannot be joined. */
 export function markWindow(win: WindowMatch[], hs: Record<string, AccountStats>, badge: (a: number) => number | undefined): Marked {
   const qualifies = (a: number, h: number, m: number): boolean =>
     a > 0 && earlierFrom(hs[a]?.heroes[h], m) >= HERO_GAMES_MIN && isHigh(marksOf(badge(a) ?? 0, hs[a]?.games ?? 0, hs[a]?.wins ?? 0));
@@ -56,6 +69,10 @@ export function markWindow(win: WindowMatch[], hs: Record<string, AccountStats>,
   return out;
 }
 
+/**
+ * A picks line joined to its window match on match and hero: null outside the window (or a hero twice), 'mismatch' when
+ * the two win flags disagree, 'not qualifying', or the qualifying player-match.
+ */
 export function metaPickOf(marked: Marked, r: PicksRow): MetaPick | 'mismatch' | 'not qualifying' | null {
   const w = marked.get(r.m);
   const me = w?.heroes.get(r.h);
@@ -80,6 +97,7 @@ async function main(): Promise<void> {
     return !!s && marksOf(0, s.games, s.wins).wr;
   };
   const experienced = (a: number, h: number, m: number): boolean => a > 0 && earlierFrom(hs[a]?.heroes[h], m) >= HERO_GAMES_MIN;
+  // badges are needed only where they decide: an experienced player not marked by win rate
   const need = new Set<number>();
   for (const w of win) for (const [a, h] of w.p) if (experienced(a, h, w.m) && !wr(a) && badge(a) === undefined) need.add(a);
   const todo = [...need];

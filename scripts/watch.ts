@@ -1,3 +1,5 @@
+// npm run log:watch [-- <console.log> [<out.log>]]: follows the game's console.log while the game runs and appends
+// every mod line to logs/sbh-live.log. The game writes console.log afresh at each start; the copy here is not lost.
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,22 +9,28 @@ const LIVE_LOG = join(ROOT, 'logs', 'sbh-live.log');
 const HEAD_BYTES = 64;
 const CHUNK = 4 * 1024 * 1024;
 
+/** A line the watcher keeps: a mod line or any Panorama script line. */
 export function keeps(line: string): boolean {
   return line.includes('SBH ') || line.includes('[PanoramaScript]');
 }
 
 interface State {
+  /** Bytes of the source already handled (always the end of a whole line). */
   offset: number;
+  /** The first bytes of the source, hex: a different start means the game wrote a new file. */
   head: string;
 }
 
+/** Follows one file by polling. Each `poll` copies the new whole lines worth keeping; a file that was cut short or replaced starts a new section. */
 class LogFollower {
   private state: State | null = null;
+  /** Lines kept since this follower was made. */
   kept = 0;
   sections = 0;
   private readonly src: string;
   private readonly dst: string;
   private readonly statePath: string;
+  /** Every line of the source, kept or not: after a crash the game's last lines are here even once the game has started again. */
   readonly raw: string;
   private readonly now: () => Date;
 
@@ -37,6 +45,7 @@ class LogFollower {
       const s = JSON.parse(readFileSync(this.statePath, 'utf8')) as State;
       if (typeof s.offset === 'number' && typeof s.head === 'string' && existsSync(dst)) this.state = s;
     } catch {
+      /* first run: no state */
       this.state = null;
     }
   }
@@ -48,12 +57,13 @@ class LogFollower {
     appendFileSync(this.raw, line);
   }
 
+  /** Copies what is new. Returns the number of lines kept by this call. */
   poll(): number {
     let size: number;
     try {
       size = statSync(this.src).size;
     } catch {
-      return 0;
+      return 0; // the game is not running yet, or the drive is not there: try again next time
     }
     let fd: number;
     try {
@@ -83,8 +93,8 @@ class LogFollower {
         if (got <= 0) break;
         const end = buf.lastIndexOf(0x0a, got - 1);
         if (end < 0) {
-          if (got < CHUNK) break;
-          this.state.offset += got;
+          if (got < CHUNK) break; // half a line: wait for the rest
+          this.state.offset += got; // one line longer than a chunk: not a probe line
           continue;
         }
         const all = buf

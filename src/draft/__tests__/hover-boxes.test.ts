@@ -1,3 +1,5 @@
+// A hover box on the re-roll plate, a card box of three rows, and the marks on the ability pills from
+// the hero's most common high-elo order. The call is unchanged.
 import { callForAs } from '../../../scripts/old-rules.ts';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -22,6 +24,7 @@ const rng = (seed: number) => () => {
   seed = (seed * 1664525 + 1013904223) >>> 0;
   return seed / 2 ** 32;
 };
+/** `Label +1.23`, `Label −0.40` or `Label 0.00` as hundredths. */
 const centsOf = (line: string): number => {
   const x = /^.* ([+−]?)(\d+\.\d\d)%?$/.exec(line);
   assert.ok(x, line);
@@ -37,6 +40,7 @@ test('the re-roll box: six lines in order, and best card now plus gain is the ex
     const expected = best + (next() - 0.4) * 2;
     const hold = (next() - 0.2) * 0.8;
     const chance = next();
+    // the call carries the numbers at 2 decimals, the gain worked out before the rounding
     const round2 = (x: number): number => Math.round(x * 100) / 100;
     const c = callOf({ best: round2(best), expected: round2(expected), gain: round2(expected - best), hold: round2(hold), chance: round2(chance) });
     const lines = rerollLines(c);
@@ -54,6 +58,7 @@ test('the re-roll box: six lines in order, and best card now plus gain is the ex
     assert.equal(lines[5], `Better card: ${Math.round(c.chance! * 100)}%`);
     for (const l of lines) assert.deepEqual(badUiStrings(`x = '${l}'`), [], l);
   }
+  // no numbers (no re-roll left, an unread card): no box
   assert.deepEqual(rerollLines(callOf({ best: null, expected: null, gain: null, hold: null, chance: null })), []);
   assert.deepEqual(rerollLines(callOf({})), []);
   assert.deepEqual(rerollLines(null), []);
@@ -105,6 +110,7 @@ test(
       const grades = gradesOf(full.tiers, input.items);
       const was = callForAs(12, input, grades, reads, { fitted: m });
       const c = callForAs(13, input, grades, reads, { fitted: m });
+      // the pick, the close call, the re-roll rule and its numbers are unchanged
       assert.deepEqual([c.take, c.tie, c.reroll, c.call, c.gain, c.hold, c.chance], [was.take, was.tie, was.reroll, was.call, was.gain, was.hold, was.chance]);
       assert.deepEqual(
         c.plates.map((p) => [p.score, p.look, p.sign, p.grade, p.general, p.heroTier, p.notes, plateCells(p), p.enhanced, p.bonus]),
@@ -123,6 +129,7 @@ test(
           p.model!.map((r) => r.label),
           [...BUCKETS],
         );
+        // against the earlier letter-and-draft rows: Context is its three draft rows, Extra its Enhanced row, Base the rest (a cent of rounding a row)
         const old = Object.fromEntries(was.plates[i].model!.map((r) => [r.label, r.cents]));
         const of = (...labels: string[]): number => labels.reduce((a, l) => a + (old[l] ?? 0), 0);
         const tier = was.plates[i].model![0].cents;
@@ -132,6 +139,7 @@ test(
         if (!p.enhanced) assert.equal(p.model![2].cents, 0, p.name);
         for (const l of lines) assert.deepEqual(badUiStrings(`x = '${l}'`), [], l);
       });
+      // the log keeps the letters and tier numbers, and `model` carries the three labels
       const log = draftLog(c);
       const before = draftLog(was);
       assert.deepEqual(
@@ -139,6 +147,7 @@ test(
         [before.heroGrades, before.heroTier, before.signs, before.gain, before.hold, before.chance],
       );
       for (const row of log.model!) assert.deepEqual(Object.keys(row), [...BUCKETS]);
+      // the re-roll's numbers: both or neither, at 2 decimals, the gain between them
       assert.equal(c.best == null, c.gain === null);
       assert.equal(c.expected == null, c.gain === null);
       if (c.gain === null) {
@@ -195,6 +204,7 @@ test('three rows, always all three, that sum to the model score on 20,000 random
       Math.round(utility(m, 7, c) * 100) + 0,
     );
   }
+  // one weight at a time, against the earlier rows: which of the three rows the input moves
   const zero = (): Fitted => ({
     mean: new Array<number>(PAIRED_FIT_INPUTS).fill(0),
     sd: new Array<number>(PAIRED_FIT_INPUTS).fill(1),
@@ -220,6 +230,7 @@ test('three rows, always all three, that sum to the model score on 20,000 random
       `input ${j}`,
     );
   }
+  // the enhanced copy's own terms are Extra, the pair terms Context, the plain item's terms Base
   const m = zero();
   m.card = { '5:0': 0.5, '5:1': 0.8 };
   m.heroCard = { '7|5:0': 0.1, '7|5:1': 0.3 };
@@ -236,6 +247,7 @@ const pill = (name: string): number => {
   return (slot - 1) * 3 + tier - 1;
 };
 const order = (s: string): number[] => s.split(' ').map(pill);
+// Solomon's leading order: Bishop 1, Knight 2, Rook 3, Queen 4
 const SOLOMON = '1.1 1.2 4.1 4.2 1.3 2.1 4.3 2.2 3.1 3.2 2.3 3.3';
 const setsOf = (rounds: number[]): string[] =>
   [1, 2, 3, 4, 5].map((r) =>
@@ -248,9 +260,12 @@ const setsOf = (rounds: number[]): string[] =>
 test('an order as five sets: a point belongs to the first round whose summed points cover the summed cost', () => {
   assert.deepEqual([...AP_SUMS], [6, 12, 17, 22, 32]);
   assert.deepEqual(setsOf(roundsOfOrder(order(SOLOMON))!), ['1.1 1.2 4.1 4.2', '1.3 2.1', '4.3', '2.2 3.1 3.2', '2.3 3.3']);
+  // the same sets bought in another order inside each round are the same order
   assert.deepEqual(roundsOfOrder(order('4.1 1.1 4.2 1.2 2.1 1.3 4.3 3.1 3.2 2.2 3.3 2.3')), roundsOfOrder(order(SOLOMON)));
+  // 1.3 takes the sum to 11, inside round 2's 12; 2.2 takes it to 13 and is round 3, and 4.2 lands on 17 exactly, still round 3
   const five = roundsOfOrder(order('1.1 2.1 3.1 4.1 1.2 1.3 2.2 3.2 4.2 2.3 3.3 4.3'))!;
   assert.deepEqual(setsOf(five), ['1.1 1.2 2.1 3.1 4.1', '1.3', '2.2 3.2 4.2', '2.3', '3.3 4.3']);
+  // not all 12 points, a point twice, a pill that does not exist: no order
   assert.equal(roundsOfOrder(order(SOLOMON).slice(0, 11)), null);
   assert.equal(roundsOfOrder([...order(SOLOMON).slice(0, 11), 0]), null);
   assert.equal(roundsOfOrder([...order(SOLOMON).slice(0, 11), 12]), null);
@@ -266,20 +281,28 @@ test('the walk: rounds in turn, by cost and slot inside a round, owned pills ski
     orderPlan(rounds, round, state(bought))
       .marks.map((m) => `${m.ability + 1}.${m.tier}`)
       .join(' ');
+  // each round after the order was followed: that round's set
   assert.equal(marks(1, ''), '1.1 4.1 1.2 4.2');
   assert.equal(marks(2, '1.1 1.2 4.1 4.2'), '2.1 1.3');
   assert.equal(marks(3, '1.1 1.2 4.1 4.2 1.3 2.1'), '4.3');
   assert.equal(marks(4, '1.1 1.2 4.1 4.2 1.3 2.1 4.3'), '3.1 2.2 3.2');
   assert.equal(marks(5, '1.1 1.2 4.1 4.2 1.3 2.1 4.3 2.2 3.1 3.2'), '2.3 3.3');
   assert.equal(marks(5, SOLOMON), '');
+  // part of a round bought: the rest of it
   assert.equal(marks(1, '1.1 4.1'), '1.2 4.2');
+  // off the order (2.1 and 3.1 bought in round 1): 2 points on hand, the walk marks 1.2 and stops at 4.2 with no point left
   assert.equal(marks(1, '1.1 2.1 3.1 4.1'), '1.2');
+  // round 2 after that, 1.2 bought (6 on hand): 4.2, then 2.1 is owned and skipped, then 1.3 costs 5 with 4 left and ends the walk
   assert.equal(marks(2, '1.1 2.1 3.1 4.1 1.2'), '4.2');
+  // with 1.1 1.2 4.1 bought (4 spent, 8 on hand): 4.2, 2.1 and 1.3 all fit
   assert.equal(marks(2, '1.1 1.2 4.1'), '4.2 2.1 1.3');
+  // points saved from round 1: round 2 with nothing bought has 12 and marks both sets
   assert.equal(marks(2, ''), '1.1 4.1 1.2 4.2 2.1 1.3');
+  // the first pill that does not fit ends the walk even when a cheaper one later would: 2 points on hand, 1.3 costs 5
   const off = state('1.1 1.2 4.1 4.2 2.1 3.1 2.2');
   assert.equal(orderPlan(rounds, 2, off).budget, 2);
   assert.deepEqual(orderPlan(rounds, 2, off).marks, []);
+  // the game shows a pill as buyable: at least its cost is on hand
   const shown = state('1.1 1.2 4.1 4.2 2.1 3.1 2.2');
   shown[pill('1.3')].buyable = true;
   assert.equal(
@@ -288,6 +311,7 @@ test('the walk: rounds in turn, by cost and slot inside a round, owned pills ski
       .join(' '),
     '1.3',
   );
+  // no state read, or a broken order: no marks
   assert.deepEqual(orderPlan(rounds, 1, null).marks, []);
   assert.deepEqual(orderPlan([1, 2], 1, state('')).marks, []);
 });

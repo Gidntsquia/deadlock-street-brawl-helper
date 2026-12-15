@@ -1,3 +1,4 @@
+// The report's texts: the phone screens (at most 10 of at most 60 words) and REPORT.md (every draft and every check).
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Analysis, DIAG_KINDS } from './report-analyse.ts';
@@ -20,13 +21,17 @@ const pct = (wins: number, matches: number): string => (matches ? `${((100 * win
 const cell = (s: string): string => s.replace(/\|/g, '/').replace(/\n/g, ' ');
 const logsDirOf = (): string => process.env.SBH_LOGS ?? join(ROOT, 'logs');
 
+/** The match whose draft called enhanced Vampiric Burst over Witchmail (Solomon). */
 const WITCHMAIL_DRAFT = { log: 'console-2026-12-08-2328.log', draft: 16 };
+/** The same match's draft where a re-roll was called on Prism Blast. */
 const PRISM_DRAFT = { log: 'console-2026-12-08-2328.log', draft: 15 };
 
+/** `<min>-<max> ms` over the drafts' first draws (redraws left out). */
 function plateDelay(a: Analysis): string {
   const ms = a.drafts.filter((d) => !d.redraw && d.revealMs !== null).map((d) => d.revealMs as number);
   return ms.length ? `${Math.min(...ms)}-${Math.max(...ms)} ms` : 'not logged';
 }
+/** Keeps a screen's label lines inside the word limit: the longest value is cut until they fit. */
 function fit(lines: string[]): string[] {
   const out = [...lines];
   for (let guard = 0; guard < 200 && words(out.join(' ')) > MAX_WORDS; guard++) {
@@ -86,9 +91,11 @@ function ownedScreen(a: Analysis): string[] {
   return owned;
 }
 
+/** The phone screens, in the plan's order. Every line is `Label: value`. */
 export function screens(a: Analysis): string[][] {
   if (!a.lines) return [[NO_LINES]];
   const differ = a.drafts.filter((d) => !d.same);
+  // one screen per imbue suggestion (at most 4 when drafts differ too), the differing drafts in what is left
   const imbueRoom = Math.min(a.imbue.length, differ.length ? 4 : MAX_SCREENS - 3);
   const room = MAX_SCREENS - 3 - imbueRoom;
   const out = [summaryScreen(a), ...differScreens(differ, room), ...imbueScreens(a.imbue, imbueRoom), ownedScreen(a)];
@@ -103,10 +110,12 @@ export function screens(a: Analysis): string[][] {
   return out.map(fit);
 }
 
+/** The picks where the player took another card than the one the mod called (or picked when it called a re-roll). */
 function differed(a: Analysis) {
   const out = [];
   for (const p of a.picks) {
     const d = a.drafts.filter((x) => x.n === p.draft && !/^none/.test(x.mod)).pop();
+    // a pick of either card of a close call follows the call
     if (!d || d.mod === `take ${p.name}` || d.modTie === p.name) continue;
     out.push({
       draft: d.n,
@@ -137,6 +146,7 @@ function differedMd(a: Analysis): string[] {
   return out;
 }
 
+/** The fields of a diagnostic line the verdicts read. */
 interface Diag {
   via?: string;
   cursor?: unknown;
@@ -158,6 +168,7 @@ const parsed = (a: Analysis, kind: string): Diag[] =>
         return {};
       }
     });
+/** One line on why a plate did or did not answer the mouse, from the api, plate, card and hover lines. */
 function hoverVerdict(a: Analysis): string {
   const hov = parsed(a, 'hover');
   if (hov.length) return `Hover: ${hov.length} tips shown, by ${[...new Set(hov.map((h) => h.via ?? 'event'))].join(', ')}.`;
@@ -168,6 +179,7 @@ function hoverVerdict(a: Analysis): string {
   const placed = plates.filter((p) => (p.plates ?? []).some((x) => x.plate)).length;
   return `Hover: no tip shown. Mouse position call: ${api && api.cursor ? 'works' : 'not offered'}. Hover style call: ${api && api.hoverCall ? 'offered' : 'not offered'}. Plate lines: ${plates.length}, plates placed: ${placed}. A card showed hover: ${cardHover ? 'yes' : 'no'}.`;
 }
+/** The step where one pip search stopped. */
 function pipStop(d: NonNullable<Diag['diag']>[number]): string {
   if (!d.slot) return 'no ability slot found';
   if (!d.column) return 'slot found, no pip column';
@@ -177,6 +189,7 @@ function pipStop(d: NonNullable<Diag['diag']>[number]): string {
   if (!d.pill) return 'pill not found, overlay failed';
   return 'style refused and overlay failed';
 }
+/** One line on the pip search: marked, or the step where the search stopped. */
 function pipVerdict(a: Analysis): string {
   const pips = parsed(a, 'pips').filter((p) => Array.isArray(p.want));
   if (!pips.length) return 'Pips: no pip line.';
@@ -194,9 +207,14 @@ function pipVerdict(a: Analysis): string {
   return `Pips: ${marked} of ${pips.length} pip lines marked a pill.${stops.size ? ` Search stopped at: ${[...stops].map(([k, n]) => `${k} (${n})`).join(', ')}.` : ''}${walk ? ` Last walk: ${walk.walked} panels, ${walk.roots} abilities panels, ${walk.slots} slots with pips, ${walk.outside} outside, ${walk.ms} ms.` : ''}`;
 }
 
+/**
+ * The High-elo drafts screens and the date of the yardstick run they show. The log they name may be kept
+ * only under plans/ (gitignored); its drafts 1 and 8 are read from there then.
+ */
 export function highElo(as: CallAs = callAs, logsDir = logsDirOf()): { screens: Screen[]; date: string } {
   const saved = savedChoices(logsDir, parseLog);
   const planLog = join(ROOT, 'plans', PLAN_DRAFTS.log);
+  // the plan's log may also be kept in logs/ inside a longer copy of the same game session: its choices count once
   const withPlan =
     saved.some((c) => c.log === PLAN_DRAFTS.log) || !existsSync(planLog)
       ? saved
@@ -302,6 +320,7 @@ function diagnosticsMd(a: Analysis): string[] {
   return out;
 }
 
+/** REPORT.md: the verdict lines, then every draft. */
 export function reportMd(a: Analysis, source: string, when: string, as: CallAs = callAs, logsDir = logsDirOf()): string {
   const out = [`# SB helper ${VERSION} report`, '', `Read from \`${source}\` at ${when}.`, ''];
   if (!a.lines) return out.concat([NO_LINES, '']).join('\n');

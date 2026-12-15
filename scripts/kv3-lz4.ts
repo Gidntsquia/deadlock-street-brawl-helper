@@ -1,3 +1,5 @@
+// LZ4 block coding for the KV3 buffers.
+
 export function lz4Decode(src: Buffer, size: number): Buffer {
   const out = Buffer.alloc(size);
   let i = 0;
@@ -33,6 +35,7 @@ export function lz4Decode(src: Buffer, size: number): Buffer {
   return out;
 }
 
+/** A valid LZ4 block that stores the input as one run of literals (no matches). */
 export function lz4Store(src: Buffer): Buffer {
   const head: number[] = [];
   if (src.length < 15) head.push(src.length << 4);
