@@ -11,7 +11,6 @@ const GAME = process.env.DEADLOCK_DIR ?? '/mnt/d/SteamLibrary/steamapps/common/D
 export const CITADEL = join(GAME, 'game', 'citadel');
 export const ADDONS = join(CITADEL, 'addons');
 export const INSTALL_NAME = 'pak06_dir.vpk';
-export const CSDK = process.env.CSDK_DIR ?? '/mnt/d/sb-proof-tools/Reduced_CSDK_13';
 export const ADDON = 'sb_helper';
 export const APP = process.env.APP_DIR ?? join(ROOT, 'vendor', 'app');
 

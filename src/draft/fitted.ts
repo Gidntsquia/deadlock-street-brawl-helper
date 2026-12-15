@@ -124,7 +124,7 @@ export interface PackedFit {
   owned?: Record<string, number[]>;
 }
 export const FIT_STEP = 1e4;
-export const FIT_INPUT_STEP = 1e6;
+const FIT_INPUT_STEP = 1e6;
 export function roundFit<T extends Fitted>(m: T): T {
   const at = (step: number) => (v: number) => Math.round(v * step) / step;
   const each = (o: Record<string, number>): Record<string, number> => {

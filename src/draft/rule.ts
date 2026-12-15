@@ -8,7 +8,7 @@ import { freshDraw, REROLL_CHANCE } from './reroll.ts';
 import { buildFit, ENHANCED_PRIOR_MATCHES, movesOf, WIN_PRIOR_MATCHES, winTable } from './scoring.ts';
 import { MOVE_KEY, setAt, type Call, type Extras, type Plate, type Reads, type RowKey } from './types.ts';
 
-export const CLOSE_CALL = 0.1;
+const CLOSE_CALL = 0.1;
 
 export type Ranked = DraftAdvice['sets'][number][number];
 export interface Draft {

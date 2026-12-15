@@ -22,12 +22,12 @@ export interface DrawCtx {
   enemies: number[];
 }
 
-export interface Slot {
+interface Slot {
   tier: number;
   enhanced: boolean;
 }
 
-export interface Dealt extends Slot {
+interface Dealt extends Slot {
   id: number;
 }
 

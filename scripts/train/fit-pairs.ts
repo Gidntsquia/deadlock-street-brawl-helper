@@ -112,12 +112,6 @@ export function utilities(m: XModel, s: XSet): number[] {
     return u;
   });
 }
-export function softmax(u: number[]): number[] {
-  const top = Math.max(...u);
-  const e = u.map((v) => Math.exp(v - top));
-  const z = e.reduce((a, b) => a + b, 0);
-  return e.map((v) => v / z);
-}
 export const y1X = (m: XModel, sets: XSet[]): number =>
   sets.length ? (100 * sets.filter((s) => tiedTop(utilities(m, s)).includes(s.kept)).length) / sets.length : 0;
 

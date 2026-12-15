@@ -1,9 +1,10 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
+import { commentsOf } from './comments.ts';
 import { ROOT } from './lib.ts';
 
 const DIRS = ['src', 'scripts'];
-const COMMENT_SHARE = 0.25;
 const TEST_SHARE = 1.5;
 const DUP_LINES = 6;
 
@@ -24,7 +25,6 @@ const files = DIRS.flatMap((d) => walk(join(ROOT, d)));
 const text = new Map(files.map((f) => [f, readFileSync(f, 'utf8')]));
 const rel = (f: string): string => relative(ROOT, f);
 const isTest = (f: string): boolean => f.includes('__tests__');
-const isComment = (l: string): boolean => /^\s*(\/\/|\/\*|\*)/.test(l);
 const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version as string;
 
 function grepLines(test: (line: string, file: string) => boolean, only: (f: string) => boolean = () => true): Hit[] {
@@ -33,24 +33,22 @@ function grepLines(test: (line: string, file: string) => boolean, only: (f: stri
     .flatMap((f) => (text.get(f) as string).split('\n').flatMap((l, i) => (test(l, f) ? [{ file: rel(f), line: i + 1, text: l.trim() }] : [])));
 }
 
-const versionComment = (l: string): boolean => isComment(l) && /\b0\.\d+\.\d+\b|\b0\.5\d*\b|\brules \d+\b|\(R\d+\)|\bR\d+:/.test(l);
 const versionString = (l: string): boolean => [...l.matchAll(/['"`]v?(\d+\.\d+\.\d+)['"`]/g)].some((m) => m[1] !== VERSION);
 const NUMBERED = /\b(?:[A-Za-z_]\w*?(?:0[45]\d+|_0\d+)|[a-z]\w*(?:Of|As|rules|Rules|For)(?:[5-9]|1[0-4])|v0\d+)\b/;
 const PROBES = /\b(bonusProbe|ATTR_TRY|VAR_TRY|iconTree|census|pipDump)\b|say\('api'/;
-const BANNER = /^\s*\/\/\s*([=*#~-])\1{3,}|\p{Extended_Pictographic}/u;
+const EMOJI = /\p{Extended_Pictographic}/u;
 
 function numberedFiles(): Hit[] {
   return files.filter((f) => /\d{2,}|\bv0\d/.test(basename(f))).map((f) => ({ file: rel(f), line: 0, text: basename(f) }));
 }
 
-function commentHeavy(): Hit[] {
-  return files
-    .filter((f) => !isTest(f))
+function comments(): Hit[] {
+  return execFileSync('git', ['ls-files', ...DIRS], { cwd: ROOT, encoding: 'utf8' })
+    .split('\n')
+    .filter(Boolean)
     .flatMap((f) => {
-      const lines = (text.get(f) as string).split('\n').filter((l) => l.trim());
-      const comments = lines.filter(isComment).length;
-      const share = comments / Math.max(1, lines.length - comments);
-      return share > COMMENT_SHARE ? [{ file: rel(f), line: 0, text: `${comments} comment lines, ${(share * 100).toFixed(0)}% of code` }] : [];
+      const source = readFileSync(join(ROOT, f), 'utf8');
+      return commentsOf(source, f).map((c) => ({ file: f, line: source.slice(0, c.pos).split('\n').length, text: source.slice(c.pos, c.end).split('\n')[0] }));
     });
 }
 
@@ -89,7 +87,7 @@ function duplicateBlocks(): Hit[] {
   const out: Hit[] = [];
   for (const f of files.filter((g) => !isTest(g))) {
     const lines = (text.get(f) as string).split('\n').map((l, i) => ({ l: l.trim().replace(/\s+/g, ' '), i }));
-    const code = lines.filter((x) => x.l && !isComment(x.l) && x.l.length > 3);
+    const code = lines.filter((x) => x.l && x.l.length > 3);
     let skipTo = -1;
     for (let i = 0; i + DUP_LINES <= code.length; i++) {
       const key = code
@@ -115,9 +113,9 @@ function testWeight(): Hit[] {
   return tests / code > TEST_SHARE ? [{ file: 'tests', line: 0, text: `${tests} test lines for ${code} code lines` }] : [];
 }
 
+const COMMENTS = 'comments in src/ and scripts/';
 const TELLS: [string, () => Hit[]][] = [
-  ['comment share over 25% of code (2)', commentHeavy],
-  ['version, rules or plan-tag comments (3)', () => grepLines(versionComment)],
+  [COMMENTS, comments],
   ['version strings other than package.json (4)', () => grepLines(versionString, (f) => !isTest(f))],
   [
     'probe scaffolding (5)',
@@ -130,9 +128,9 @@ const TELLS: [string, () => Hit[]][] = [
   ['unused exports (6)', unusedExports],
   ['unreachable scripts (23)', unreachableFiles],
   ['duplicate blocks (11)', duplicateBlocks],
-  ['numbered names (13)', () => [...grepLines((l) => !isComment(l) && NUMBERED.test(l.replace(/(['"`]).*?\1/g, ''))), ...numberedFiles()]],
+  ['numbered names (13)', () => [...grepLines((l) => NUMBERED.test(l.replace(/(['"`]).*?\1/g, ''))), ...numberedFiles()]],
   ['test lines over 1.5x code (21)', testWeight],
-  ['banners and emoji (24)', () => grepLines((l) => BANNER.test(l))],
+  ['emoji (24)', () => grepLines((l) => EMOJI.test(l))],
 ];
 
 let total = 0;
@@ -140,6 +138,6 @@ for (const [name, find] of TELLS) {
   const hits = find();
   total += hits.length;
   console.log(`${String(hits.length).padStart(5)}  ${name}`);
-  if (process.argv.includes('--list')) for (const h of hits) console.log(`         ${h.file}:${h.line} ${h.text}`);
+  if (process.argv.includes('--list') || name === COMMENTS) for (const h of hits) console.log(`         ${h.file}:${h.line} ${h.text}`);
 }
 if (total) process.exitCode = 1;
