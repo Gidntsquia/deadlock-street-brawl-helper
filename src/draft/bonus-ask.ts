@@ -1,6 +1,3 @@
-// A card's bonus item, which the game shows only as a picture. A script can read nothing of the picture, but the
-// game's item tooltip names the item, so the name is taken from the tooltip: when the player points at the picture
-// (`watchBonusTip`), or by opening that tooltip unseen (`askBonus`).
 import { bonusFromTip, bonusTarget } from './bonus.ts';
 import { ATTR } from './hud.ts';
 import { fail, find, has, hoverStyle, hudAttr, say, setHudAttr } from './panel.ts';
@@ -8,21 +5,14 @@ import { items } from './shipped.ts';
 import { state } from './state.ts';
 import type { BonusRead } from './types.ts';
 
-/** Per card of a set (`key:slot`): the bonus item names the game's tooltip showed for it. */
 const bonusTips = new Map<string, string[]>();
-/** Asks sent per bonus picture (`key:slot:n`). */
 const askTries = new Map<string, number>();
-/** How long one ask waits for the tooltip, the pause between asks, and the asks per picture. */
 const ASK_MS = 400;
 const ASK_GAP_MS = 450;
 const ASK_TRIES = 6;
 
 export const tipsOf = (key: string, slot: number): string[] => bonusTips.get(`${key}:${slot}`) ?? [];
 
-/**
- * While a card with a bonus is hovered (it keeps its hover style while the cursor is on its picture), a tooltip that
- * names an item that is none of the three cards and not owned names that card's bonus item.
- */
 export function watchBonusTip(cards: Panel[], names: string[], key: string, owned: number[]): void {
   if (state.ask.now) return;
   const i = cards.findIndex((c) => has(c, 'hasBonus1') && hoverStyle(c));
@@ -41,12 +31,6 @@ export function watchBonusTip(cards: Panel[], names: string[], key: string, owne
   say('bonustip', { draft: state.draft.n, slot: i + 1, name });
 }
 
-/**
- * The game keeps the bonus item's id in the card and, with the card's tooltips on, stores an `onmouseover` action on
- * each bonus picture that opens the item tooltip. `DispatchPanelEvent` runs a panel's stored action by name, so the
- * script runs that action (the names script keeps the tooltip unseen while `sbh_ask` is set), reads the name and runs
- * `onmouseout`. The cursor, the picture and the card are not touched.
- */
 function panelEvent(img: Panel, name: string): boolean {
   try {
     $.DispatchEvent('DispatchPanelEvent', img, name);
@@ -74,7 +58,6 @@ export function askEnd(why: string, name = ''): void {
     why,
   });
 }
-/** One step of the ask in flight: send the event a tick after `sbh_ask` is set, then wait for the tooltip's name. */
 function askStep(w: NonNullable<typeof state.ask.now>, names: string[], key: string, owned: number[], tipNow: string): void {
   if (w.key !== key) return askEnd('new set');
   if (!w.sent) {
@@ -94,7 +77,6 @@ function askStep(w: NonNullable<typeof state.ask.now>, names: string[], key: str
 export function askBonus(cards: Panel[], names: string[], key: string, owned: number[], revealed: boolean[]): void {
   const tipNow = hudAttr(ATTR.tip).trim();
   if (state.ask.now) return askStep(state.ask.now, names, key, owned, tipNow);
-  // wait for all three cards, and while a tooltip is open (the player points at an item) until it closes
   if (Date.now() < state.ask.next || !revealed.every(Boolean) || tipNow) return;
   const target = bonusTarget(
     cards.map((card, i) => ({
@@ -115,10 +97,6 @@ export function askBonus(cards: Panel[], names: string[], key: string, owned: nu
   setHudAttr(ATTR.ask, '1');
 }
 
-/**
- * A card's bonus items for the call: one entry per `hasBonusN` class, named by the tooltip once it was read; an unnamed
- * one is scored as the average of the items the bonus can be.
- */
 export function bonusRead(card: Panel, key: string, slot: number): BonusRead[] | undefined {
   const out: BonusRead[] = [];
   for (const n of [1, 2]) {

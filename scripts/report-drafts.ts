@@ -1,16 +1,10 @@
-// The High-elo drafts screens: the mod's call on the frozen and fresh Test sets as npm run yardstick:full wrote them to
-// data/yardstick.json, your logged takes, and the ability order screen, in the screens format of docs/report-style.md
-// (claude-config), to report/high-elo-drafts.md and one heading level lower as REPORT.md's section. No account id is
-// read or printed here.
 import type { Call } from '../src/draft/types.ts';
 import type { CallAs, Choice } from './report-choices.ts';
 import type { Scored, Yardstick } from './train/yardstick.ts';
 
-/** The log and drafts the report always reads. */
 export const PLAN_DRAFTS = { log: 'console-2026-12-09-1031.log', drafts: [1, 8] };
 export const MAX_HIGH_ELO_SCREENS = 10;
 
-/** One screen: its title, its one-sentence Answer, and its lines, each a full sentence (an HTML comment may follow). */
 export interface Screen {
   title: string;
   answer: string;
@@ -19,7 +13,6 @@ export interface Screen {
 
 const f1 = (x: number | null): string => (x === null ? 'none' : x.toFixed(1).replace(/^-0\.0$/, '0.0'));
 const big = (n: number): string => n.toLocaleString('en-US');
-/** The names of the cards tied for a call's first card at 2 decimals, the first card first. */
 export function tiedNames(c: Call): string[] {
   const first = c.take
     ? c.plates[c.take - 1]
@@ -29,12 +22,10 @@ export function tiedNames(c: Call): string[] {
   const top = Math.round(first.score * 100);
   return [first.name, ...c.plates.filter((p) => p !== first && p.score !== null && Math.round(p.score * 100) === top).map((p) => p.name)];
 }
-/** What the Ability order screen reads of data/ability-orders.json (npm run abilities). */
 export interface AbilityOrdersFile {
   rows: number;
   min: number;
   heroes: Record<string, { name: string; matches: number; full: number }>;
-  /** Heroes with no order of `min` matches: they keep the model's marking. */
   model: string[];
   agreement: {
     firstTest: number;
@@ -46,7 +37,6 @@ export interface AbilityOrdersFile {
     onModel: string[];
   };
 }
-/** How often the marks on the ability pills were the pills bought, the model's marks against the order's. */
 function abilityScreen(o: AbilityOrdersFile): Screen {
   const a = o.agreement;
   const pct = (x: number): string => `${f1(x * 100)}%`;
@@ -68,7 +58,6 @@ function abilityScreen(o: AbilityOrdersFile): Screen {
 
 const rate = (s: Scored, key: 'y1' | 'either'): string => `${f1(s[key].value)}% (SE ${f1(s[key].se)})`;
 
-/** The screens; the first is the title screen, and the Ability order screen comes last when the orders file is there. */
 export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs, orders: AbilityOrdersFile | null = null): Screen[] {
   if (!y)
     return [
@@ -112,7 +101,6 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
   return out;
 }
 
-/** The screens as Markdown: the title line `# High-elo drafts — <date> — <title>`, each other screen a heading one level lower. */
 export function screensMd(sc: Screen[], date: string, level = 1): string[] {
   const h = (n: number): string => '#'.repeat(n);
   const body = (s: Screen): string[] => [`**Answer:** ${s.answer}`, '', ...s.lines.flatMap((l) => [l, ''])];

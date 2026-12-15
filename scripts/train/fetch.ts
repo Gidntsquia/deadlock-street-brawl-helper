@@ -1,7 +1,3 @@
-// npm run train:fetch: downloads every Street Brawl match since 2026-11-26 with its players' ordered picks from
-// deadlock-api.com and keeps one line per player: match, hero, won, start time, average badge, and the picks as
-// [game_time_s, id, upgrade bits]. Writes build/train/picks.jsonl.gz. 8 requests at once (the API allows 16), each
-// worker walking its own match id range newest first.
 import { mkdirSync, renameSync, createWriteStream } from 'node:fs';
 import { join } from 'node:path';
 import { createGzip } from 'node:zlib';
@@ -31,7 +27,6 @@ async function get(url: string): Promise<MatchRow[]> {
     try {
       const res = await fetch(url);
       if (res.ok) return (await res.json()) as MatchRow[];
-      // an id range with no Street Brawl match answers 404
       if (res.status === 404) return [];
       last = `HTTP ${res.status}`;
       await sleep(res.status === 429 ? Math.min(60, Number(res.headers.get('retry-after')) || 5 * attempt) * 1000 : 3000 * attempt);

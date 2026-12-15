@@ -41,7 +41,6 @@ const saved: Choice[] = [
   { log: PLAN_DRAFTS.log, version: '0.5.8', at: '', draft: 8, reads: reads(['Spirit Snatch', 'Greater Expansion', 'Spirit Burn']), did: 'take Spirit Burn' },
   { log: 'console-x.log', version: '0.5.7', at: '', draft: 2, reads: reads(['Spirit Snatch', 'Mystic Burst', 'Spirit Burn']), did: 're-roll' },
 ];
-/** A made-up call with these scores; it takes the best. */
 const callOf = (r: Reads, scores: number[]): Call => {
   const best = scores.indexOf(Math.max(...scores));
   return {
@@ -55,7 +54,6 @@ const callOf = (r: Reads, scores: number[]): Call => {
     chance: null,
   };
 };
-// the last two cards tie for first at 2 decimals
 const call: CallAs = (r) => callOf(r, [1.5, 2.304, 2.3]);
 const md = (yy: Yardstick | null = y, orders = null) => screensMd(highEloScreens(yy, saved, call, orders), '2026-12-11');
 
@@ -79,7 +77,6 @@ test("the first screen: the mod's frozen and fresh rates with SEs; the takes scr
   assert.match(text, /first on 70\.3% of the frozen Test sets and 71\.4% of the fresh ones\./);
   assert.match(text, /Frozen, 12,038 sets of 368 matches: 70\.3% \(SE 0\.4\)\./);
   assert.match(text, /With a close second card counted: 73\.9% \(SE 0\.4\) frozen and 75\.0% \(SE 0\.6\) fresh\./);
-  // Greater Expansion and Spirit Burn tie at 2.30: the take of Spirit Burn counts, Mystic Expansion (second slot) too
   assert.deepEqual(tiedNames(call(reads(['Spirit Snatch', 'Greater Expansion', 'Spirit Burn']), 14) as Call), ['Greater Expansion', 'Spirit Burn']);
   assert.match(text, /Of your 2 logged takes, the mod's call puts your card first on 2\./);
 });

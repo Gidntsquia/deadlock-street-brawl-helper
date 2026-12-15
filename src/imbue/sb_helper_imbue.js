@@ -1,6 +1,3 @@
-// SB helper: the script of the imbue picker (the popup that asks which ability an item goes on). Fills the option
-// of the suggested ability in the game's ability point colour. The draft script leaves the hero's suggestions, `item name=bar number` joined by
-// `|`, in an attribute on the topmost panel: scripts of different layouts share no variables.
 (function () {
   var ctx = $.GetContextPanel();
   var AP = '#d8b8ff';
@@ -96,7 +93,6 @@
       }
     }
     var key = name ? name + ':' + bar + ':' + (filled ? 1 : 0) : '';
-    // every popup, suggested or not: the item it names, how many options it shows, whether one was filled
     if (name && key !== said)
       get(function () {
         var menu = ctx.FindChildTraverse('SignatureSlotMenu');

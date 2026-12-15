@@ -1,6 +1,3 @@
-// Writes the draft script's modules for the code judge: `src/draft/*.ts` into `$LOOP_OUT`, one folder per module
-// named after the file, each line numbered so a judge can cite `file:line`. The judge reads at most 60,000
-// characters of a file and drops the rest without a word, so a longer file stops the capture.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 

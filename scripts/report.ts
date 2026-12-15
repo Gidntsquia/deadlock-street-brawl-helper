@@ -1,7 +1,3 @@
-// npm run report [-- <console.log>]: keeps a dated copy of the game's console.log, runs the app's engine on every
-// draft the mod logged, and writes REPORT.md (every draft) and report/screen-NN.png (at most 10 phone screens of
-// at most 60 words, label lines only). The watcher's logs/sbh-live.log is read too when it holds more mod lines:
-// the game writes console.log afresh at each start, so lines from before a restart are only there.
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -18,7 +14,6 @@ export { callAs } from './report-engine.ts';
 export { parseLog, type Line } from './report-log.ts';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-/** One phone screen as a page exactly one screen tall (390x844 css px, 780x1688 at 2x). */
 function screenHtml(lines: string[], n: number, of: number): string {
   const rows = lines
     .map((l) => {
@@ -35,7 +30,6 @@ function screenHtml(lines: string[], n: number, of: number): string {
   );
 }
 
-/** Keeps a dated copy of the raw log: the game writes console.log afresh at its next start. */
 function keepCopy(src: string, dir: string): { path: string; fresh: boolean } {
   mkdirSync(dir, { recursive: true });
   const data = readFileSync(src);
@@ -50,7 +44,6 @@ function keepCopy(src: string, dir: string): { path: string; fresh: boolean } {
   }
 }
 
-/** Where the report goes and how a page becomes a PNG. */
 interface WriteOptions {
   text: string | null;
   source: string;
@@ -61,7 +54,6 @@ interface WriteOptions {
   lookup?: ImbueLookup;
 }
 
-/** Writes REPORT.md and the screens' pages; `shoot` turns one page into a PNG. Returns the PNG paths. */
 function writeReport(o: WriteOptions): { a: Analysis; pngs: string[] } {
   const a = analyse(o.text === null ? [] : parseLog(o.text), o.engine, o.lookup);
   writeFileSync(o.mdPath, reportMd(a, o.source, `${etStamp(new Date())} ET`));
@@ -87,11 +79,6 @@ function phoneShot(base: string, html: string): void {
   rmSync(`${base}.cuts.json`, { force: true });
 }
 
-/**
- * The log to read: the game's console.log, or the watcher's file when that holds more mod lines of the same sitting
- * (lines from before a restart). A watcher file whose last line is older than console.log's first is an earlier
- * match and is never used.
- */
 export function chooseLog(log: string, live: string): string {
   const lines = (file: string): Line[] => (existsSync(file) ? parseLog(readFileSync(file, 'utf8')) : []);
   const a = lines(log);

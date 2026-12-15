@@ -1,4 +1,3 @@
-// Reads a version 5 binary KV3 block into a tree and the header counts needed to compare a rewrite with it.
 import { lz4Decode } from './kv3-lz4.ts';
 import { MAGIC5, NO_PAYLOAD, T, TRAILER, align, type Doc, type Node, type Stats } from './kv3.ts';
 
@@ -87,7 +86,6 @@ interface Header extends LaneCounts {
   comp1: number;
   unc2: number;
   comp2: number;
-  /** Where the two compressed buffers start. */
   end: number;
 }
 
@@ -112,12 +110,12 @@ function readHeader(block: Buffer): Header {
   const countTypes = i32();
   const objects16 = u16();
   const arrays16 = u16();
-  i32(); // uncompressed total
-  i32(); // compressed total
+  i32();
+  i32();
   const blobs = i32();
-  i32(); // blob bytes
+  i32();
   const countBytes2 = i32();
-  i32(); // block compressed sizes
+  i32();
   const unc1 = i32();
   const comp1 = i32();
   const unc2 = i32();
@@ -156,7 +154,6 @@ function readHeader(block: Buffer): Header {
   };
 }
 
-/** Buffer 1 holds the strings (1-byte lane), then the string count and auxiliary values. */
 function readStrings(aux: Lanes): string[] {
   const stringCount = aux.b4.take(4).readInt32LE();
   const strings: string[] = [];
@@ -169,7 +166,6 @@ function readStrings(aux: Lanes): string[] {
   return strings;
 }
 
-/** Buffer 2 holds the object lengths, the value lanes and the types. */
 class TreeReader {
   constructor(
     private readonly strings: string[],

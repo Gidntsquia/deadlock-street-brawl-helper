@@ -1,12 +1,6 @@
-// The demo rows of one match read into sets per pawn, and the pawns paired with the players by what they bought.
-// No network here; drafts.ts reads a whole match, drafts-fetch.ts fetches.
-
-/** Ticks per second when the result has no tick-rate column. */
 export const TICKS_ASSUMED = 64;
-/** The id a pawn shows while no draft is open. */
 const NO_DRAFT = 0xffffffff;
 
-/** A little-endian hex string from the demo (`4f91272900000000`) as uint32. Numbers pass through. */
 export function hexU32(v: string | number | null | undefined): number {
   if (v === null || v === undefined) return 0;
   if (typeof v === 'number') return v >>> 0;
@@ -14,7 +8,6 @@ export function hexU32(v: string | number | null | undefined): number {
   return parseInt(s.slice(6, 8) + s.slice(4, 6) + s.slice(2, 4) + s.slice(0, 2), 16) >>> 0;
 }
 
-/** One row of the research file's demo query. */
 export interface DemoRow {
   entity_index: number;
   id: string | number;
@@ -34,37 +27,25 @@ export interface DemoRow {
 
 export type RerollMark = 'yes' | 'no';
 
-/** One offered set of one pawn, with the marks filled in by `readMatch`. */
 export interface DraftSet {
-  /** Round of the replay (a pawn's draft rows run tick after tick inside a round), 1 first, shared by all pawns. */
   r: number;
   rr: number;
   id: number;
-  /** The three item ids (0 = an empty slot). */
   o: number[];
   rare: boolean[];
   ub: number[];
   t0: number;
   t1: number;
-  /** Seconds on screen: (t1 - t0) / ticks per second. */
   s: number;
-  /** The set's options went to zero under the same id after it (the game clearing a set once a card is taken). */
   z: boolean;
-  /** Choice in the round, 4 - rr (the zero-id rr 3 set, an unscored choice 1, is not kept as a set). */
   choice: number;
-  /** The game round, the cluster of the player's draftable purchases that holds the kept purchase; null when unknown. */
   round: number | null;
-  /** Purchases credited to the set (an option bought in its window). */
   credit: number;
-  /** The kept card, or null (`kept unknown`) when no option or two or more were bought in its window. */
   kept: number | null;
-  /** Game time of the kept purchase. */
   kt: number | null;
-  /** Re-roll mark; see `markRerolls`. */
   rer: RerollMark;
 }
 
-/** Rows of one pawn, in tick order. */
 export interface PawnSets {
   pawn: number;
   sets: DraftSet[];
@@ -72,7 +53,6 @@ export interface PawnSets {
 
 const allZero = (ids: number[]): boolean => ids.every((x) => x === 0);
 
-/** A tick-rate column of the result, if one exists. */
 export function tickRateOf(rows: DemoRow[]): { rate: number; assumed: boolean } {
   for (const r of rows) {
     for (const [k, v] of Object.entries(r)) {
@@ -84,14 +64,6 @@ export function tickRateOf(rows: DemoRow[]): { rate: number; assumed: boolean } 
   return { rate: TICKS_ASSUMED, assumed: true };
 }
 
-/**
- * The demo rows read into sets: per pawn, rows with the no-draft id or three ids of 0 are left out, rows of the same
- * set id and options are one set, a set's rows of zero ids under the same id after it mark it `z`. Replay rounds: a pawn's
- * rows run tick after tick inside a round; a gap starts a new one when rr goes back up (a round opens at rr 3 and counts
- * down) or lasts over ROUND_GAP_S, and round starts within 10 s across pawns are one round. On the 546 fetched replays,
- * gaps where rr did not go up lasted 17 s at most (the replay drops a pawn's draft for a few seconds, often at a 60 s mark)
- * and a new round's rr went up after 12 s or more. The game round of a set comes from purchases (`roundsOf`), not from here.
- */
 const ROUND_GAP_S = 40;
 
 interface PawnRound {
@@ -99,7 +71,6 @@ interface PawnRound {
   rows: DemoRow[];
 }
 
-/** One pawn's draft rows cut into replay rounds. */
 function roundsOfPawn(list: DemoRow[], rate: number): PawnRound[] {
   const draft = list.filter((r) => hexU32(r.id) !== NO_DRAFT).sort((a, b) => a.t0 - b.t0);
   const rounds: PawnRound[] = [];
@@ -115,7 +86,6 @@ function roundsOfPawn(list: DemoRow[], rate: number): PawnRound[] {
   return rounds;
 }
 
-/** Adds one demo row to the sets of its replay round: a repeat of the open set widens it, zero ids mark it cleared. */
 function addRow(sets: DraftSet[], row: DemoRow, r: number, rate: number): void {
   const o = (row.items ?? []).map(hexU32);
   const id = hexU32(row.id);
@@ -178,17 +148,10 @@ export function setsOf(rows: DemoRow[], rate = TICKS_ASSUMED): PawnSets[] {
   return out;
 }
 
-/** A pawn pairs with a player only on 3 or more distinct option ids bought. */
 const PAIR_MIN = 3;
 
 export type OutReason = 'no pawn' | 'pawn under 3' | 'pawn two ways' | 'no game time' | 'over 5 rounds';
 
-/**
- * Pawns and players paired by the assignment (one pawn per player) that matches the most distinct pawn option ids to
- * the players' purchases in all. A pawn whose player differs between best assignments (or is none in one of them), or
- * whose player holds under PAIR_MIN of its option ids, is left out. Returns each paired player's pawn, and why each other
- * player has none.
- */
 export function pairPawns(pawns: PawnSets[], playerItems: number[][]): { pawnOf: Map<number, PawnSets>; why: Map<number, OutReason> } {
   const P = pawns.length;
   const K = playerItems.length;
@@ -203,7 +166,6 @@ export function pairPawns(pawns: PawnSets[], playerItems: number[][]): { pawnOf:
   });
   const M = 1 << K;
   const NEG = -Infinity;
-  // fwd[i][mask]: the most ids matched by pawns before i using exactly the players in mask; bwd[i][mask]: by pawns from i on, players in mask taken
   const fwd = Array.from({ length: P + 1 }, () => new Array<number>(M).fill(NEG));
   const bwd = Array.from({ length: P + 1 }, () => new Array<number>(M).fill(0));
   fwd[0][0] = 0;
@@ -228,7 +190,6 @@ export function pairPawns(pawns: PawnSets[], playerItems: number[][]): { pawnOf:
   const pawnOf = new Map<number, PawnSets>();
   const why = new Map<number, OutReason>();
   for (let i = 0; i < P; i++) {
-    // the best total with pawn i given to no one (-1) or to player k
     const ways: number[] = [];
     let none = NEG;
     for (let mask = 0; mask < M; mask++) if (fwd[i][mask] !== NEG) none = Math.max(none, fwd[i][mask] + bwd[i + 1][mask]);

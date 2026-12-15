@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import { fit } from '../train/fit.ts';
 import { chooseFit, fitX, holdOut, oldest, pairsOf, utilities, y1X, type XSet } from '../train/fit-pairs.ts';
 
-/** Hero 1 sees cards 10 and 20; against enemy 7 he keeps 20, otherwise 10. */
 const made = (n: number): XSet[] =>
   Array.from({ length: n }, (_, m) => {
     const e = m % 2 ? 7 : 8;

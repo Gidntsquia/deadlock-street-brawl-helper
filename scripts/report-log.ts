@@ -1,7 +1,5 @@
-// The mod's log lines as the report reads them: `SBH <kind> n/m: <json>` lines of the game's console.log.
 import type { Reads } from '../src/draft/types.ts';
 
-/** One logged JSON object. Which fields are present depends on the line's kind; only the ones the scripts read are named. */
 export interface LogValue {
   version?: string;
   draft: number;
@@ -32,7 +30,6 @@ export interface LogValue {
   outlined?: unknown[];
   item?: string;
   bar?: number;
-  /** An ability line's bar number, an imbue line's ability name. */
   ability?: number | string;
   level?: number;
   picker?: boolean;
@@ -53,13 +50,9 @@ export interface LogValue {
 
 export interface Line {
   kind: string;
-  /** Clock text of the log line (`12/07 11:27:01`), '' when the line has none. */
   at: string;
-  /** The line's JSON object, null when it did not parse or was no object (a chunk missing). */
   value: LogValue | null;
-  /** The line as one diagnostic text: its JSON, or a note when it did not parse. */
   text: string;
-  /** What an `error` line says, as text. */
   errorText: string;
 }
 
@@ -90,7 +83,6 @@ function finish(open: Open): Line {
   };
 }
 
-/** The mod's lines, long values joined back from their chunks. */
 export function parseLog(text: string): Line[] {
   const out: Line[] = [];
   let open: Open | null = null;

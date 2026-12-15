@@ -1,5 +1,3 @@
-// A demo query is sent once. A job in flight when the fetch stops is polled after the restart, never sent again.
-// Runs demo() against a stubbed fetch in a temporary folder; no network.
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -22,7 +20,6 @@ after(() => {
 });
 
 const ROW = { entity_index: 7, id: 'ff00000000000000', rr: 3, t0: 100, t1: 200 };
-/** A stand-in for the API: POST answers with the next job id, a poll answers `done` or `failed`. Records every call. */
 function stub(state: Record<string, 'done' | 'failed'>): { posts: string[]; polls: string[] } {
   const seen = { posts: [] as string[], polls: [] as string[] };
   let next = 1;
@@ -45,14 +42,12 @@ const pending = (): { m: number; job: string } | null =>
   existsSync(join(dir, 'pending.json')) ? JSON.parse(readFileSync(join(dir, 'pending.json'), 'utf8')) : null;
 
 test('a job sent before a stop is polled after the restart, not sent again', async () => {
-  // first run: the query is sent, the job is written to pending.json before it is polled; the job then ends without rows
   const run1 = stub({ J1: 'failed' });
   const r1 = await demo(333);
   assert.equal(r1.status, 'failed');
   assert.deepEqual(run1.posts, ['333 J1']);
   assert.deepEqual(pending(), { m: 333, job: 'J1' });
   assert.equal(postsFile().length, 1);
-  // restart on the same match: pending.json names it, so the job is polled and nothing is sent
   const run2 = stub({});
   const r2 = await demo(333);
   assert.deepEqual(run2.posts, []);
@@ -65,7 +60,6 @@ test('a job sent before a stop is polled after the restart, not sent again', asy
 
 test('a pending job of another match does not stop the next query', async () => {
   writeFileSync(join(dir, 'pending.json'), JSON.stringify({ m: 333, job: 'J1' }));
-  // the earlier query an hour back, so the 18.5 s gap between queries (tested in drafts.test.ts) does not slow this test
   const back = postsFile().map((l) => JSON.stringify({ ...JSON.parse(l), at: Date.now() - 3600_000 }));
   writeFileSync(join(dir, 'posts.jsonl'), back.join('\n') + '\n');
   const run = stub({});

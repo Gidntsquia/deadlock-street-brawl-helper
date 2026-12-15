@@ -1,7 +1,3 @@
-// The full yardstick, for major releases: the mod's call on every Test set of the high-elo drafts, the frozen old-window
-// sets and the fresh window's. Y1 is the share of sets whose kept card is among the cards tied for the call's first card
-// at 2 decimals; either card also counts the close call's second card. Each has a match-cluster bootstrap SE. Writes
-// data/yardstick.json, which the report prints; it holds no account id.
 import { fork } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
@@ -30,11 +26,9 @@ export interface Yardstick {
   made: string;
   frozen: Scored;
   fresh: Scored;
-  /** Test sets with a known kept card on which the mod makes no call (an unread card or no data for the hero). */
   unread: number;
 }
 
-/** Y1 and either-card rate in percent, with SEs from resampling whole matches, so sets of one match move together. */
 export function scored(hits: (Hit & { m: number })[], resamples = RESAMPLES): Scored {
   const byMatch = new Map<number, Hit[]>();
   for (const h of hits) byMatch.set(h.m, [...(byMatch.get(h.m) ?? []), h]);
@@ -54,7 +48,6 @@ export function scored(hits: (Hit & { m: number })[], resamples = RESAMPLES): Sc
   return { sets: hits.length, matches: matches.length, y1: of('y1'), either: of('either') };
 }
 
-/** The Test sets with a known kept card, in a fixed order: the old window's from the first Test match on, then the fresh window's. */
 function testRows(ds: DraftMatch[], fresh: DraftMatch[], g: GameFacts): { rows: SetRow[]; reads: (Reads | null)[] } {
   const { test } = splitAt(ds.map((d) => d.m));
   const rows = [...ds.filter((d) => test.has(d.m)), ...fresh].flatMap((d) => rowsOf(d, g)).filter((r) => r.kept !== null);
@@ -66,7 +59,6 @@ async function shippedCall(): Promise<(reads: Reads) => Call | null> {
   return (reads) => callAs(reads, 14);
 }
 
-/** Other processes for the mod's calls, about 115 ms a set: SBH_WORKERS, else the cores less one, at most 3; 0 for none. */
 function workerCount(): number {
   const n = Number(process.env.SBH_WORKERS ?? Math.min(3, availableParallelism() - 1));
   return Number.isInteger(n) && n > 0 ? n : 0;
@@ -89,7 +81,6 @@ async function workPart(part: number, of: number): Promise<void> {
   process.exit(0);
 }
 
-/** Each Test set's call, reduced to its first cards, from `n` processes of this script. */
 function callsFromWorkers(n: number, count: number): Promise<(ReturnType<typeof firstCard> | null)[]> {
   const out: (ReturnType<typeof firstCard> | null)[] = new Array(count).fill(null);
   return new Promise((resolve, reject) => {

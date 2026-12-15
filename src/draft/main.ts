@@ -1,6 +1,3 @@
-// SB helper: the script of the item draft layout. Reads the draft off the game's own panels, runs the app's engine on
-// it and draws the plates, the re-roll call, the imbue suggestion and the pip marks. It adds no listener and no panel
-// to a card, never listens to a purchase event and never takes focus: everything it draws sits in its own panels.
 import { ctx, fail, loadedAt, say, tryGet } from './panel.ts';
 import { pipTrack } from './pip-marks.ts';
 import { hideAll, hideCall, listenToPlates, lostPanels } from './plates.ts';
@@ -8,14 +5,10 @@ import { data } from './shipped.ts';
 import { state } from './state.ts';
 import { step } from './step.ts';
 
-/** Seconds between looks while a set is dealt on the open draft panel. */
 const TICK_S = 0.05;
-/** While the draft panel is up but no set is dealt (buy phase). */
 const IDLE_S = 0.1;
-/** While the draft panel is hidden: one visibility read, 4 times a second, and nothing else. */
 const HIDDEN_S = 0.25;
 
-/** While the draft panel is hidden only its visibility is read, and the 12 pills while ability points are owed. */
 function hiddenTick(s: number): void {
   const { perf } = state.tick;
   if (!state.tick.wasHidden) {
@@ -23,7 +16,6 @@ function hiddenTick(s: number): void {
     perf.hiddenFrom = s;
     hideCall();
   }
-  // the marks stay after the draft closes
   if (state.pips.job)
     try {
       pipTrack(true);

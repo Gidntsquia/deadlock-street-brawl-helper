@@ -1,16 +1,3 @@
-// Pictures cut from the OBS recording of the match:
-//   report/pictures/draft-NN-mod.png  the recorded frame as the game showed it, with the mod's plates
-//   report/pictures/draft-NN-app.png  the same frame with the app's plates drawn over it
-//     one pair for every draft row the report counts (a draft's later redraws are rows too)
-//   report/pictures/bar-round-N.png   the ability bar after round N's last draft: of the 40 seconds after it, the
-//     frame with the most teal there (the pips show while Tab is held)
-//   report/pictures/draft-NN-compare.png  the same frame twice, side by side: left the old look (teal plates and
-//     ring), right the current look (game colours and font, the card to take ringed and its plate filled in the card's colour, the others dimmed)
-//   report/pictures/imbue-NN-<item>.png  the frame of each imbue suggestion; -picker when the picker logged it
-// The app's plates come from the app's own engine on the logged reads, placed by the app's own
-// `cardSquares` and `plateGeometry`. ffmpeg draws them: boxes for the plates and the veil (the app
-// draws the veil and the take mark as circles).
-//   npm run pictures -- [log] [--video "<file.mkv>"] [--offset <seconds>]
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -24,7 +11,6 @@ import { gradesOf } from '../src/draft/items.ts';
 import type { Call, Reads } from '../src/draft/types.ts';
 import { CITADEL, ROOT, VERSION } from './lib.ts';
 
-/** The label on the app's half of the comparison picture: the app's last release. */
 const APP_LABEL = 'App';
 import { chooseLog, parseLog, type Line } from './report.ts';
 import { fullData, fullInput, slimData, type FullData } from './slim.ts';
@@ -34,14 +20,12 @@ const FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf';
 const TEAL = '0x2ec4b6';
 const BG = '0x101314';
 const GREY = '0x8a9092';
-/** The game's colours (citadel_base_styles.css) and its oracle font from the install. */
 const OFF_BLACK = '0x10130D';
 const OFF_WHITE = '0xFFEFD7';
 const GOLD = '0xFFD277';
 const CATEGORY: Record<string, string> = { weapon: '0xEC9719', vitality: '0x7BBA1D', spirit: '0xCE90FF' };
 const ORACLE = join(CITADEL, 'panorama', 'fonts', 'valveoracle-semibold.ttf');
 
-/** Seconds since the year began for a log clock (`12/07 11:27:01`) or an OBS file name (`2026-12-07 11-06-31.mkv`). */
 export function clock(text: string): number | null {
   const m = /(\d\d)[/-](\d\d) (\d\d)[:-](\d\d)[:-](\d\d)/.exec(text);
   if (!m) return null;
@@ -51,12 +35,10 @@ export function clock(text: string): number | null {
 
 export interface Shot {
   n: number;
-  /** Seconds into the recording. */
   t: number;
   reads: Reads;
 }
 
-/** One shot per draft line, the redraws too (every row the report counts), `offset` seconds after its log line. */
 function shots(lines: Line[], videoStart: number, offset: number): Shot[] {
   const out: Shot[] = [];
   for (const l of lines) {
@@ -72,13 +54,11 @@ function shots(lines: Line[], videoStart: number, offset: number): Shot[] {
       rerolls: v.rerolls ?? null,
       owned: v.owned ?? [],
     };
-    // a line with no clock, or from before the recording, still gets its pair: the recording's first frame
     out.push({ n: out.length + 1, t: at === null ? 0 : Math.max(0, at - videoStart + offset), reads });
   }
   return out;
 }
 
-/** Seconds into the recording of each round's last draft line. */
 function roundEnds(lines: Line[], videoStart: number): { round: number; t: number }[] {
   const by = new Map<number, number>();
   for (const l of lines) {
@@ -95,7 +75,6 @@ interface ImbueShot {
   item: string;
   picker: boolean;
 }
-/** One shot per imbue suggestion line, and one per picker line. */
 function imbueShots(lines: Line[], videoStart: number, offset: number): ImbueShot[] {
   const out: ImbueShot[] = [];
   for (const l of lines) {
@@ -106,7 +85,6 @@ function imbueShots(lines: Line[], videoStart: number, offset: number): ImbueSho
   return out;
 }
 
-/** The ability bar's part of the frame: the lower middle, where the pips show while Tab is held. */
 const barCrop = (w: number, h: number): { x: number; y: number; w: number; h: number } => ({
   x: Math.round(w * 0.25),
   y: Math.round(h * 0.5),
@@ -114,7 +92,6 @@ const barCrop = (w: number, h: number): { x: number; y: number; w: number; h: nu
   h: Math.round(h * 0.5),
 });
 const BAR_SCAN_S = 40;
-/** Teal (#2ec4b6, within 45 per channel) pixels in each second's bar crop from `t` on; [] when ffmpeg gives nothing. */
 function tealPerSecond(video: string, t: number, w: number, h: number): number[] {
   const c = barCrop(w, h);
   const sw = 160;
@@ -158,7 +135,6 @@ function tealPerSecond(video: string, t: number, w: number, h: number): number[]
 
 const esc = (s: string): string => s.replace(/\\/g, '\\\\').replace(/:/g, '\\:').replace(/'/g, '').replace(/%/g, '\\%');
 
-/** The ffmpeg filter that draws the app's plates for `call` on a `w`x`h` frame. */
 function appFilter(call: Call, w: number, h: number): string {
   const f: string[] = [];
   const text = (s: string, x: number, y: number, size: number, color: string): void =>
@@ -192,8 +168,6 @@ function appFilter(call: Call, w: number, h: number): string {
   return f.join(',') || 'null';
 }
 
-/** The ffmpeg filter that draws the current look for `call`: `slots` gives each card's category (weapon, vitality, spirit). */
-/** `at`: seconds into the clip each card's drawing starts, for the README GIF (fades in over 0.3 s like the mod). */
 function newFilter(call: Call, w: number, h: number, slots: string[], at?: number[]): string {
   const all: string[] = [];
   let f: string[] = [];
@@ -213,11 +187,9 @@ function newFilter(call: Call, w: number, h: number, slots: string[], at?: numbe
     const y = Math.round(sq.y);
     const e = Math.round(sq.edge);
     if (p.look === 'other') f.push(`drawbox=x=${x}:y=${y}:w=${e}:h=${e}:color=${OFF_BLACK}@0.7:t=fill`);
-    // the glow: rings of the card's colour fading outwards, no hard ring
     if (take)
       for (let k = 1; k <= 6; k++)
         f.push(`drawbox=x=${x - 4 * k}:y=${y - 4 * k}:w=${e + 8 * k}:h=${e + 8 * k}:color=${col}@${(0.5 - k * 0.07).toFixed(2)}:t=4`);
-    // a solid ring inside the light, and the advised plate filled with the card's colour
     if (take) f.push(`drawbox=x=${x - 5}:y=${y - 5}:w=${e + 10}:h=${e + 10}:color=${col}:t=5`);
     const gx = g.x;
     f.push(`drawbox=x=${gx}:y=${g.y}:w=${g.w}:h=${g.h}:color=${take ? col : OFF_BLACK + '@0.9'}:t=fill`);
@@ -234,7 +206,6 @@ function newFilter(call: Call, w: number, h: number, slots: string[], at?: numbe
     const r = { x: Math.round(b.x0), y: Math.round(b.y0), w: Math.round(b.x1 - b.x0), h: Math.round(b.y1 - b.y0) };
     const sq = cardSquares(w, h)[1];
     const fs = Math.max(14, Math.round(sq.edge * 0.2));
-    // a thick gold frame on the button and a filled gold plate half as tall again
     const big = Math.round(fs * 1.5);
     const g = plateGeometry(sq.edge, r.x + r.w / 2, r.y, 1, 1, 'RE-ROLL THIS SET'.length * big * 0.7 - fs * 1.7);
     const gh = Math.round(g.h * 1.3);
@@ -249,7 +220,6 @@ function newFilter(call: Call, w: number, h: number, slots: string[], at?: numbe
   return f.join(',') || 'null';
 }
 
-/** The newest recording that started before the first draft. */
 function findVideo(dir: string, firstDraft: number): string | null {
   if (!existsSync(dir)) return null;
   const ok = readdirSync(dir)
@@ -263,17 +233,14 @@ let slim: ReturnType<typeof slimData> | null = null;
 function appCall(reads: Reads): Call | null {
   full ??= fullData();
   const input = fullInput(full, reads.hero);
-  // as the game runs it: with the build-fit model and the item pictures
   slim ??= slimData(full);
   return input ? callFor(input, gradesOf(full.tiers, input.items), reads, { model: slim.model, fitted: slim.fitted ? unpackFit(slim.fitted) : null }) : null;
 }
-/** Each card's category for the glow colour, from the item's slot type. */
 function slotsOf(reads: Reads): string[] {
   const items = (full ??= fullData()).items as { name: string; item_slot_type?: string }[];
   return reads.cards.map((c) => String(items.find((i) => i.name === c.name)?.item_slot_type ?? ''));
 }
 
-/** Writes the pictures; returns their paths. `call` is the app's engine. */
 function writePictures(logText: string, video: string, outDir: string, offset: number, call: (r: Reads) => Call | null = appCall): string[] {
   const start = clock(video.split('/').pop() as string);
   if (start === null) throw new Error(`the recording's name carries no start time: ${video}`);
@@ -290,7 +257,6 @@ function writePictures(logText: string, video: string, outDir: string, offset: n
   const out: string[] = [];
   const lines = parseLog(logText);
   const grab = (t: number, file: string, vf: string): void => {
-    // a time past the end of the recording gives its last frame
     const at = length ? Math.min(t, Math.max(0, length - 0.2)) : t;
     execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', at.toFixed(2), '-i', video, '-frames:v', '1', '-vf', vf, file], {
       stdio: ['ignore', 'ignore', 'inherit'],
@@ -313,7 +279,6 @@ function writePictures(logText: string, video: string, outDir: string, offset: n
   for (const r of roundEnds(lines, start)) {
     const teal = tealPerSecond(video, r.t, size[0], size[1]);
     const best = teal.reduce((k, n, i) => (n > teal[k] ? i : k), 0);
-    // no teal anywhere: three seconds after the round's last draft line
     const t = teal.length && teal[best] > 0 ? r.t + best : r.t + 3;
     grab(t, join(outDir, `bar-round-${r.round}.png`), `crop=${bar.w}:${bar.h}:${bar.x}:${bar.y}`);
   }
@@ -341,7 +306,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         .filter((f) => /^console-.*\.log$/.test(f))
         .sort()
     : [];
-  // the same log npm run report reads
   const game = join(CITADEL, 'console.log');
   const base = existsSync(game) ? game : kept.length ? join(ROOT, 'logs', kept[kept.length - 1]) : '';
   const log = args[0] ?? (base ? chooseLog(base, live) : existsSync(live) ? live : '');

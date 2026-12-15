@@ -1,4 +1,3 @@
-// Downloads Source2Viewer-CLI (Linux x64) into the gitignored tools/ folder.
 import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
