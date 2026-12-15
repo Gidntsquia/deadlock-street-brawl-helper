@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { callFor, TIE_MARGIN } from '../call.ts';
+import { callFor, rerollMargin, TIE_MARGIN } from '../call.ts';
 import { gradesOf } from '../items.ts';
 import { rerollLines } from '../plate-text.ts';
 import type { Call } from '../types.ts';
@@ -39,10 +39,10 @@ test('a logged set is a tie exactly when its two best scores are closer than the
   }
 });
 
-test('with a re-roll left the call is re-roll exactly when the expected best is above the best card now', () => {
-  for (const c of logged()) {
+test('with a re-roll left the call is re-roll exactly when the expected best is above the best card now by more than the margin for the re-rolls left', () => {
+  for (const [i, c] of logged().entries()) {
     assert.ok(c.best !== null && c.expected !== null && c.deals !== null && c.deals > 500);
-    assert.equal(c.reroll, c.expected > c.best, c.call);
+    assert.equal(c.reroll, c.expected > c.best + rerollMargin(LOGGED[i].rerolls ?? 0), c.call);
     assert.equal(c.take === 0, c.reroll);
     assert.equal(c.best, Math.max(...c.plates.map((p) => p.score as number)));
     assert.equal(rerollLines(c).length, 5);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { badUiStrings } from '../../../../scripts/build/patch.ts';
-import { callFor } from '../call.ts';
+import { callFor, rerollMargin } from '../call.ts';
 import { bucketLine, draftLog, imbueText, pipsLog, plateCells, rerollLines, signOf, tipLines, winLine } from '../plate-text.ts';
 import type { Call, Plate } from '../types.ts';
 import { LOGGED, sideOf, table } from './fixtures.ts';
@@ -39,14 +39,14 @@ test("a plate's box is three lines that sum to the score on the plate", () => {
 });
 
 test("the re-roll box: best card now is the suggested card's score, and best plus gain is the expected best", () => {
-  for (const c of calls()) {
+  for (const [i, c] of calls().entries()) {
     const lines = rerollLines(c);
     assert.equal(lines[0], 'Model score, as on the cards');
     const [best, expected, gain] = lines.slice(1, 4).map(centsOf);
     assert.equal(best, Math.round(Math.max(...c.plates.map((p) => p.score as number)) * 100));
     assert.equal(best + gain, expected);
     assert.match(lines[4], /^Better card: \d+%$/);
-    assert.equal(gain > 0, c.reroll);
+    assert.equal(gain > Math.round(rerollMargin(LOGGED[i].rerolls ?? 0) * 100), c.reroll);
   }
   assert.deepEqual(rerollLines(null), []);
 });
