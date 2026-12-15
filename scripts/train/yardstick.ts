@@ -1,146 +1,92 @@
-import { fork } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { availableParallelism } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Call, Reads } from '../../src/draft/types.ts';
-import { ROOT, etStamp } from '../lib.ts';
-import { firstCard, hitOf, type Hit } from './yardstick-quick.ts';
-import { DRAFTS, FRESH, gameFactsOf, readDrafts, readsOf, rng, rowsOf, splitAt, type GameFacts, type SetRow } from './sets.ts';
-import type { DraftMatch } from './drafts.ts';
+import type { Call, Reads } from '../../src/draft/core/types.ts';
+import { ROOT } from '../paths.ts';
 
-const YARDSTICK = join(ROOT, 'data', 'yardstick.json');
-const RESAMPLES = 200;
+export const SAMPLE = join(ROOT, 'data', 'yardstick-sample.json');
+const LISTED = 5;
 
-interface Rate {
-  value: number;
-  se: number;
+interface StoredCall {
+  take: number | null;
+  tie: number | null;
+  reroll: boolean;
+  cents: (number | null)[];
 }
-export interface Scored {
-  sets: number;
-  matches: number;
-  y1: Rate;
-  either: Rate;
+export interface SampleSet {
+  reads: Reads;
+  kept: number;
+  call: StoredCall | null;
 }
-export interface Yardstick {
-  made: string;
-  frozen: Scored;
-  fresh: Scored;
-  unread: number;
+interface SampleFile {
+  seed: number;
+  from: number;
+  heroes: number;
+  sets: SampleSet[];
 }
 
-export function scored(hits: (Hit & { m: number })[], resamples = RESAMPLES): Scored {
-  const byMatch = new Map<number, Hit[]>();
-  for (const h of hits) byMatch.set(h.m, [...(byMatch.get(h.m) ?? []), h]);
-  const matches = [...byMatch.keys()].sort((a, b) => a - b);
-  const rate = (hs: Hit[], key: keyof Hit): number => (100 * hs.filter((h) => h[key]).length) / hs.length;
-  const draw = rng(1);
-  const draws: { y1: number; either: number }[] = [];
-  for (let k = 0; k < resamples && matches.length; k++) {
-    const hs = matches.flatMap(() => byMatch.get(matches[Math.floor(draw() * matches.length)]) ?? []);
-    draws.push({ y1: rate(hs, 'y1'), either: rate(hs, 'either') });
-  }
-  const sd = (xs: number[]): number => {
-    const mean = xs.reduce((a, b) => a + b, 0) / xs.length;
-    return Math.sqrt(xs.reduce((a, b) => a + (b - mean) ** 2, 0) / (xs.length - 1));
-  };
-  const of = (key: 'y1' | 'either'): Rate => ({ value: hits.length ? rate(hits, key) : 0, se: draws.length > 1 ? sd(draws.map((d) => d[key])) : 0 });
-  return { sets: hits.length, matches: matches.length, y1: of('y1'), either: of('either') };
+export function storedCall(c: Call | null): StoredCall | null {
+  if (!c) return null;
+  return { take: c.take ?? null, tie: c.tie ?? null, reroll: !!c.reroll, cents: c.plates.map((p) => (p.score === null ? null : Math.round(p.score * 100))) };
 }
 
-function testRows(ds: DraftMatch[], fresh: DraftMatch[], g: GameFacts): { rows: SetRow[]; reads: (Reads | null)[] } {
-  const { test } = splitAt(ds.map((d) => d.m));
-  const rows = [...ds.filter((d) => test.has(d.m)), ...fresh].flatMap((d) => rowsOf(d, g)).filter((r) => r.kept !== null);
-  return { rows, reads: rows.map((r) => readsOf(r, g)) };
+interface FirstCard {
+  tied: number[];
+  second: number | null;
+}
+export interface Hit {
+  y1: boolean;
+  either: boolean;
 }
 
-async function shippedCall(): Promise<(reads: Reads) => Call | null> {
-  return (await import('../report-engine.ts')).replayCall;
+export function firstCard(c: Call | null): FirstCard | null {
+  if (!c || c.call === 'none') return null;
+  const scored = c.plates.filter((x) => x.score !== null).sort((a, b) => (b.score as number) - (a.score as number) || a.slot - b.slot);
+  const first = c.take ? c.plates[c.take - 1] : scored[0];
+  if (!first || first.itemId === null) return null;
+  const second = c.tie ? (c.plates[c.tie - 1]?.itemId ?? null) : null;
+  if (first.score === null) return { tied: [first.itemId], second };
+  const top = Math.round(first.score * 100);
+  const tied = c.plates.filter((p) => p.itemId !== null && p.score !== null && Math.round(p.score * 100) === top).map((p) => p.itemId as number);
+  return { tied, second };
 }
 
-function workerCount(): number {
-  const n = Number(process.env.SBH_WORKERS ?? Math.min(3, availableParallelism() - 1));
-  return Number.isInteger(n) && n > 0 ? n : 0;
-}
-const PART = '--part';
-
-async function workPart(part: number, of: number): Promise<void> {
-  const { fullData } = await import('../slim.ts');
-  const { reads } = testRows(readDrafts(), readDrafts(FRESH), gameFactsOf(fullData()));
-  const call = await shippedCall();
-  const send = (msg: unknown): Promise<void> =>
-    new Promise((done) => {
-      if (process.send) process.send(msg, () => done());
-    });
-  for (let i = part; i < reads.length; i += of) {
-    const r = reads[i];
-    await send({ i, first: r ? firstCard(call(r)) : null });
-  }
-  await send({ done: true });
-  process.exit(0);
+export function hitOf(f: FirstCard, kept: number): Hit {
+  const y1 = f.tied.includes(kept);
+  return { y1, either: y1 || f.second === kept };
 }
 
-function callsFromWorkers(n: number, count: number): Promise<(ReturnType<typeof firstCard> | null)[]> {
-  const out: (ReturnType<typeof firstCard> | null)[] = new Array(count).fill(null);
-  return new Promise((resolve, reject) => {
-    let left = n;
-    for (let part = 0; part < n; part++) {
-      const child = fork(fileURLToPath(import.meta.url), [PART, String(part), String(n)]);
-      let done = false;
-      child.on('message', (msg: { i: number; first: ReturnType<typeof firstCard> } | { done: true }) => {
-        if ('done' in msg) done = true;
-        else out[msg.i] = msg.first;
-      });
-      child.on('error', reject);
-      child.on('exit', (code) => {
-        if (code !== 0 || !done) reject(new Error(`yardstick process ${part} of ${n} stopped with exit ${code} before its last set`));
-        else if (!--left) resolve(out);
-      });
-    }
-  });
-}
+const sameStored = (a: StoredCall | null, b: StoredCall | null): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 async function main(): Promise<void> {
-  const { fullData } = await import('../slim.ts');
-  const g = gameFactsOf(fullData());
-  const ds = readDrafts();
-  const fresh = readDrafts(FRESH);
-  if (!ds.length) {
-    console.log(`no drafts at ${DRAFTS}: run npm run drafts:read first`);
-    process.exit(1);
-  }
   const t = Date.now();
-  const { rows, reads } = testRows(ds, fresh, g);
-  const n = workerCount();
-  const call = await shippedCall();
-  const firsts = n ? await callsFromWorkers(n, rows.length) : reads.map((r) => (r ? firstCard(call(r)) : null));
-  const freshIds = new Set(fresh.map((d) => d.m));
-  const frozenHits: (Hit & { m: number })[] = [];
-  const freshHits: (Hit & { m: number })[] = [];
-  let unread = 0;
-  rows.forEach((r, i) => {
-    const f = firsts[i];
-    if (!f) unread++;
-    else (freshIds.has(r.m) ? freshHits : frozenHits).push({ m: r.m, ...hitOf(f, r.kept as number) });
+  const { replayCall, loadCommittedOnly } = await import('../report/replay.ts');
+  const file = JSON.parse(readFileSync(SAMPLE, 'utf8')) as SampleFile;
+  loadCommittedOnly();
+  const changed: string[] = [];
+  const hits: Hit[] = [];
+  const now = file.sets.map((s, i) => {
+    const c = replayCall(s.reads);
+    const stored = storedCall(c);
+    if (!sameStored(stored, s.call)) changed.push(`set ${i}: stored ${JSON.stringify(s.call)}, now ${JSON.stringify(stored)}`);
+    const f = firstCard(c);
+    if (f) hits.push(hitOf(f, s.kept));
+    return { ...s, call: stored };
   });
-  const y: Yardstick = { made: etStamp(new Date()), frozen: scored(frozenHits), fresh: scored(freshHits), unread };
-  writeFileSync(YARDSTICK, JSON.stringify(y, null, 1) + '\n');
-  const f = (r: Rate): string => `${r.value.toFixed(2)} (SE ${r.se.toFixed(2)})`;
-  for (const [name, s] of [
-    ['frozen', y.frozen],
-    ['fresh', y.fresh],
-  ] as const)
-    console.log(`${name}: ${s.sets} sets of ${s.matches} matches, Y1 ${f(s.y1)}, either card ${f(s.either)}`);
-  console.log(`${unread} sets with no call; ${YARDSTICK} written in ${Math.round((Date.now() - t) / 1000)} s`);
+  const pct = (key: keyof Hit): string => {
+    const p = hits.filter((h) => h[key]).length / hits.length;
+    return `${(100 * p).toFixed(1)}% (SE ${(100 * Math.sqrt((p * (1 - p)) / hits.length)).toFixed(1)})`;
+  };
+  console.log(`${file.sets.length} sets, ${file.heroes} heroes, drawn from ${file.from} Test sets`);
+  console.log(`Y1 ${pct('y1')}, either card ${pct('either')} on the ${hits.length} sets with a call`);
+  console.log(`${changed.length} changed calls`);
+  for (const line of changed.slice(0, LISTED)) console.log(`  ${line}`);
+  if (process.argv.includes('--update')) {
+    writeFileSync(SAMPLE, JSON.stringify({ ...file, sets: now }) + '\n');
+    console.log(`${SAMPLE} rewritten with today's calls`);
+  }
+  console.log(`${((Date.now() - t) / 1000).toFixed(1)} s`);
+  if (changed.length && !process.argv.includes('--update')) process.exit(1);
 }
 
-export function readYardstick(file = YARDSTICK): Yardstick | null {
-  return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Yardstick) : null;
-}
-
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  (process.argv[2] === PART ? workPart(Number(process.argv[3]), Number(process.argv[4])) : main()).catch((e: unknown) => {
-    console.error(e);
-    process.exit(1);
-  });
-}
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();

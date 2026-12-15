@@ -1,9 +1,10 @@
 import { writeFileSync } from 'node:fs';
-import type { Reads } from '../../src/draft/types.ts';
-import { replayCall } from '../report-engine.ts';
-import { fullData } from '../slim.ts';
+import { fileURLToPath } from 'node:url';
+import type { Reads } from '../../src/draft/core/types.ts';
+import { replayCall } from '../report/replay.ts';
+import { fullData } from '../build/bundle-data.ts';
 import { gameFactsOf, readDrafts, readsOf, rng, rowsOf, splitAt } from './sets.ts';
-import { SAMPLE, storedCall, type SampleSet } from './yardstick-quick.ts';
+import { SAMPLE, storedCall, type SampleSet } from './yardstick.ts';
 
 const SIZE = 300;
 const SEED = 14;
@@ -44,4 +45,4 @@ function main(): void {
   console.log(`${sets.length} sets of ${rows.length} Test sets, ${new Set(sets.map((s) => s.reads.hero)).size} heroes, written to ${SAMPLE}`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();

@@ -9,7 +9,10 @@
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "types": ["node"],
-    "paths": { "@app/*": ["./vendor/app/*"] }
+    "paths": {
+      "@app/*": ["./vendor/app/*"],
+      "@bundled-data": ["./src/draft/panorama/bundled-data.d.ts"]
+    }
   },
   "include": ["scripts/**/*.ts", "src/draft/**/*.ts"]
 }

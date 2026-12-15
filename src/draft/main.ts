@@ -1,9 +1,10 @@
-import { ctx, fail, loadedAt, say, tryGet } from './panel.ts';
-import { pipTrack } from './pip-marks.ts';
-import { hideAll, hideCall, listenToPlates, lostPanels } from './plates.ts';
-import { data } from './shipped.ts';
-import { state } from './state.ts';
-import { step } from './step.ts';
+import { fail, loadedAt, say } from './panorama/log.ts';
+import { ctx, visible } from './panorama/panels.ts';
+import { pipTrack } from './panorama/pip-marks.ts';
+import { hideAll, hideCall, listenToPlates, lostPanels } from './panorama/plates.ts';
+import { data } from './panorama/bundled-data.ts';
+import { state } from './panorama/state.ts';
+import { step } from './panorama/draft-screen.ts';
 
 const TICK_S = 0.05;
 const IDLE_S = 0.1;
@@ -28,7 +29,7 @@ function hiddenTick(s: number): void {
 function tick(): void {
   const s = Date.now();
   const { perf } = state.tick;
-  if (tryGet(() => ctx.visible) === false) {
+  if (visible(ctx) === false) {
     hiddenTick(s);
     $.Schedule(HIDDEN_S, tick);
     return;

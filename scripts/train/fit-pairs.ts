@@ -1,6 +1,6 @@
-import { FIT_STEP, type ItemInfo, PAIRED_FIT_INPUTS, pairedCardsOf, roundFit } from '../../src/draft/fitted.ts';
-import type { Fitted, Reads, Ruled } from '../../src/draft/types.ts';
-import { minimize } from '../lbfgs.ts';
+import { FIT_STEP, type ItemInfo, PAIRED_FIT_INPUTS, pairedCardsOf, roundFit } from '../../src/draft/core/fit-table.ts';
+import type { Fitted, Reads, Ruled } from '../../src/draft/core/types.ts';
+import { minimize } from './lbfgs.ts';
 import { cardIndexes, HOLD_SHARE, logitLoss, MAX_ITER, shuffled, spreadOf, tiedTop } from './fit.ts';
 import { cardKey, readsOf, type GameFacts, type Scorer, type SetRow } from './sets.ts';
 

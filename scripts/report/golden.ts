@@ -1,0 +1,70 @@
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import { draftLog, pipsLog, plateCells, rerollLines, tipLines } from '../../src/draft/core/plate-text.ts';
+import { orderPlan, type PipState } from '../../src/draft/core/pip-plan.ts';
+import { readsOf } from './choices.ts';
+import { ROOT } from '../paths.ts';
+import { replayCall } from './replay.ts';
+import { parseLog } from './log.ts';
+
+const GOLDEN = join(ROOT, 'build', 'golden.json');
+
+const stateOf = (sig: string): PipState[] => [...sig].map((c) => ({ bought: c === 'b', buyable: c === 'a' }));
+
+function replay(file: string, orders: Record<string, { rounds: number[] }>): unknown[] {
+  const lines = parseLog(readFileSync(join(ROOT, 'logs', file), 'utf8'));
+  const out: unknown[] = [];
+  const heroOf = new Map<number, number>();
+  for (const l of lines) {
+    if (l.kind === 'draft' && l.value && Array.isArray(l.value.cards)) {
+      heroOf.set(l.value.draft, l.value.hero);
+      const call = replayCall(readsOf(l.value));
+      out.push({
+        draft: l.value.draft,
+        call: call && JSON.parse(JSON.stringify(call)),
+        cells: call?.plates.map(plateCells),
+        hover: call?.plates.map(tipLines),
+        reroll: rerollLines(call),
+        log: call && JSON.parse(JSON.stringify(draftLog(call))),
+      });
+    }
+    if (l.kind === 'pips' && l.value?.plan && typeof l.value.state === 'string' && l.value.state.length === 12) {
+      const order = orders[String(heroOf.get(l.value.draft))]?.rounds;
+      if (!order) continue;
+      out.push({ pips: l.value.draft, round: l.value.round, state: l.value.state, plan: pipsLog(orderPlan(order, l.value.round, stateOf(l.value.state))) });
+    }
+  }
+  return out;
+}
+
+function main(): void {
+  const args = process.argv.slice(2);
+  const at = (k: string): string | undefined => (args.includes(k) ? args[args.indexOf(k) + 1] : undefined);
+  const logs = readdirSync(join(ROOT, 'logs'))
+    .filter((f) => /^console-.*\.log$/.test(f))
+    .sort()
+    .slice(0, Number(at('--logs') ?? Infinity));
+  const orders = JSON.parse(readFileSync(join(ROOT, 'data', 'ability-orders.json'), 'utf8')).heroes;
+  const t0 = Date.now();
+  const now = Object.fromEntries(logs.map((f) => [f, replay(f, orders)]));
+  const seconds = ((Date.now() - t0) / 1000).toFixed(1);
+  if (!args.includes('--diff')) {
+    const out = at('--out') ?? GOLDEN;
+    writeFileSync(out, JSON.stringify(now));
+    console.log(`${logs.length} logs, ${Object.values(now).flat().length} entries written to ${out} in ${seconds} s`);
+    return;
+  }
+  const was = JSON.parse(readFileSync(GOLDEN, 'utf8')) as Record<string, unknown[]>;
+  let differ = 0;
+  for (const f of logs) {
+    const a = was[f] ?? [];
+    const b = now[f];
+    for (let i = 0; i < Math.max(a.length, b.length); i++)
+      if (!isDeepStrictEqual(a[i], b[i]) && differ++ < 5) console.log(`${f} entry ${i}:\n  was ${JSON.stringify(a[i])}\n  now ${JSON.stringify(b[i])}`);
+  }
+  console.log(`${logs.length} logs, ${Object.values(now).flat().length} entries, ${differ} different, ${seconds} s`);
+  if (differ) process.exitCode = 1;
+}
+
+main();
