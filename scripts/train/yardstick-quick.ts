@@ -60,13 +60,13 @@ const sameStored = (a: StoredCall | null, b: StoredCall | null): boolean => JSON
 
 async function main(): Promise<void> {
   const t = Date.now();
-  const { callAs, loadCommittedOnly } = await import('../report-engine.ts');
+  const { replayCall, loadCommittedOnly } = await import('../report-engine.ts');
   const file = JSON.parse(readFileSync(SAMPLE, 'utf8')) as SampleFile;
   loadCommittedOnly();
   const changed: string[] = [];
   const hits: Hit[] = [];
   const now = file.sets.map((s, i) => {
-    const c = callAs(s.reads, 14);
+    const c = replayCall(s.reads);
     const stored = storedCall(c);
     if (!sameStored(stored, s.call)) changed.push(`set ${i}: stored ${JSON.stringify(s.call)}, now ${JSON.stringify(stored)}`);
     const f = firstCard(c);

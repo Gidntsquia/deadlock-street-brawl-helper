@@ -1,25 +1,27 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { callFor } from '../src/draft/call.ts';
-import { type Fitted, unpackFit } from '../src/draft/fitted.ts';
+import { unpackFit } from '../src/draft/fitted.ts';
 import { imbueStats } from '../src/draft/imbue.ts';
 import { gradesOf, itemByName } from '../src/draft/items.ts';
 import type { ModelFile } from '../src/draft/model.ts';
-import { withPopularity } from '../src/draft/scoring.ts';
-import type { Call, Extras, Reads } from '../src/draft/types.ts';
-import { callForAs, callOnAs as callOnAsRules, CURRENT_RULES, ruleCallAs, type Rules } from './old-rules.ts';
-import type { CallAs } from './report-choices.ts';
-import { beforeMarks } from './report-marks.ts';
+import { ruleCall } from '../src/draft/rule.ts';
+import type { Call, Extras, Fitted, Reads, Ruled } from '../src/draft/types.ts';
+import { cardNames, oldCalls, type OldCall } from './report-choices.ts';
 import { EXTRACTED, ROOT } from './lib.ts';
-import { PLAIN_FIT_FILE, fullData, fullInput, slimData, type FullData } from './slim.ts';
+import { fullData, fullInput, slimData, type FullData } from './slim.ts';
 
-export type AppCall = (reads: Reads, version?: string) => { call: string; scores: (number | null)[]; tie?: string } | null;
+export interface LoggedAt {
+  version: string;
+  at: string;
+  draft: number;
+}
+export type AppCall = (reads: Reads, line?: LoggedAt) => OldCall | null;
 
 let full: FullData | null = null;
 let slim: ReturnType<typeof slimData> | null = null;
 let model: ModelFile | null | undefined;
-let plainFit: Fitted | null | undefined;
-let fitNow: Fitted | null | undefined;
+let fitted: Fitted | null | undefined;
 
 export function loadCommittedOnly(): void {
   full ??= fullData();
@@ -31,65 +33,36 @@ function loaded(): { full: FullData; slim: ReturnType<typeof slimData> } {
   slim ??= slimData(full, existsSync(join(EXTRACTED, 'vdata', 'scripts', 'abilities.vdata')) ? undefined : '');
   return { full, slim };
 }
-function modelFile(): ModelFile | null {
+
+function sideOf(reads: Reads): { input: NonNullable<ReturnType<typeof fullInput>>; grades: Map<number, string>; extras: Extras } | null {
+  const { full: f, slim: s } = loaded();
+  const input = fullInput(f, reads.hero);
+  if (!input) return null;
   if (model === undefined) model = existsSync(join(ROOT, 'data', 'model.json')) ? JSON.parse(readFileSync(join(ROOT, 'data', 'model.json'), 'utf8')) : null;
-  return model ?? null;
+  if (fitted === undefined) fitted = s.fitted ? unpackFit(s.fitted) : null;
+  return { input, grades: gradesOf(f.tiers, input.items), extras: { model, fitted } };
 }
-
-function shipped(rules: Rules = 14): Fitted | null {
-  if (rules === 9) {
-    if (plainFit === undefined) plainFit = existsSync(PLAIN_FIT_FILE) ? unpackFit(JSON.parse(readFileSync(PLAIN_FIT_FILE, 'utf8')).table) : null;
-    return plainFit;
-  }
-  if (fitNow === undefined) {
-    const { slim: s } = loaded();
-    fitNow = s.fitted ? unpackFit(s.fitted) : null;
-  }
-  return fitNow;
-}
-
-type Input = NonNullable<ReturnType<typeof fullInput>>;
-
-function callAtVersion(input: Input, grades: Map<number, string>, reads: Reads, version: string | undefined) {
-  const v5 = /^0\.5\.(\d+)/.exec(String(version));
-  const minor = v5 ? Number(v5[1]) : 99;
-  const extras = { model: modelFile(), fitted: minor < 9 ? null : shipped(minor === 9 ? 9 : 10) };
-  const rules = Math.min(CURRENT_RULES, Math.max(5, minor)) as Rules;
-  const run = () => callForAs(rules, input, grades, reads, extras);
-  const v = String(version);
-  return /^0\.5\.0\b/.test(v) ? withPopularity(0.5, run, 0, 0.5) : /^0\.5\.1\b/.test(v) ? withPopularity(0.5, run, 0.75, 0.5) : run();
-}
-
-export const appEngine: AppCall = (reads, version) => {
-  const { full: f } = loaded();
-  const input = fullInput(f, reads.hero);
-  if (!input) return null;
-  const grades = gradesOf(f.tiers, input.items);
-  const c = beforeMarks(version)
-    ? withPopularity(1.0, () => callFor(input, grades, { ...reads, seq: undefined }))
-    : callAtVersion(input, grades, reads, version);
-  return {
-    call: c.call,
-    scores: c.plates.map((p) => (p.score === null ? null : Math.round(p.score * 100) / 100)),
-    tie: c.tie ? c.plates[c.tie - 1].name : undefined,
-  };
-};
-
-function sideOf(reads: Reads): { input: Input; grades: Map<number, string>; extras: Extras } | null {
-  const { full: f } = loaded();
-  const input = fullInput(f, reads.hero);
-  if (!input) return null;
-  return { input, grades: gradesOf(f.tiers, input.items), extras: { model: modelFile() } };
-}
-export const callAs: CallAs = (reads: Reads, rules: Rules): Call | null => {
+export function replayCall(reads: Reads): Call | null {
   const s = sideOf(reads);
-  const rule = s && ruleCallAs(rules, s.input, s.grades, reads, s.extras);
-  return rule && callOnAs(reads, rules, rule);
-};
-export function callOnAs(reads: Reads, rules: Rules, rule: Call): Call | null {
-  const s = sideOf(reads);
-  return s && callOnAsRules(rules, { input: s.input, grades: s.grades, r: reads, extras: { ...s.extras, fitted: rules >= 9 ? shipped(rules) : null } }, rule);
+  return s && callFor(s.input, s.grades, reads, s.extras);
 }
+export function replayRule(reads: Reads): Ruled | null {
+  const s = sideOf(reads);
+  return s && ruleCall(s.input, s.grades, reads, s.extras);
+}
+
+export const appEngine: AppCall = (reads, line) => {
+  const frozen = line && oldCalls().logged[[line.version, line.at, line.draft, reads.round, reads.choice, reads.rerolls, cardNames(reads)].join('|')];
+  if (frozen) return frozen;
+  const c = replayCall(reads);
+  return (
+    c && {
+      call: c.call,
+      scores: c.plates.map((p) => (p.score === null ? null : Math.round(p.score * 100) / 100)),
+      tie: c.tie ? c.plates[c.tie - 1].name : undefined,
+    }
+  );
+};
 
 export interface ImbueRow {
   hero: number;

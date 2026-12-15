@@ -14,6 +14,8 @@ const SPARE = 2000;
 const TRAIN = join(ROOT, 'build', 'train');
 export const DIR = process.env.SBH_DRAFTS_DIR ?? join(TRAIN, 'drafts');
 const FRESH_DIR = `${DIR}-fresh`;
+const NEW_DIR = `${DIR}-new`;
+const NEW_DEMOS = 1500;
 const LOG = join(DIR, 'fetch.log');
 const QUERY =
   'SELECT entity_index, "m_ItemDraftRoundState__m_nID" AS id, "m_ItemDraftRoundState__m_nDraftsRemaining" AS dr, "m_ItemDraftRoundState__m_nDraftsTotal" AS dt, "m_ItemDraftRoundState__m_nRoundsRemaining" AS rr, "m_ItemDraftRoundState__m_nRoundsTotal" AS rt, "m_ItemDraftRoundState__m_vecOptions__m_unItemID" AS items, "m_ItemDraftRoundState__m_vecOptions__m_bHasBeenDrafted" AS drafted, "m_ItemDraftRoundState__m_vecOptions__m_bRare" AS rare, "m_ItemDraftRoundState__m_vecOptions__m_nUpgradeBits" AS ub, "m_ItemDraftRoundState__m_vecOptions__m_nAbilityLevel" AS al, MIN(tick) AS t0, MAX(tick) AS t1 FROM CCitadelPlayerPawn GROUP BY 1,2,3,4,5,6,7,8,9,10,11 ORDER BY entity_index, t0';
@@ -168,6 +170,18 @@ async function heroStats(dir: string, accounts: number[], lo: number, hi: number
   return new Map(Object.entries(have).map(([k, v]) => [Number(k), v]));
 }
 
+function knownHigh(): Set<number> {
+  const high = new Set<number>();
+  for (const dir of [DIR, FRESH_DIR]) {
+    for (const [acc, s] of cachedStats(dir)) if (marksOf(0, s.games, s.wins).wr) high.add(acc);
+    for (const f of ['ranks.json', 'qual-ranks.json']) {
+      if (!existsSync(join(dir, f))) continue;
+      for (const [acc, badge] of Object.entries(readJson<Record<string, number>>(join(dir, f)))) if (marksOf(badge, 0, 0).badge) high.add(Number(acc));
+    }
+  }
+  return high;
+}
+
 function cachedStats(dir: string): Map<number, AccountStats> {
   const f = join(dir, 'herostats.json.gz');
   const have: Record<string, AccountStats> = existsSync(f) ? readGz(f) : {};
@@ -312,7 +326,10 @@ async function rank(dir: string, from: number, to: number): Promise<[number, num
   const lo = win.reduce((a, w) => Math.min(a, w.m), Infinity);
   const hi = win.reduce((a, w) => Math.max(a, w.m), 0);
   const partial = dir === FRESH_DIR && process.env.SBH_FRESH_PARTIAL === '1';
-  const hs = partial ? cachedStats(dir) : await heroStats(dir, accounts, lo, hi);
+  const known = dir === NEW_DIR ? knownHigh() : null;
+  const asked = known ? accounts.filter((a) => known.has(a)) : accounts;
+  if (known) log(`hero stats for the ${asked.length} of ${accounts.length} accounts an earlier window marked high`);
+  const hs = partial ? cachedStats(dir) : await heroStats(dir, asked, lo, hi);
   if (partial) log(`partial ranking: hero stats of ${accounts.filter((x) => hs.has(x)).length} of ${accounts.length} accounts, from the cache only`);
   const earlier = (acc: number, hero: number, m: number): number => earlierFrom(hs.get(acc)?.heroes[hero], m);
   const wrMark = (acc: number): boolean => {
@@ -389,18 +406,26 @@ async function write(dir: string, out: string): Promise<void> {
   log(`done: ${read.lines.length} matches in ${relative(ROOT, out)}`);
 }
 
-function freshEnd(): number {
-  const f = join(FRESH_DIR, 'bounds.json');
-  mkdirSync(FRESH_DIR, { recursive: true });
-  if (!existsSync(f)) writeJson(f, { from: FRESH_FROM, to: Math.floor(Date.now() / 1000) });
+function windowEnd(dir: string, from: number): number {
+  const f = join(dir, 'bounds.json');
+  mkdirSync(dir, { recursive: true });
+  if (!existsSync(f)) writeJson(f, { from, to: Math.floor(Date.now() / 1000) });
   return readJson<{ to: number }>(f).to;
+}
+
+async function newWindow(deadline: number): Promise<void> {
+  const from = windowEnd(FRESH_DIR, FRESH_FROM);
+  const order = await rank(NEW_DIR, from, windowEnd(NEW_DIR, from));
+  await demos(NEW_DIR, order, deadline, (ok) => ok >= NEW_DEMOS);
+  await write(NEW_DIR, join(TRAIN, 'drafts-new.jsonl.gz'));
 }
 
 async function main(): Promise<void> {
   const deadline = deadlineOf(process.env.SBH_DEADLINE);
+  if (process.env.SBH_WINDOW === 'new') return newWindow(deadline);
   log(`start: demo queries until ${deadline === Infinity ? 'the pools end' : `${etStamp(new Date(deadline))} ET`}`);
   const pool = await rank(DIR, FROM, TO);
-  const fresh = rank(FRESH_DIR, FRESH_FROM, freshEnd());
+  const fresh = rank(FRESH_DIR, FRESH_FROM, windowEnd(FRESH_DIR, FRESH_FROM));
   fresh.catch((e: unknown) => log(`fresh ranking failed: ${String(e).slice(0, 200)}`));
   const first = Number(process.env.SBH_FRESH_FIRST ?? 0);
   if (first > 0) {

@@ -55,8 +55,7 @@ function testRows(ds: DraftMatch[], fresh: DraftMatch[], g: GameFacts): { rows: 
 }
 
 async function shippedCall(): Promise<(reads: Reads) => Call | null> {
-  const { callAs } = await import('../report.ts');
-  return (reads) => callAs(reads, 14);
+  return (await import('../report-engine.ts')).replayCall;
 }
 
 function workerCount(): number {

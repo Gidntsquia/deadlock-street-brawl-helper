@@ -10,7 +10,6 @@ import { type AppCall, type ImbueLookup } from './report-engine.ts';
 import { parseLog, type Line } from './report-log.ts';
 import { CITADEL, ROOT, etStamp } from './lib.ts';
 
-export { callAs } from './report-engine.ts';
 export { parseLog, type Line } from './report-log.ts';
 
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

@@ -1,5 +1,4 @@
 import type { DrawRules } from './draw.ts';
-import type { Fitted, ModelRow } from './fitted.ts';
 import type { ModelFile, Token } from './model.ts';
 
 export interface BonusRead {
@@ -25,28 +24,6 @@ export interface Reads {
   seq?: Token[];
 }
 
-export interface Plate {
-  slot: number;
-  name: string;
-  itemId: number | null;
-  grade: string;
-  general?: string;
-  heroTier?: number;
-  score: number | null;
-  enhanced: boolean;
-  enhancedBonus: number;
-  bonus: number | null;
-  bonusCounted: boolean;
-  fit: number;
-  rows: string[];
-  sign?: string;
-  model?: ModelRow[];
-  nums?: Record<RowKey, number>;
-  notes: string[];
-  box?: string[];
-  look: 'take' | 'other' | 'plain';
-}
-
 export const ROW_KEYS = [
   'winLift',
   'pop',
@@ -65,22 +42,61 @@ export const ROW_KEYS = [
   'beats',
 ] as const;
 export type RowKey = (typeof ROW_KEYS)[number];
-export const MOVE_KEY: Record<string, RowKey> = { 'Win rate': 'winLift', 'Pick rate': 'pop', 'Hero fit': 'kit' };
 
+interface Card {
+  slot: number;
+  name: string;
+  itemId: number | null;
+  enhanced: boolean;
+  score: number | null;
+  bonus: number | null;
+  bonusCounted: boolean;
+  rows: string[];
+  notes: string[];
+}
+export interface RuledPlate extends Card {
+  grade: string;
+  nums: Record<RowKey, number> | null;
+}
+export interface Ruled {
+  plates: RuledPlate[];
+  take: number;
+  tie: number;
+}
+
+export interface Fitted {
+  mean: number[];
+  sd: number[];
+  w: number[];
+  card: Record<string, number>;
+  heroCard: Record<string, number>;
+  pair?: Record<string, number>;
+}
+export interface ModelRow {
+  label: string;
+  cents: number;
+}
+
+export interface Plate extends Card {
+  grade: string;
+  general: string;
+  heroTier: number | null;
+  sign: string;
+  look: 'take' | 'other' | 'plain';
+  model: ModelRow[];
+  box: string[] | null;
+}
 export interface Call {
   plates: Plate[];
   take: number;
+  tie: number;
   reroll: boolean;
   call: string;
-  tie: number;
   gain: number | null;
-  hold: number | null;
   chance: number | null;
-  best?: number | null;
-  expected?: number | null;
-  poolBest?: number | null;
-  poolExpected?: number | null;
-  deals?: number;
+  best: number | null;
+  expected: number | null;
+  deals: number | null;
 }
 export interface Extras {
   fitted?: Fitted | null;

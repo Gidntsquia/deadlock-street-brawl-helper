@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import type { Call, Reads } from '../../src/draft/types.ts';
+import type { Reads, Ruled } from '../../src/draft/types.ts';
 import { ROOT } from '../lib.ts';
 import type { FullData } from '../slim.ts';
 import type { DraftMatch, RerollMark } from './drafts.ts';
@@ -121,7 +121,7 @@ export function rng(seed: number): () => number {
   };
 }
 
-export type Scorer = (reads: Reads) => Call | null;
+export type Scorer = (reads: Reads) => Ruled | null;
 export function readsOf(r: SetRow, g: GameFacts): Reads | null {
   const cards = r.cards.map((c) => ({ name: g.name(c.id), enhanced: c.enhanced }));
   if (cards.some((c) => !c.name)) return null;

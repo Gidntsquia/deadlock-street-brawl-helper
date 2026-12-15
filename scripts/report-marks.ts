@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { baseScores } from '@app/src/brawl/engine';
-import { POPULARITY_WEIGHT, UNBACKED_SHARE, unbackedPopularity, withPopularity } from '../src/draft/scoring.ts';
+import { unbacked } from '../src/draft/scoring.ts';
+import { oldCalls } from './report-choices.ts';
 import { ROOT } from './lib.ts';
 import { fullInput, type FullData } from './slim.ts';
 import type { Line, LogValue } from './report-log.ts';
@@ -170,32 +171,26 @@ export function modelLines(): string[] {
   ];
 }
 
-export function advisedRanks(full: FullData, hero: number, tier: number, w: number, share = 0): { id: number; name: string; base: number }[] {
+export function currentRanks(full: FullData, hero: number, tier: number): { id: number; name: string; base: number }[] {
   const input = fullInput(full, hero);
   if (!input) return [];
-  return withPopularity(
-    w,
-    () =>
-      [...baseScores(input).values()]
-        .filter((b) => b.item.item_tier === tier)
-        .map((b) => ({ id: b.item.id, name: b.item.name, base: b.base - unbackedPopularity(input, b.item.id) }))
-        .sort((a, b) => b.base - a.base),
-    share,
-  );
+  return [...baseScores(input).values()]
+    .filter((b) => b.item.item_tier === tier)
+    .map((b) => ({ id: b.item.id, name: b.item.name, base: b.base - unbacked(input, b.item.id) }))
+    .sort((a, b) => b.base - a.base);
 }
-export const currentRanks = (full: FullData, hero: number, tier: number) => advisedRanks(full, hero, tier, POPULARITY_WEIGHT, UNBACKED_SHARE);
 
 export const INFERNUS = 1;
 export function infernusTable(full: FullData): string[] {
-  const one = advisedRanks(full, INFERNUS, 4, 1.0);
-  const half = advisedRanks(full, INFERNUS, 4, 0.5);
+  const { one, half } = oldCalls().infernus;
   const now = currentRanks(full, INFERNUS, 4);
-  if (!one.length) return ['Infernus: no Street Brawl data'];
+  const name = new Map(full.items.map((i) => [i.id, i.name]));
+  if (!now.length) return ['Infernus: no Street Brawl data'];
   const out = ['| item | rank at 1.0 | rank at 0.5 | rank now | moved since 0.4.0 |', '| --- | --- | --- | --- | --- |'];
-  for (const [k, r] of one.entries()) {
-    const mid = half.findIndex((x) => x.id === r.id) + 1;
-    const at = now.findIndex((x) => x.id === r.id) + 1;
-    out.push(`| ${r.name} | ${k + 1} | ${mid} | ${at} | ${at === k + 1 ? 'same' : at < k + 1 ? `up ${k + 1 - at}` : `down ${at - k - 1}`} |`);
+  for (const [k, id] of one.entries()) {
+    const mid = half.indexOf(id) + 1;
+    const at = now.findIndex((x) => x.id === id) + 1;
+    out.push(`| ${name.get(id) ?? id} | ${k + 1} | ${mid} | ${at} | ${at === k + 1 ? 'same' : at < k + 1 ? `up ${k + 1 - at}` : `down ${at - k - 1}`} |`);
   }
   return out;
 }

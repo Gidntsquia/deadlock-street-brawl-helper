@@ -1,12 +1,8 @@
 import { formatSigned } from '@app/src/brawl/breakdown';
 import type { BrawlInput } from '@app/src/brawl/types';
-import type { ModelRow } from './fitted.ts';
 import type { PipPlan } from './pips.ts';
 import { winTable } from './scoring.ts';
-import type { Call, Plate } from './types.ts';
-
-const scoreText = (score: number | null): string => (score === null ? '?' : `Score: ${score.toFixed(2)}`);
-const enhancedText = (bonus: number): string => `Enhanced +${(Math.round(bonus * 100) / 100).toFixed(2)}`;
+import type { Call, ModelRow, Plate } from './types.ts';
 
 export const SIGNS = ['−', '~', '+', '++', '+++'] as const;
 const SIGN_CUTS = [-1.5, 0, 1, 2.5];
@@ -17,12 +13,6 @@ export function signOf(score: number): string {
 }
 export function plateCells(p: Plate): { score: string; enh: string; bon: string } {
   const scored = p.score !== null;
-  if (p.sign === undefined)
-    return {
-      score: scoreText(p.score),
-      enh: p.enhanced && scored ? enhancedText(p.enhancedBonus) : '',
-      bon: p.bonus !== null && scored ? bonusText(p.bonus, p.bonusCounted) : '',
-    };
   return {
     score: scored ? p.sign : '?',
     enh: p.enhanced && scored ? 'Enhanced' : '',
@@ -33,28 +23,22 @@ const LEAD_NOTE = /^(Close call with |Better card on a re-roll: )/;
 export function tipLines(p: Plate): string[] {
   if (p.score === null) return ['Name not matched to an item'];
   if (p.box) return p.box;
-  if (p.sign === undefined) return [`${p.name}  ${scoreText(p.score)}`, ...p.rows, ...p.notes];
   return [`${p.name}  ${p.sign}`, ...p.notes.filter((n) => LEAD_NOTE.test(n)), ...p.rows, ...p.notes.filter((n) => !LEAD_NOTE.test(n))];
 }
-export const points = (cents: number): string => `${cents < 0 ? '−' : ''}${(Math.abs(cents) / 100).toFixed(2)}`;
+const points = (cents: number): string => `${cents < 0 ? '−' : ''}${(Math.abs(cents) / 100).toFixed(2)}`;
 export const REROLL_HEADING = 'Model score, as on the cards';
 export function rerollLines(call: Call | null): string[] {
-  if (!call || call.hold === null || call.chance === null) return [];
-  const rule = [`Keeping it for later sets ${formatSigned(Math.round(call.hold * 100))}`, `Better card: ${Math.round(call.chance * 100)}%`];
-  if (call.best == null || call.expected == null)
-    return call.poolBest === undefined || call.gain === null ? [] : [`Gain ${formatSigned(Math.round(call.gain * 100))}`, ...rule];
+  if (!call || call.best === null || call.expected === null || call.chance === null) return [];
   const b = Math.round(call.best * 100);
   const e = Math.round(call.expected * 100);
   return [
-    call.poolBest === undefined ? 'Re-roll points' : REROLL_HEADING,
+    REROLL_HEADING,
     `Best card now ${points(b)}`,
     `Expected best after a re-roll ${points(e)}`,
     `Gain ${formatSigned(e - b)}`,
-    ...rule,
+    `Better card: ${Math.round(call.chance * 100)}%`,
   ];
 }
-export const bonusText = (net: number, counted = true): string => (counted ? `Bonus ${formatSigned(Math.round(net * 100))}` : 'Bonus ?');
-
 export const bucketLine = (row: ModelRow): string => `${row.label} ${formatSigned(row.cents)}`;
 const grouped3 = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ',');
 export function winLine(input: BrawlInput, itemId: number): string {
@@ -83,42 +67,33 @@ export function platesTouch(plates: { cx: number; y: number; w: number }[], h: n
   return false;
 }
 
-export function draftLog(call: Call | null):
-  | {
-      rows: string[][];
-      signs?: string[];
-      model?: Record<string, number>[];
-      heroGrades?: string[];
-      heroTier?: (number | null)[];
-      tie?: string;
-      gain?: number;
-      hold?: number;
-      chance?: number;
-      best?: number;
-      expected?: number;
-      poolBest?: number;
-      poolExpected?: number;
-      deals?: number;
-    }
-  | Record<string, never> {
+export interface DraftLog {
+  rows: string[][];
+  signs: string[];
+  model: Record<string, number>[];
+  heroGrades: string[];
+  heroTier: (number | null)[];
+  tie?: string;
+  gain?: number;
+  chance?: number;
+  best?: number;
+  expected?: number;
+  deals?: number;
+}
+export function draftLog(call: Call | null): DraftLog | Record<string, never> {
   if (!call) return {};
-  const signed = call.plates.some((p) => p.sign !== undefined);
-  const lettered = call.plates.some((p) => p.general !== undefined);
   return {
-    heroGrades: lettered ? call.plates.map((p) => p.grade) : undefined,
-    heroTier: lettered ? call.plates.map((p) => p.heroTier ?? null) : undefined,
+    heroGrades: call.plates.map((p) => p.grade),
+    heroTier: call.plates.map((p) => p.heroTier),
     rows: call.plates.map((p) => [...p.rows, ...p.notes]),
-    signs: signed ? call.plates.map((p) => (p.score === null ? '?' : (p.sign ?? '?'))) : undefined,
-    model: signed ? call.plates.map((p) => Object.fromEntries((p.model ?? []).map((row) => [row.label, row.cents / 100]))) : undefined,
+    signs: call.plates.map((p) => (p.score === null ? '?' : p.sign)),
+    model: call.plates.map((p) => Object.fromEntries(p.model.map((row) => [row.label, row.cents / 100]))),
     tie: call.tie ? call.plates[call.tie - 1].name : undefined,
     gain: call.gain ?? undefined,
-    hold: call.hold ?? undefined,
     chance: call.chance ?? undefined,
     best: call.best ?? undefined,
     expected: call.expected ?? undefined,
-    poolBest: call.poolBest ?? undefined,
-    poolExpected: call.poolExpected ?? undefined,
-    deals: call.deals,
+    deals: call.deals ?? undefined,
   };
 }
 export function pipsLog(plan: PipPlan): { owed: number; spent: number; budget: number; want: string[]; costs: number[] } {

@@ -1,9 +1,9 @@
 import { BRAWL_WEIGHTS } from '@app/src/brawl/engine';
 import type { BrawlInput } from '@app/src/brawl/types';
-import { type FitCard, type Fitted, type ModelRow, TIER_INPUTS_END, utility } from './fitted.ts';
+import { type FitCard, TIER_INPUTS_END, utility } from './fitted.ts';
 import { type AnyItem, draftable } from './items.ts';
 import { basesOf, movesOf } from './scoring.ts';
-import { MOVE_KEY, ROW_KEYS, type RowKey } from './types.ts';
+import { type Fitted, type ModelRow, ROW_KEYS, type RowKey } from './types.ts';
 
 export const HERO_GRADES = ['S', 'A', 'B', 'C', 'D'] as const;
 const HERO_GRADE_TENTHS = [1, 3, 7, 9];
@@ -15,17 +15,14 @@ export function heroGradeAt(r: number, n: number): string {
 export const HERO_INPUTS = (['winLift', 'pop', 'kit', 'tier', 'unbacked'] as RowKey[]).map((k) => ROW_KEYS.indexOf(k));
 function heroInputs(input: BrawlInput, item: AnyItem): number[] {
   const b = basesOf(input).get(item.id);
+  const mv = movesOf(input, item.id);
   const v: Partial<Record<RowKey, number>> = {
-    winLift: b ? BRAWL_WEIGHTS.winLift * b.winLift : 0,
+    winLift: (b ? BRAWL_WEIGHTS.winLift * b.winLift : 0) + (mv.win?.value ?? 0),
     pop: b ? BRAWL_WEIGHTS.popularity * Math.sqrt(b.pop) : 0,
     kit: b ? BRAWL_WEIGHTS.kit * b.kit : 0,
     tier: BRAWL_WEIGHTS.tier * (item.item_tier - 1),
-    unbacked: 0,
+    unbacked: mv.unbacked,
   };
-  for (const mv of movesOf(input, item.id, [])) {
-    const k = mv.row ? MOVE_KEY[mv.row] : 'unbacked';
-    v[k] = (v[k] ?? 0) + mv.value;
-  }
   return HERO_INPUTS.map((j) => v[ROW_KEYS[j]] ?? 0);
 }
 export const termOf = (m: Fitted, j: number, x: number): number => (m.sd[j] > 0 ? (m.w[j] * (x - m.mean[j])) / m.sd[j] : 0);

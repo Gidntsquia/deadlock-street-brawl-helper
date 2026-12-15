@@ -1,9 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Analysis, DIAG_KINDS } from './report-analyse.ts';
-import { asPlayed, asPlayedMd, choicesOf, draftMd, savedChoices, withNamedLog, type CallAs } from './report-choices.ts';
+import { asPlayed, asPlayedMd, choicesOf, draftMd, oldCalls, savedChoices, withNamedLog, type OldCalls, type Replay } from './report-choices.ts';
 import { MAX_HIGH_ELO_SCREENS, PLAN_DRAFTS, highEloScreens, screensMd, type AbilityOrdersFile, type Screen } from './report-drafts.ts';
-import { callAs, fullDataOnce } from './report-engine.ts';
+import { fullDataOnce, replayCall } from './report-engine.ts';
 import { parseLog } from './report-log.ts';
 import { gapMd, infernusTable, markExtraLines, modelLines } from './report-marks.ts';
 import { ROOT, VERSION, etStamp } from './lib.ts';
@@ -194,7 +194,7 @@ function pipVerdict(a: Analysis): string {
   return `Pips: ${marked} of ${pips.length} pip lines marked a pill.${stops.size ? ` Search stopped at: ${[...stops].map(([k, n]) => `${k} (${n})`).join(', ')}.` : ''}${walk ? ` Last walk: ${walk.walked} panels, ${walk.roots} abilities panels, ${walk.slots} slots with pips, ${walk.outside} outside, ${walk.ms} ms.` : ''}`;
 }
 
-export function highElo(as: CallAs = callAs, logsDir = logsDirOf()): { screens: Screen[]; date: string } {
+export function highElo(as: Replay = replayCall, logsDir = logsDirOf()): { screens: Screen[]; date: string } {
   const saved = savedChoices(logsDir, parseLog);
   const planLog = join(ROOT, 'plans', PLAN_DRAFTS.log);
   const withPlan =
@@ -223,7 +223,7 @@ function draftsMd(a: Analysis): string[] {
   }
   return out;
 }
-function replayMd(as: CallAs, logsDir: string): string[] {
+function replayMd(as: Replay, old: OldCalls, logsDir: string): string[] {
   const saved = savedChoices(logsDir, parseLog);
   const he = highElo(as, logsDir);
   return [
@@ -231,19 +231,19 @@ function replayMd(as: CallAs, logsDir: string): string[] {
     '',
     '## 0.5.8: calls as played, 0.5.7 and 0.5.8 side by side',
     '',
-    ...asPlayedMd(asPlayed(saved, as, [7, 8])),
+    ...asPlayedMd(asPlayed(saved, old, [7, 8])),
     '',
     `## 0.5.8: draft ${PRISM_DRAFT.draft} of ${PRISM_DRAFT.log}`,
     '',
-    ...draftMd(saved, PRISM_DRAFT.log, PRISM_DRAFT.draft, as, [7, 8]),
+    ...draftMd(saved, PRISM_DRAFT, old, [7, 8]),
     '',
     '## 0.5.7: calls as played, 0.5.6 and 0.5.7 side by side',
     '',
-    ...asPlayedMd(asPlayed(saved, as)),
+    ...asPlayedMd(asPlayed(saved, old)),
     '',
     `## 0.5.7: draft ${WITCHMAIL_DRAFT.draft} of ${WITCHMAIL_DRAFT.log}`,
     '',
-    ...draftMd(saved, WITCHMAIL_DRAFT.log, WITCHMAIL_DRAFT.draft, as),
+    ...draftMd(saved, WITCHMAIL_DRAFT, old),
     '',
   ];
 }
@@ -302,12 +302,12 @@ function diagnosticsMd(a: Analysis): string[] {
   return out;
 }
 
-export function reportMd(a: Analysis, source: string, when: string, as: CallAs = callAs, logsDir = logsDirOf()): string {
+export function reportMd(a: Analysis, source: string, when: string, logsDir = logsDirOf()): string {
   const out = [`# SB helper ${VERSION} report`, '', `Read from \`${source}\` at ${when}.`, ''];
   if (!a.lines) return out.concat([NO_LINES, '']).join('\n');
   const sc = screens(a);
   out.push(...sc[0].map((l) => `- ${l}`), ...sc[sc.length - 2].map((l) => `- ${l}`), ...sc[sc.length - 1].map((l) => `- ${l}`), '');
   out.push(...draftsMd(a), '', '## Picks that differed from the advice', '', ...differedMd(a), '');
-  out.push(...replayMd(as, logsDir), ...marksMd(a), ...tablesMd(a), ...diagnosticsMd(a));
+  out.push(...replayMd(replayCall, oldCalls(), logsDir), ...marksMd(a), ...tablesMd(a), ...diagnosticsMd(a));
   return out.join('\n');
 }

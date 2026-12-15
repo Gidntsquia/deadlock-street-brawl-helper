@@ -1,5 +1,5 @@
-import { FIT_STEP, type Fitted, type ItemInfo, PAIRED_FIT_INPUTS, pairedCardsOf, roundFit } from '../../src/draft/fitted.ts';
-import type { Call, Reads } from '../../src/draft/types.ts';
+import { FIT_STEP, type ItemInfo, PAIRED_FIT_INPUTS, pairedCardsOf, roundFit } from '../../src/draft/fitted.ts';
+import type { Fitted, Reads, Ruled } from '../../src/draft/types.ts';
 import { minimize } from '../lbfgs.ts';
 import { cardIndexes, HOLD_SHARE, logitLoss, MAX_ITER, shuffled, spreadOf, tiedTop } from './fit.ts';
 import { cardKey, readsOf, type GameFacts, type Scorer, type SetRow } from './sets.ts';
@@ -30,12 +30,12 @@ export interface XModel extends Fitted {
   converged: boolean;
 }
 
-function xCards(reads: Reads, c: Call, info: ItemInfo, min = 0, rare: boolean[] = []): XCard[] | null {
+function xCards(reads: Reads, c: Ruled, info: ItemInfo, min = 0, rare: boolean[] = []): XCard[] | null {
   const base = pairedCardsOf(reads, c, info);
   return base ? base.map((card, i) => ({ key: card.key, x: [...card.x, min, rare[i] ? 1 : 0], pairs: card.pairs as string[] })) : null;
 }
 
-export function xSetOf(r: SetRow, g: GameFacts, ruled: Scorer, info: ItemInfo, call?: Call | null): XSet | null {
+export function xSetOf(r: SetRow, g: GameFacts, ruled: Scorer, info: ItemInfo, call?: Ruled | null): XSet | null {
   const reads = readsOf(r, g);
   const c = reads ? (call ?? ruled(reads)) : null;
   const cards =

@@ -1,15 +1,6 @@
 import type { BrawlInput } from '@app/src/brawl/types';
-import { type Call, type Reads, ROW_KEYS } from './types.ts';
+import { type Fitted, type Reads, ROW_KEYS, type Ruled } from './types.ts';
 
-export interface Fitted {
-  mean: number[];
-  sd: number[];
-  w: number[];
-  card: Record<string, number>;
-  heroCard: Record<string, number>;
-  pair?: Record<string, number>;
-}
-export const CLOSE_PROB = 0.1;
 const FIT_TIERS = [1, 2, 3, 4];
 const FIT_ROUNDS = [1, 2, 3, 4, 5];
 const FIT_REROLLS = 3;
@@ -24,11 +15,11 @@ export interface FitCard {
   pairs?: string[];
 }
 
-export function cardsOf(r: Reads, ruled: Call, info: ItemInfo): FitCard[] | null {
+export function cardsOf(r: Reads, ruled: Ruled, info: ItemInfo): FitCard[] | null {
   return readCards(r, ruled, info)?.cards ?? null;
 }
 
-function readCards(r: Reads, ruled: Call, info: ItemInfo): { cards: FitCard[]; tiers: number[] } | null {
+function readCards(r: Reads, ruled: Ruled, info: ItemInfo): { cards: FitCard[]; tiers: number[] } | null {
   const out: FitCard[] = [];
   const tiers: number[] = [];
   for (const p of ruled.plates) {
@@ -51,7 +42,7 @@ function readCards(r: Reads, ruled: Call, info: ItemInfo): { cards: FitCard[]; t
   return out.length ? { cards: out, tiers } : null;
 }
 
-export function pairedCardsOf(r: Reads, ruled: Call, info: ItemInfo): FitCard[] | null {
+export function pairedCardsOf(r: Reads, ruled: Ruled, info: ItemInfo): FitCard[] | null {
   const read = readCards(r, ruled, info);
   if (!read || read.cards.length !== r.cards.length) return null;
   const { cards: base, tiers: tier } = read;
@@ -65,7 +56,7 @@ export function pairedCardsOf(r: Reads, ruled: Call, info: ItemInfo): FitCard[] 
   }));
 }
 
-export function fitCardsOf(m: Fitted, r: Reads, ruled: Call, info: ItemInfo): FitCard[] | null {
+export function fitCardsOf(m: Fitted, r: Reads, ruled: Ruled, info: ItemInfo): FitCard[] | null {
   return m.pair ? pairedCardsOf(r, ruled, info) : cardsOf(r, ruled, info);
 }
 export function utility(m: Fitted, hero: number, c: FitCard): number {
@@ -82,36 +73,6 @@ export function scoreSet(m: Fitted, hero: number, cards: FitCard[]): { u: number
   return { u, p: e.map((v) => v / z) };
 }
 
-const CLOSE_NOTE = 'Close call with ';
-export function rankCall(ruled: Call, u: number[], p: number[]): Call {
-  const order = u.map((_, i) => i).sort((a, b) => u[b] - u[a] || a - b);
-  const [first, second] = order;
-  const take = ruled.reroll ? 0 : first + 1;
-  const tie = take && second !== undefined && p[first] - p[second] <= CLOSE_PROB ? second + 1 : 0;
-  return {
-    ...ruled,
-    plates: ruled.plates.map((pl, i) => {
-      const notes = pl.notes.filter((n) => !n.startsWith(CLOSE_NOTE));
-      if (tie && i === first) notes.unshift(CLOSE_NOTE + ruled.plates[second].name);
-      if (tie && i === second) notes.unshift(CLOSE_NOTE + ruled.plates[first].name);
-      return {
-        ...pl,
-        score: Math.round(u[i] * 100) / 100,
-        rows: [`Kept by high-elo players: ${Math.round(p[i] * 100)}%`, `Rule score: ${(pl.score as number).toFixed(2)}, from the rows below`, ...pl.rows],
-        notes,
-        look: ruled.reroll ? 'other' : i === first || i + 1 === tie ? 'take' : 'other',
-      };
-    }),
-    take,
-    tie,
-    call: ruled.reroll ? 're-roll' : `take ${ruled.plates[first].name}`,
-  };
-}
-
-export interface ModelRow {
-  label: string;
-  cents: number;
-}
 export const TIER_INPUTS_END = ROW_KEYS.length + FIT_TIERS.length * FIT_ROUNDS.length + FIT_TIERS.length * FIT_REROLLS;
 export interface PackedFit {
   ids: number[];

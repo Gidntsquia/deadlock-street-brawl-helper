@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import type { Reads } from '../../src/draft/types.ts';
-import { callAs } from '../report.ts';
+import { replayCall } from '../report-engine.ts';
 import { fullData } from '../slim.ts';
 import { gameFactsOf, readDrafts, readsOf, rng, rowsOf, splitAt } from './sets.ts';
 import { SAMPLE, storedCall, type SampleSet } from './yardstick-quick.ts';
@@ -38,7 +38,7 @@ function main(): void {
   const picked = stratified(rows, (r) => `${r.hero}|${r.round}`, SIZE, SEED);
   const sets: SampleSet[] = picked.map((r) => {
     const reads = readsOf(r, g) as Reads;
-    return { reads, kept: r.kept as number, call: storedCall(callAs(reads, 14)) };
+    return { reads, kept: r.kept as number, call: storedCall(replayCall(reads)) };
   });
   writeFileSync(SAMPLE, JSON.stringify({ seed: SEED, from: rows.length, heroes: new Set(sets.map((s) => s.reads.hero)).size, sets }, null, 0) + '\n');
   console.log(`${sets.length} sets of ${rows.length} Test sets, ${new Set(sets.map((s) => s.reads.hero)).size} heroes, written to ${SAMPLE}`);

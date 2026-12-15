@@ -5,9 +5,10 @@ import { draftLog, pipsLog, plateCells, rerollLines, tipLines } from '../src/dra
 import { orderPlan, type PipState } from '../src/draft/pips.ts';
 import { readsOf } from './report-choices.ts';
 import { ROOT } from './lib.ts';
-import { callAs, parseLog } from './report.ts';
+import { replayCall } from './report-engine.ts';
+import { parseLog } from './report-log.ts';
 
-const GOLDEN = join(ROOT, 'build', 'golden-0514.json');
+const GOLDEN = join(ROOT, 'build', 'golden.json');
 
 const stateOf = (sig: string): PipState[] => [...sig].map((c) => ({ bought: c === 'b', buyable: c === 'a' }));
 
@@ -18,7 +19,7 @@ function replay(file: string, orders: Record<string, { rounds: number[] }>): unk
   for (const l of lines) {
     if (l.kind === 'draft' && l.value && Array.isArray(l.value.cards)) {
       heroOf.set(l.value.draft, l.value.hero);
-      const call = callAs(readsOf(l.value), 14);
+      const call = replayCall(readsOf(l.value));
       out.push({
         draft: l.value.draft,
         call: call && JSON.parse(JSON.stringify(call)),

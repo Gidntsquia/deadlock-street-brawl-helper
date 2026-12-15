@@ -5,7 +5,8 @@ import { draftLog, plateCells, REROLL_HEADING, rerollLines, tipLines } from '../
 import { AP_SUMS, orderPlan, PILL_COST, type PipState } from '../src/draft/pips.ts';
 import type { Call, Plate } from '../src/draft/types.ts';
 import { ROOT } from './lib.ts';
-import { callAs, parseLog, type Line } from './report.ts';
+import { replayCall } from './report-engine.ts';
+import { parseLog, type Line } from './report-log.ts';
 import { choicesOf, readsOf, type Choice } from './report-choices.ts';
 import { fullData } from './slim.ts';
 
@@ -100,16 +101,14 @@ ${rerollPart}`,
 function drawOne(d: Drawing, dir: string, t: Totals): void {
   const { ch } = d;
   const t0 = performance.now();
-  callAs(ch.reads, 13);
-  const t1 = performance.now();
-  const call = callAs(ch.reads, 14);
-  const added = performance.now() - t1 - (t1 - t0);
+  const call = replayCall(ch.reads);
+  const ms = performance.now() - t0;
   if (!call) throw new Error(`draft ${ch.draft}: no call`);
   const boxes = call.plates.map((p) => tipLines(p));
   const bad = boxes.findIndex((b, k) => call.plates[k].itemId !== null && b.length !== 3);
   if (bad >= 0) throw new Error(`draft ${ch.draft}: card ${bad + 1} has ${boxes[bad].length} lines`);
   const box = rerollLines(call);
-  if (call.reroll && box.length !== 6 && box.length !== 3) throw new Error(`draft ${ch.draft}: a re-roll with ${box.length} box lines`);
+  if (call.reroll && box.length !== 5) throw new Error(`draft ${ch.draft}: a re-roll with ${box.length} box lines`);
   if (call.reroll) t.rerolls++;
   const top = call.plates.reduce((a, p) => ((p.score ?? -Infinity) > (a.score ?? -Infinity) ? p : a));
   const total = (top.model ?? []).reduce((a, row) => a + row.cents, 0);
@@ -121,18 +120,18 @@ function drawOne(d: Drawing, dir: string, t: Totals): void {
   );
   if (box[0] === REROLL_HEADING) {
     t.boxed++;
-    t.slowest = Math.max(t.slowest, added);
+    t.slowest = Math.max(t.slowest, ms);
     const same = centsOf(box[1]) === total && total === Math.round((top.score as number) * 100) + 0;
     if (!same) t.differ++;
     console.log(
-      `    re-roll box${call.reroll ? '' : ' (not called)'}: ${box.join(' | ')}; suggested card ${top.name}, its box total ${(total / 100).toFixed(2)}: ${same ? 'equal' : 'DIFFERENT'}; added ${added.toFixed(0)} ms to the replay's ${(t1 - t0).toFixed(0)} ms as rules 13, ${dl.deals} deals; log best ${dl.best}, expected ${dl.expected}, re-roll points best ${dl.poolBest}, expected ${dl.poolExpected}, gain ${dl.gain}, hold ${dl.hold}, chance ${dl.chance}`,
+      `    re-roll box${call.reroll ? '' : ' (not called)'}: ${box.join(' | ')}; suggested card ${top.name}, its box total ${(total / 100).toFixed(2)}: ${same ? 'equal' : 'DIFFERENT'}; the call took ${ms.toFixed(0)} ms, ${dl.deals} deals; log best ${dl.best}, expected ${dl.expected}, gain ${dl.gain}, chance ${dl.chance}`,
     );
   } else if (box.length) console.log(`    re-roll box, no model numbers: ${box.join(' | ')}`);
 }
 
 function drawings(lines: Line[], saved: Choice[], log: string, dir: string, heroName: (id: number) => string): void {
   const t: Totals = { rerolls: 0, logged: 0, boxed: 0, differ: 0, slowest: 0 };
-  if (saved[0]) callAs(saved[0].reads, 13);
+  if (saved[0]) replayCall(saved[0].reads);
   const drawn = drawnOf(lines, saved, log);
   const sets = new Set(drawn.map((d) => d.draft)).size;
   const nth = new Map<number, number>();

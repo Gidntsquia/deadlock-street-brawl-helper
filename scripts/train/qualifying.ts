@@ -236,7 +236,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   const { fullData } = await import('../slim.ts');
-  const { callAs } = await import('../report.ts');
+  const { replayRule } = await import('../report-engine.ts');
   const { infoOf, topWeights, CONTEXT, L2_GRID, SHUFFLE_SEEDS } = await import('./fit.ts');
   const x = await import('./fit-pairs.ts');
   const full = fullData();
@@ -245,7 +245,7 @@ async function main(): Promise<void> {
   const log = (l: string): void => console.log(`${etStamp(new Date())} ET  ${l}`);
   const setsOf = (rows: SetRow[]): { key: string; s: X.XSet }[] =>
     rows.flatMap((r) => {
-      const s = r.kept === null ? null : x.xSetOf(r, g, (reads) => callAs({ ...reads, rerolls: 0 }, 8), info);
+      const s = r.kept === null ? null : x.xSetOf(r, g, (reads) => replayRule({ ...reads, rerolls: 0 }), info);
       return s ? [{ key: x.setKey(r), s }] : [];
     });
   const rows = ds.flatMap((d) => rowsOf(d, g));

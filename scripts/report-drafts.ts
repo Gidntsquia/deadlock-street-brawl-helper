@@ -1,5 +1,5 @@
 import type { Call } from '../src/draft/types.ts';
-import type { CallAs, Choice } from './report-choices.ts';
+import type { Choice, Replay } from './report-choices.ts';
 import type { Scored, Yardstick } from './train/yardstick.ts';
 
 export const PLAN_DRAFTS = { log: 'console-2026-12-09-1031.log', drafts: [1, 8] };
@@ -58,7 +58,7 @@ function abilityScreen(o: AbilityOrdersFile): Screen {
 
 const rate = (s: Scored, key: 'y1' | 'either'): string => `${f1(s[key].value)}% (SE ${f1(s[key].se)})`;
 
-export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs, orders: AbilityOrdersFile | null = null): Screen[] {
+export function highEloScreens(y: Yardstick | null, saved: Choice[], as: Replay, orders: AbilityOrdersFile | null = null): Screen[] {
   if (!y)
     return [
       {
@@ -86,7 +86,7 @@ export function highEloScreens(y: Yardstick | null, saved: Choice[], as: CallAs,
   let random = 0;
   for (const ch of saved) {
     if (!ch.did.startsWith('take ')) continue;
-    const c = as(ch.reads, 14);
+    const c = as(ch.reads);
     if (!c) continue;
     takes++;
     random += 1 / ch.reads.cards.length;

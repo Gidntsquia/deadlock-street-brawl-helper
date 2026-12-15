@@ -1,10 +1,9 @@
-import { cardsOf, FIT_INPUTS, type FitCard, type Fitted, type ItemInfo, roundFit, scoreSet } from '../../src/draft/fitted.ts';
-import { ROW_KEYS } from '../../src/draft/types.ts';
+import { cardsOf, FIT_INPUTS, type FitCard, type ItemInfo, roundFit, scoreSet } from '../../src/draft/fitted.ts';
+import { type Fitted, ROW_KEYS } from '../../src/draft/types.ts';
 import { minimize } from '../lbfgs.ts';
 import { readsOf, rng, type GameFacts, type Scorer, type SetRow } from './sets.ts';
 
-export { CLOSE_PROB, cardsOf, scoreSet, utility, type FitCard, type ItemInfo } from '../../src/draft/fitted.ts';
-export { callFitted } from '../old-rules.ts';
+export { cardsOf, scoreSet, utility, type FitCard, type ItemInfo } from '../../src/draft/fitted.ts';
 
 export const L2_GRID = [0.1, 0.5, 2];
 export const HOLD_SHARE = 0.2;

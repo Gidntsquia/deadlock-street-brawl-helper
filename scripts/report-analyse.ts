@@ -69,7 +69,7 @@ const sameScores = (a: (number | null)[], b: (number | null)[]): boolean =>
 function draftRow(l: Line, v: LogValue, load: number, version: string, engine: AppCall): DraftRow {
   const reads = readsOf(v);
   const modHasCall = !/^none/.test(String(v.call));
-  const app = modHasCall || reads.hero ? engine(reads, version) : null;
+  const app = modHasCall || reads.hero ? engine(reads, { version, at: l.at, draft: v.draft }) : null;
   const cur = reads.hero ? engine(reads) : null;
   const modTie = typeof v.tie === 'string' ? v.tie : '';
   return {
