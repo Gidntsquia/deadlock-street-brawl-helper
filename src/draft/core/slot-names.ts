@@ -18,7 +18,7 @@ export interface SlotName extends SlotRead {
   candidates: string[];
 }
 
-export function candidatesOf(table: ClassRow[], s: SlotRead): ClassRow[] {
+function candidatesOf(table: ClassRow[], s: SlotRead): ClassRow[] {
   return table.filter((c) => c.cls === s.cls && (!s.type || c.type === s.type) && (!s.tier || c.tier === s.tier) && c.active === s.active);
 }
 

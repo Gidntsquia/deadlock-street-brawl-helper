@@ -6,7 +6,7 @@ import type { PipPlan } from './pip-plan.ts';
 import { winTable } from './scoring.ts';
 import { type Call, type Fitted, type ModelRow, type Plate, ROW_KEYS } from './types.ts';
 
-export const SIGNS = ['−', '~', '+', '++', '+++'] as const;
+const SIGNS = ['−', '~', '+', '++', '+++'] as const;
 const SIGN_CUTS = [-1.5, 0, 1, 2.5];
 export function signOf(score: number): string {
   let k = 0;
@@ -93,7 +93,7 @@ export function pipsLog(plan: PipPlan): { owed: number; spent: number; budget: n
   };
 }
 
-export const BUCKETS = ['Base item value', 'Context', 'Extra'] as const;
+const BUCKETS = ['Base item value', 'Context', 'Extra'] as const;
 const BONUS_INPUT = ROW_KEYS.indexOf('bonus');
 export function bucketRows(m: Fitted, hero: number, c: FitCard, u = utility(m, hero, c)): ModelRow[] {
   const plain = c.key.replace(/:1$/, ':0');

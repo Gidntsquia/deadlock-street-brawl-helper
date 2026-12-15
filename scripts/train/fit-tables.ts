@@ -21,6 +21,11 @@ const TIE_SES = 2;
 export interface MarginBin {
   under: number;
   sets: number;
+  top: number;
+}
+export interface MarginShare {
+  under: number;
+  sets: number;
   share: number;
   se: number;
 }
@@ -65,19 +70,20 @@ export function marginBins(m: Fitted, sets: XSet[]): MarginBin[] {
     bin.sets++;
     if (s.kept === first) bin.top++;
   }
-  return bins.map(({ under, sets: n, top }) => {
-    const p = n ? top / n : 0.5;
-    return { under, sets: n, share: 100 * p, se: n ? 100 * Math.sqrt((p * (1 - p)) / n) : 0 };
+  return bins;
+}
+
+export function sharesUnder(bins: MarginBin[]): MarginShare[] {
+  return bins.map((b, i) => {
+    const sets = bins.slice(0, i + 1).reduce((a, x) => a + x.sets, 0);
+    const p = sets ? bins.slice(0, i + 1).reduce((a, x) => a + x.top, 0) / sets : 0.5;
+    return { under: b.under, sets, share: 100 * p, se: sets ? 100 * Math.sqrt((p * (1 - p)) / sets) : 0 };
   });
 }
 
 export function tieMarginOf(bins: MarginBin[]): number {
-  let tie = TIE_GRID[0];
-  for (const b of bins) {
-    if (!b.sets || Math.abs(b.share - 50) > TIE_SES * b.se) break;
-    tie = b.under;
-  }
-  return tie;
+  const even = sharesUnder(bins).filter((s) => s.sets > 0 && Math.abs(s.share - 50) <= TIE_SES * s.se);
+  return even.length ? Math.max(...even.map((s) => s.under)) : TIE_GRID[0];
 }
 
 export function smallestNear<T extends { y1: number }>(tried: T[], slack: number): T {

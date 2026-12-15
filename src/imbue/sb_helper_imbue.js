@@ -1,27 +1,10 @@
+import { get, top } from '../shared/panel_walk.js';
+
 (function () {
   var ctx = $.GetContextPanel();
   var AP = '#d8b8ff';
   var filled = null;
   var said = '';
-  function get(fn) {
-    try {
-      var v = fn();
-      return v === undefined ? null : v;
-    } catch (e) {
-      return null;
-    }
-  }
-  function top() {
-    var p = ctx;
-    for (var i = 0; i < 40; i++) {
-      var up = get(function () {
-        return p.GetParent();
-      });
-      if (!up) break;
-      p = up;
-    }
-    return p;
-  }
   function itemName() {
     var l = get(function () {
       return ctx.FindChildTraverse('modNameToPurchase');
@@ -38,7 +21,7 @@
   function barFor(name) {
     var raw = String(
       get(function () {
-        return top().GetAttributeString('sbh_imbue', '');
+        return top(ctx).GetAttributeString('sbh_imbue', '');
       }) || '',
     );
     var list = raw ? raw.split('|') : [];

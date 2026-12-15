@@ -28,9 +28,18 @@ export async function draftScript(): Promise<string> {
     .join('\n');
   return cached;
 }
-export function namesScript(): string {
-  return readFileSync(join(ROOT, 'src', 'names', 'sb_helper_names.js'), 'utf8');
+async function plainScript(folder: string, file: string): Promise<string> {
+  const out = await build({
+    entryPoints: [join(ROOT, 'src', folder, file)],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    target: 'es2017',
+    charset: 'ascii',
+    legalComments: 'none',
+    logLevel: 'silent',
+  });
+  return out.outputFiles[0].text;
 }
-export function imbueScript(): string {
-  return readFileSync(join(ROOT, 'src', 'imbue', 'sb_helper_imbue.js'), 'utf8');
-}
+export const namesScript = (): Promise<string> => plainScript('names', 'sb_helper_names.js');
+export const imbueScript = (): Promise<string> => plainScript('imbue', 'sb_helper_imbue.js');

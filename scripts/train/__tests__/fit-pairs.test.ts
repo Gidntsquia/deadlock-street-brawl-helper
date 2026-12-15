@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fit } from '../fit.ts';
-import { chooseFit, fitX, holdOut, oldest, pairsOf, utilities, y1X, type XSet } from '../fit-pairs.ts';
+import { scoreSet } from '../../../src/draft/core/fit-table.ts';
+import { fitX, holdOut, pairsOf, type XSet } from '../fit-pairs.ts';
+import { scaledPairs, y1Of } from '../fit-tables.ts';
 
 const made = (n: number): XSet[] =>
   Array.from({ length: n }, (_, m) => {
@@ -20,20 +21,21 @@ test('a pair term needs its sets, and carries what the card alone cannot', () =>
   assert.equal(pairsOf(sets, 301).length, 0);
   const m = fitX(sets, { l2: 0.5, inputs: 1, pairs: true });
   assert.ok(m.converged);
-  assert.equal(y1X(m, sets), 100);
-  const u = utilities(m, sets[1]);
+  assert.equal(y1Of(m, sets), 100);
+  const { u } = scoreSet(m, sets[1].hero, sets[1].cards);
   assert.ok(u[1] > u[0]);
-  assert.equal(y1X(fitX(sets, { l2: 0.5, inputs: 1, pairs: false }), sets) <= 100, true);
+  const alone = scoreSet(fitX(sets, { l2: 0.5, inputs: 1, pairs: false }), sets[1].hero, sets[1].cards).u;
+  assert.ok(Math.abs(alone[0] - alone[1]) < 0.01);
 });
 
-test('without pair terms the fit is the refit scorer, and the penalty is chosen on the newest matches', () => {
+test('the newest fifth of the matches is held out, and a pair scale of 0 leaves the card terms alone', () => {
   const sets = made(500);
-  const plain = fitX(sets, { l2: 2, inputs: 0, pairs: false });
-  const old = fit(sets, 2, false);
-  assert.deepEqual([plain.card, plain.heroCard], [old.card, old.heroCard]);
   assert.deepEqual([holdOut(sets).old.length, holdOut(sets).hold.length], [400, 100]);
-  assert.equal(oldest(sets, 0.25).length, 125);
-  const c = chooseFit(sets, [0.5, 16], { inputs: 1, pairs: true }, 'made');
-  assert.equal(c.model.sets, 500);
-  assert.equal(c.holdSets, 100);
+  const m = fitX(sets, { l2: 0.5, inputs: 1, pairs: true });
+  const none = scaledPairs(m, 0);
+  assert.ok(Object.values(none.pair).every((v) => v === 0));
+  assert.deepEqual(none.card, m.card);
+  assert.equal(y1Of(none, sets), y1Of(fitX(sets, { l2: 0.5, inputs: 1, pairs: false }), sets));
+  const half = scaledPairs(m, 0.5);
+  for (const k of Object.keys(m.pair)) assert.ok(Math.abs(half.pair[k] - m.pair[k] / 2) < 0.006);
 });

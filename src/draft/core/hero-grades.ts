@@ -5,9 +5,9 @@ import { type AnyItem, draftable } from './items.ts';
 import { basesOf, movesOf } from './scoring.ts';
 import { type Fitted, ROW_KEYS, type RowKey } from './types.ts';
 
-export const HERO_GRADES = ['S', 'A', 'B', 'C', 'D'] as const;
+const HERO_GRADES = ['S', 'A', 'B', 'C', 'D'] as const;
 const HERO_GRADE_TENTHS = [1, 3, 7, 9];
-export function heroGradeAt(r: number, n: number): string {
+function heroGradeAt(r: number, n: number): string {
   let k = 0;
   while (k < HERO_GRADE_TENTHS.length && r > Math.round((HERO_GRADE_TENTHS[k] * n) / 10)) k++;
   return HERO_GRADES[k];

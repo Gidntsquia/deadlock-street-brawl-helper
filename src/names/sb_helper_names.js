@@ -1,3 +1,5 @@
+import { get, top } from '../shared/panel_walk.js';
+
 (function () {
   var ctx = $.GetContextPanel();
   var IDS = ['ModName', 'modNameToPurchase'];
@@ -5,25 +7,6 @@
   var wasVisible = false;
   var tipNow = '';
   var hiddenForAsk = false;
-  function get(fn) {
-    try {
-      var v = fn();
-      return v === undefined ? null : v;
-    } catch (e) {
-      return null;
-    }
-  }
-  function top() {
-    var p = ctx;
-    for (var i = 0; i < 40; i++) {
-      var up = get(function () {
-        return p.GetParent();
-      });
-      if (!up) break;
-      p = up;
-    }
-    return p;
-  }
   function shown() {
     for (var i = 0; i < IDS.length; i++) {
       var l = get(function () {
@@ -53,7 +36,7 @@
     var t = visible ? shown() : '';
     if (t && (t !== last || !wasVisible)) {
       last = t;
-      var root = top();
+      var root = top(ctx);
       var cur = String(
         get(function () {
           return root.GetAttributeString('sbh_names', '');
@@ -72,7 +55,7 @@
     }
     if (isTip && t !== tipNow) {
       tipNow = t;
-      var r2 = top();
+      var r2 = top(ctx);
       get(function () {
         r2.SetAttributeString('sbh_tip', t);
       });
@@ -80,7 +63,7 @@
     if (isTip) {
       var asking =
         get(function () {
-          return top().GetAttributeString('sbh_ask', '');
+          return top(ctx).GetAttributeString('sbh_ask', '');
         }) === '1';
       if (asking !== hiddenForAsk) {
         hiddenForAsk = asking;

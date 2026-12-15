@@ -72,12 +72,3 @@ export function orderPlan(rounds: number[], round: number, state: PipState[] | n
   }
   return plan;
 }
-
-export function pillsFor(pills: number[] | null, round: number): { ability: number; tier: number }[] {
-  const out: { ability: number; tier: number }[] = [];
-  if (!pills) return out;
-  pills.forEach((r, k) => {
-    if (r === round) out.push({ ability: Math.floor(k / 3), tier: (k % 3) + 1 });
-  });
-  return out;
-}

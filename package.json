@@ -14,7 +14,7 @@
     "log:watch": "tsx scripts/report/log-watch.ts",
     "install:direct": "tsx scripts/build/install.ts",
     "uninstall": "tsx scripts/build/uninstall.ts",
-    "check": "tsc --noEmit && tsc --noEmit -p tsconfig.src.json && npm run lint && npm run format && npm run tells && npm test",
+    "check": "tsc --noEmit && tsc --noEmit -p tsconfig.src.json && npm run lint && npm run format && npm run tells && npm run unused && npm run duplicates && npm test",
     "lint": "oxlint --deny-warnings",
     "format": "prettier --check .",
     "test": "tsx --test \"scripts/**/*.test.ts\" \"src/**/*.test.ts\"",
@@ -27,7 +27,9 @@
     "yardstick:sample": "tsx scripts/train/yardstick-sample.ts",
     "abilities": "tsx scripts/train/ability-orders.ts",
     "tells": "tsx scripts/check/tells.ts",
-    "golden": "tsx scripts/report/golden.ts"
+    "golden": "tsx scripts/report/golden.ts",
+    "unused": "knip",
+    "duplicates": "jscpd src scripts --min-tokens 70 --reporters console --silent --threshold 0 --ignore \"**/__tests__/**\""
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

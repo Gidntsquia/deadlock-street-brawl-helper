@@ -1,70 +1,10 @@
-import { cardsOf, FIT_INPUTS, type FitCard, type ItemInfo, roundFit, scoreSet } from '../../src/draft/core/fit-table.ts';
-import { type Fitted, ROW_KEYS } from '../../src/draft/core/types.ts';
-import { minimize } from './lbfgs.ts';
-import { readsOf, rng, type GameFacts, type Scorer, type SetRow } from './sets.ts';
+import type { ItemInfo } from '../../src/draft/core/fit-table.ts';
 
-export { cardsOf, scoreSet, utility, type FitCard, type ItemInfo } from '../../src/draft/core/fit-table.ts';
-
-export const L2_GRID = [0.1, 0.5, 2];
 export const HOLD_SHARE = 0.2;
 export const MAX_ITER = 5000;
-export const SHUFFLE_SEEDS = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
-
-const TIERS = [1, 2, 3, 4];
-const ROUNDS = [1, 2, 3, 4, 5];
-const REROLLS = [0, 1, 2];
-const ROW_LABEL: Record<(typeof ROW_KEYS)[number], string> = {
-  winLift: "the rule's win rate row",
-  pop: "the rule's pick rate row",
-  kit: "the rule's hero fit row",
-  counter: "the rule's row against the enemy team",
-  synergy: "the rule's row with your items",
-  tier: "the rule's item tier row",
-  active: "the rule's active items row",
-  upgrade: "the rule's upgrade row",
-  enhanced: "the rule's enhanced row",
-  dup: "the rule's duplicate row",
-  unbacked: "the rule's unbacked popularity row",
-  pair: "the rule's win lift with your items",
-  bonus: "the rule's bonus row",
-  fit: "the rule's build fit row",
-  beats: "the rule's enhanced beats row",
-};
-export const CONTEXT: string[] = [
-  ...ROW_KEYS.map((k) => ROW_LABEL[k]),
-  ...TIERS.flatMap((t) => ROUNDS.map((r) => `a tier ${t} card in round ${r}`)),
-  ...TIERS.flatMap((t) => REROLLS.map((k) => `a tier ${t} card with ${k === 2 ? '2 or more re-rolls' : k === 1 ? '1 re-roll' : 'no re-roll'} left`)),
-  'owned items in the card category',
-];
-if (CONTEXT.length !== FIT_INPUTS) throw new Error(`${CONTEXT.length} context names for ${FIT_INPUTS} inputs`);
-
-export interface FitSet {
-  m: number;
-  hero: number;
-  cards: FitCard[];
-  kept: number;
-}
-
 export function infoOf(items: { id: number; item_tier: number; item_slot_type: string }[]): ItemInfo {
   const m = new Map(items.map((i) => [i.id, { tier: i.item_tier, slot: i.item_slot_type }]));
   return (id) => m.get(id) ?? null;
-}
-
-export function fitSetOf(r: SetRow, g: GameFacts, ruled: Scorer, info: ItemInfo): FitSet | null {
-  if (r.kept === null) return null;
-  const reads = readsOf(r, g);
-  const c = reads ? ruled(reads) : null;
-  const cards = reads && c ? cardsOf(reads, c, info) : null;
-  const kept = r.cards.findIndex((x) => x.id === r.kept);
-  return cards && cards.length >= 2 && kept >= 0 ? { m: r.m, hero: r.hero, cards, kept } : null;
-}
-
-export interface Model extends Fitted {
-  l2: number;
-  context: string[];
-  sets: number;
-  iterations: number;
-  converged: boolean;
 }
 
 interface Spread {
@@ -136,99 +76,8 @@ export function logitLoss(x: Float64Array, g: Float64Array, { flat, nx, ow, l2 }
   return f;
 }
 
-export function fit(sets: FitSet[], l2: number, context = true, maxIter = MAX_ITER): Model {
-  const nx = context ? CONTEXT.length : 0;
-  const { mean, sd } = spreadOf(sets, nx);
-  const { hc, cd } = cardIndexes(sets);
-  const oc = hc.size;
-  const ow = oc + cd.size;
-  const flat = sets.map((s) => ({
-    kept: s.kept,
-    at: s.cards.map((c) => Int32Array.from([hc.get(`${s.hero}|${c.key}`) as number, oc + (cd.get(c.key) as number)])),
-    z: s.cards.map((c) => Float64Array.from({ length: nx }, (_, j) => (sd[j] > 0 ? (c.x[j] - mean[j]) / sd[j] : 0))),
-  }));
-  const fg = (x: Float64Array, g: Float64Array): number => logitLoss(x, g, { flat, nx, ow, l2 });
-  const r = minimize(fg, new Float64Array(ow + nx), { maxIter, gradTol: 1e-4, relTol: 1e-9 });
-  return roundFit({
-    l2,
-    context: CONTEXT.slice(0, nx),
-    mean,
-    sd,
-    w: Array.from(r.x.slice(ow)),
-    card: Object.fromEntries([...cd].map(([k, i]) => [k, r.x[oc + i]])),
-    heroCard: Object.fromEntries([...hc].map(([k, i]) => [k, r.x[i]])),
-    sets: sets.length,
-    iterations: r.iterations,
-    converged: r.converged,
-  });
-}
-
 export function tiedTop(u: number[]): number[] {
   const c = u.map((v) => Math.round(v * 100));
   const top = Math.max(...c);
   return c.flatMap((v, i) => (v === top ? [i] : []));
-}
-export function y1Of(m: Model, sets: FitSet[]): number {
-  let hit = 0;
-  for (const s of sets) if (tiedTop(scoreSet(m, s.hero, s.cards).u).includes(s.kept)) hit++;
-  return sets.length ? (100 * hit) / sets.length : 0;
-}
-
-export function shuffled(sets: FitSet[], seed = 11): FitSet[] {
-  const r = rng(seed);
-  return sets.map((s) => ({ ...s, kept: Math.floor(r() * s.cards.length) }));
-}
-
-interface FitTable {
-  made: string;
-  before: number;
-  matches: number;
-  newest: number;
-  sets: number;
-  tried: { l2: number; y1: number; perCard: number }[];
-  holdSets: number;
-  full: Model;
-  perCard: Model;
-  shuffles: Model[];
-}
-
-export function fitTable(sets: FitSet[], before: number, made: string, log: (s: string) => void = () => {}, seeds = SHUFFLE_SEEDS): FitTable {
-  const late = sets.find((s) => s.m >= before);
-  if (late) throw new Error(`match ${late.m} is not below the first Test match ${before}: the fit reads Fit matches only`);
-  const ms = [...new Set(sets.map((s) => s.m))].sort((a, b) => a - b);
-  const cut = ms[Math.round(ms.length * (1 - HOLD_SHARE))] ?? Infinity;
-  const old = sets.filter((s) => s.m < cut);
-  const hold = sets.filter((s) => s.m >= cut);
-  const tried = L2_GRID.map((l2) => {
-    const t = { l2, y1: y1Of(fit(old, l2, true), hold), perCard: y1Of(fit(old, l2, false), hold) };
-    log(`L2 ${l2}: Y1 on the newest ${hold.length} Fit sets ${t.y1.toFixed(1)} with context, ${t.perCard.toFixed(1)} per card`);
-    return t;
-  });
-  const best = (key: 'y1' | 'perCard'): number => tried.reduce((a, t) => (t[key] >= a[key] ? t : a)).l2;
-  const full = fit(sets, best('y1'), true);
-  const perCard = fit(sets, best('perCard'), false);
-  const shuffles = seeds.map((seed) => fit(shuffled(sets, seed), full.l2, true));
-  for (const [name, m] of [['context', full], ['per-card', perCard], ...shuffles.map((m, i) => [`shuffled (seed ${seeds[i]})`, m])] as [string, Model][]) {
-    log(`${name} fit: ${m.iterations} iterations, ${m.converged ? 'converged' : 'not converged'}`);
-    if (!m.converged) throw new Error(`the ${name} fit stopped at ${m.iterations} iterations before it converged`);
-  }
-  return {
-    made,
-    before,
-    matches: ms.length,
-    newest: ms[ms.length - 1] ?? 0,
-    sets: sets.length,
-    tried,
-    holdSets: hold.length,
-    full,
-    perCard,
-    shuffles,
-  };
-}
-
-export function topWeights(m: Model, n = 5): { name: string; w: number }[] {
-  return m.context
-    .map((name, j) => ({ name, w: m.sd[j] > 0 ? m.w[j] : 0 }))
-    .sort((a, b) => Math.abs(b.w) - Math.abs(a.w))
-    .slice(0, n);
 }

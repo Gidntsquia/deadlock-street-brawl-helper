@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DraftMatch } from '../replays/read-match.ts';
-import { type MarginBin, smallestNear, tieMarginOf } from '../fit-tables.ts';
+import { type MarginBin, sharesUnder, smallestNear, tieMarginOf } from '../fit-tables.ts';
 import { markWindow, metaPickOf } from '../qualifying-players.ts';
 import { FIRST_TEST, MIN_NEW_MATCHES, PATCH, windowsOf } from '../sets.ts';
 
 const match = (m: number, t: number): DraftMatch => ({ m, t, dur: 0, win: 0, tickRate: 64, tickAssumed: true, offset: 0, players: [] });
-const bin = (under: number, sets: number, share: number, se: number): MarginBin => ({ under, sets, share, se });
+const bin = (under: number, sets: number, top: number): MarginBin => ({ under, sets, top });
 
 test('the metadata: who qualifies in a window match (badge or win rate, and 10 earlier games on the hero) and the join on match and hero', () => {
   const win = [
@@ -68,11 +68,18 @@ test('the Fit window: matches from the patch on and below the first Test match; 
   assert.ok(!many.fresher.some((d) => d.m === fresh[0].m));
 });
 
-test('the tie margin: the widest margin whose every bin below it is within 2 SE of 50%, and never under the first', () => {
-  assert.equal(tieMarginOf([bin(0.1, 400, 49, 2.5), bin(0.2, 400, 54.9, 2.5), bin(0.3, 400, 55.1, 2.5), bin(0.4, 400, 50, 2.5)]), 0.2);
-  assert.equal(tieMarginOf([bin(0.1, 400, 60, 2.5), bin(0.2, 400, 50, 2.5)]), 0.1);
-  assert.equal(tieMarginOf([bin(0.1, 400, 51, 2.5), bin(0.2, 0, 50, 0), bin(0.3, 400, 50, 2.5)]), 0.1);
-  assert.equal(tieMarginOf([0.1, 0.2, 0.3, 0.4, 0.5].map((u) => bin(u, 100, 52, 5))), 0.5);
+test('the tie margin: the widest margin under which the top card is kept within 2 SE of half the time, and never under the first', () => {
+  assert.deepEqual(
+    sharesUnder([bin(0.1, 400, 200), bin(0.2, 400, 240)]).map((x) => [x.under, x.sets, Math.round(x.share)]),
+    [
+      [0.1, 400, 50],
+      [0.2, 800, 55],
+    ],
+  );
+  assert.equal(tieMarginOf([bin(0.1, 400, 196), bin(0.2, 400, 208), bin(0.3, 400, 260), bin(0.4, 400, 260)]), 0.2);
+  assert.equal(tieMarginOf([bin(0.1, 400, 240), bin(0.2, 400, 200)]), 0.1);
+  assert.equal(tieMarginOf([bin(0.1, 0, 0), bin(0.2, 100, 52)]), 0.2);
+  assert.equal(tieMarginOf([0.1, 0.2, 0.3, 0.4, 0.5].map((u) => bin(u, 100, 52))), 0.5);
 });
 
 test('the pair scale: the smallest tried one within the slack of the best', () => {

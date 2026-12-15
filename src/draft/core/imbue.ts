@@ -3,7 +3,7 @@ interface ImbueStat {
   matches: number;
   wins: number;
 }
-export const IMBUE_MIN_MATCHES = 200;
+const IMBUE_MIN_MATCHES = 200;
 
 export function suggestImbue(rows: ImbueStat[], nonUlt: boolean): number {
   const ok = rows.filter((r) => r.bar >= 1 && r.bar <= (nonUlt ? 3 : 4) && r.matches > 0);

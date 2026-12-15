@@ -1,7 +1,5 @@
 export type Token = number;
 export const abilityToken = (ability: number, tier: number): Token => -(ability * 3 + tier);
-export const tokenAbility = (t: Token): { ability: number; tier: number } | null =>
-  t < 0 && t >= -12 ? { ability: Math.floor((-t - 1) / 3), tier: ((-t - 1) % 3) + 1 } : null;
 
 interface HeroModel {
   q: string;
@@ -105,7 +103,7 @@ function stepGru(n: Net, x: number, h: Float32Array): Float32Array {
 }
 
 let lastLogits: { net: Net; key: string; out: { logits: Float32Array; index: Map<Token, number>; abilities: boolean } } | null = null;
-export function nextLogits(
+function nextLogits(
   file: ModelFile | null | undefined,
   hero: number,
   seq: Token[],

@@ -61,7 +61,7 @@ const patches: Record<string, Patch> = {
 for (const n of nameLayouts) patches[n] = { scripts: [NAMES] };
 patches[picker] = { scripts: [IMBUE] };
 
-const scripts: Record<string, string> = { [DRAFT]: await draftScript(), [NAMES]: namesScript(), [IMBUE]: imbueScript() };
+const scripts: Record<string, string> = { [DRAFT]: await draftScript(), [NAMES]: await namesScript(), [IMBUE]: await imbueScript() };
 const css = readFileSync(join(ROOT, 'src', 'layout', `${ADDON}.css`), 'utf8');
 for (const [name, js] of Object.entries(scripts)) {
   for (const bad of ['CitadelPurchaseModItem', 'CitadelShopModIconClickedInPurchasePanel', 'SetFocus'])

@@ -1,7 +1,17 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["scripts/*.ts", "scripts/train/*.ts", "src/draft/main.ts", "src/names/*.ts", "src/imbue/*.ts", "**/__tests__/*.test.ts"],
+  "entry": [
+    "scripts/build/*.ts",
+    "scripts/report/*.ts",
+    "scripts/check/*.ts",
+    "scripts/train/*.ts",
+    "scripts/train/replays/*.ts",
+    "src/draft/main.ts",
+    "**/__tests__/*.test.ts"
+  ],
   "project": ["scripts/**/*.ts", "src/**/*.ts"],
-  "paths": { "@app/*": ["vendor/app/*"] },
-  "ignore": ["vendor/**"]
+  "paths": {
+    "@app/*": ["vendor/app/*"]
+  },
+  "ignoreBinaries": ["sha256sum", "ffmpeg", "ffprobe"]
 }

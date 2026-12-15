@@ -1,16 +1,11 @@
 import { FIT_STEP, type ItemInfo, PAIRED_FIT_INPUTS, pairedCardsOf, roundFit } from '../../src/draft/core/fit-table.ts';
 import type { Fitted, Reads, Ruled } from '../../src/draft/core/types.ts';
 import { minimize } from './lbfgs.ts';
-import { cardIndexes, HOLD_SHARE, logitLoss, MAX_ITER, shuffled, spreadOf, tiedTop } from './fit.ts';
-import { cardKey, readsOf, type GameFacts, type Scorer, type SetRow } from './sets.ts';
+import { cardIndexes, HOLD_SHARE, logitLoss, MAX_ITER, spreadOf } from './fit.ts';
+import { readsOf, type GameFacts, type Scorer, type SetRow } from './sets.ts';
 
-export const WIDE_L2 = [0.1, 0.5, 2, 4, 8, 16];
 const MIN_PAIR_SETS = 200;
 export const MOD_INPUTS = PAIRED_FIT_INPUTS;
-export const ALL_INPUTS = MOD_INPUTS + 2;
-export const NEW_INPUT_NAMES = ["the card's tier above the best other card", 'the rule score above the best other card', 'game time in minutes', 'a rare card'];
-export const CURVE_SHARES = [0.25, 0.5, 1];
-
 interface XCard {
   key: string;
   x: number[];
@@ -104,72 +99,8 @@ export function fitX(sets: XSet[], o: Options): XModel {
   });
 }
 
-export function utilities(m: XModel, s: XSet): number[] {
-  return s.cards.map((c) => {
-    let u = (m.heroCard[`${s.hero}|${c.key}`] ?? 0) + (m.card[c.key] ?? 0);
-    for (const k of c.pairs) u += m.pair[k] ?? 0;
-    for (let j = 0; j < m.w.length; j++) if (m.sd[j] > 0) u += (m.w[j] * (c.x[j] - m.mean[j])) / m.sd[j];
-    return u;
-  });
-}
-export const y1X = (m: XModel, sets: XSet[]): number =>
-  sets.length ? (100 * sets.filter((s) => tiedTop(utilities(m, s)).includes(s.kept)).length) / sets.length : 0;
-
 export function holdOut(sets: XSet[], share = HOLD_SHARE): { old: XSet[]; hold: XSet[] } {
   const ms = [...new Set(sets.map((s) => s.m))].sort((a, b) => a - b);
   const cut = ms[Math.round(ms.length * (1 - share))] ?? Infinity;
   return { old: sets.filter((s) => s.m < cut), hold: sets.filter((s) => s.m >= cut) };
-}
-interface Chosen {
-  model: XModel;
-  tried: { l2: number; y1: number }[];
-  holdSets: number;
-}
-export function chooseFit(sets: XSet[], grid: number[], o: Omit<Options, 'l2'>, name: string, log: (s: string) => void = () => {}): Chosen {
-  const { old, hold } = holdOut(sets);
-  const tried = grid.map((l2) => {
-    const t = { l2, y1: y1X(fitX(old, { ...o, l2 }), hold) };
-    log(`${name}: L2 ${l2}: Y1 on the newest ${hold.length} Fit sets ${t.y1.toFixed(2)}`);
-    return t;
-  });
-  const model = fitX(sets, { ...o, l2: tried.reduce((a, t) => (t.y1 >= a.y1 ? t : a)).l2 });
-  log(
-    `${name} fit: L2 ${model.l2}, ${Object.keys(model.pair).length} pair terms, ${model.iterations} iterations, ${model.converged ? 'converged' : 'not converged'}`,
-  );
-  if (!model.converged) throw new Error(`the ${name} fit stopped at ${model.iterations} iterations before it converged`);
-  return { model, tried, holdSets: hold.length };
-}
-
-export function oldest(sets: XSet[], share: number): XSet[] {
-  const ms = [...new Set(sets.map((s) => s.m))].sort((a, b) => a - b);
-  const last = ms[Math.round(ms.length * share) - 1] ?? -Infinity;
-  return sets.filter((s) => s.m <= last);
-}
-
-export function shuffledX(sets: XSet[], seed: number): XSet[] {
-  return shuffled(sets as never, seed) as unknown as XSet[];
-}
-
-export const setKey = (r: SetRow): string => `${r.m}|${r.p}|${r.round}|${r.choice}|${r.cards.map(cardKey).join(',')}|${r.kept}`;
-
-export function treesInput(parts: Record<string, { key: string; s: XSet }[]>, fit: XSet[]): unknown {
-  const pairs = pairsOf(fit);
-  const pid = new Map(pairs.map((k, i) => [k, i]));
-  const cards = [...new Set(fit.flatMap((s) => s.cards.map((c) => c.key)))].sort();
-  const cid = new Map(cards.map((k, i) => [k, i]));
-  return {
-    inputs: MOD_INPUTS,
-    pairs: pairs.length,
-    parts: Object.fromEntries(
-      Object.entries(parts).map(([name, list]) => [
-        name,
-        list.map(({ key, s }) => ({
-          k: key,
-          h: s.hero,
-          y: s.kept,
-          c: s.cards.map((c) => [cid.get(c.key) ?? -1, c.pairs.map((p) => pid.get(p)).filter((i) => i !== undefined), c.x.slice(0, MOD_INPUTS)]),
-        })),
-      ]),
-    ),
-  };
 }
