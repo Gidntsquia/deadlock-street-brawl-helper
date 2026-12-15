@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type { Call, Reads } from '../../src/draft/core/types.ts';
 import { ROOT, etStamp } from '../paths.ts';
 import { firstCard, hitOf, type Hit } from './yardstick.ts';
-import { fromWorkers, partOf, servePart, workerCount } from './workers.ts';
+import { fromWorkers, runScript, servePart, workerCount } from './workers.ts';
 import { DRAFTS, FRESH, gameFactsOf, readDrafts, readsOf, rng, rowsOf, splitAt, type GameFacts, type SetRow } from './sets.ts';
 import type { DraftMatch } from './replays/read-match.ts';
 
@@ -107,10 +107,4 @@ export function readYardstick(file = YARDSTICK): Yardstick | null {
   return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Yardstick) : null;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const at = partOf(process.argv.slice(2));
-  (at ? workPart(at) : main()).catch((e: unknown) => {
-    console.error(e);
-    process.exit(1);
-  });
-}
+runScript(import.meta.url, workPart, main);

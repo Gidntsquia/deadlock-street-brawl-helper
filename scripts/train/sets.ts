@@ -170,28 +170,20 @@ export function gameFactsOf(full: FullData): GameFacts {
 
 export const NEW = join(ROOT, 'build', 'train', 'drafts-new.jsonl.gz');
 export const PATCH = Date.UTC(2026, 10, 30, 15, 23) / 1000;
-export const MIN_NEW_MATCHES = 300;
-const NEW_TEST_SHARE = 0.2;
 export interface Windows {
   fit: DraftMatch[];
   frozen: DraftMatch[];
   fresh: DraftMatch[];
-  fresher: DraftMatch[];
   newTest: DraftMatch[];
-  withNew: boolean;
 }
+export const fitOf = (old: DraftMatch[]): DraftMatch[] => old.filter((d) => d.m < FIRST_TEST && d.t >= PATCH);
 export function windowsOf(old: DraftMatch[], fresh: DraftMatch[], late: DraftMatch[]): Windows {
   const held = new Set([...old, ...fresh].map((d) => d.m));
-  const fresher = late.filter((d) => !held.has(d.m)).sort((a, b) => a.m - b.m);
-  const withNew = fresher.length >= MIN_NEW_MATCHES;
-  const cut = withNew ? Math.round(fresher.length * (1 - NEW_TEST_SHARE)) : 0;
   return {
-    fit: [...old.filter((d) => d.m < FIRST_TEST && d.t >= PATCH), ...fresher.slice(0, cut)],
+    fit: fitOf(old),
     frozen: old.filter((d) => d.m >= FIRST_TEST),
     fresh,
-    fresher,
-    newTest: fresher.slice(cut),
-    withNew,
+    newTest: late.filter((d) => !held.has(d.m)).sort((a, b) => a.m - b.m),
   };
 }
 export const readWindows = (): Windows => windowsOf(readDrafts(), readDrafts(FRESH), readDrafts(NEW));

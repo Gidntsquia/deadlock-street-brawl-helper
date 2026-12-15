@@ -1,22 +1,10 @@
-import { FIT_STEP, type ItemInfo, PAIRED_FIT_INPUTS, pairedCardsOf, roundFit } from '../../src/draft/core/fit-table.ts';
-import type { Fitted, Reads, Ruled } from '../../src/draft/core/types.ts';
+import { FIT_STEP, roundFit } from '../../src/draft/core/fit-table.ts';
+import type { Fitted } from '../../src/draft/core/types.ts';
 import { minimize } from './lbfgs.ts';
 import { cardIndexes, HOLD_SHARE, logitLoss, MAX_ITER, spreadOf } from './fit.ts';
-import { readsOf, type GameFacts, type Scorer, type SetRow } from './sets.ts';
+import type { XSet } from './fit-sets.ts';
 
 const MIN_PAIR_SETS = 200;
-export const MOD_INPUTS = PAIRED_FIT_INPUTS;
-interface XCard {
-  key: string;
-  x: number[];
-  pairs: string[];
-}
-export interface XSet {
-  m: number;
-  hero: number;
-  cards: XCard[];
-  kept: number;
-}
 export interface XModel extends Fitted {
   pair: Record<string, number>;
   l2: number;
@@ -24,28 +12,6 @@ export interface XModel extends Fitted {
   iterations: number;
   converged: boolean;
 }
-
-function xCards(reads: Reads, c: Ruled, info: ItemInfo, min = 0, rare: boolean[] = []): XCard[] | null {
-  const base = pairedCardsOf(reads, c, info);
-  return base ? base.map((card, i) => ({ key: card.key, x: [...card.x, min, rare[i] ? 1 : 0], pairs: card.pairs as string[] })) : null;
-}
-
-export function xSetOf(r: SetRow, g: GameFacts, ruled: Scorer, info: ItemInfo, call?: Ruled | null): XSet | null {
-  const reads = readsOf(r, g);
-  const c = reads ? (call ?? ruled(reads)) : null;
-  const cards =
-    reads && c
-      ? xCards(
-          reads,
-          c,
-          info,
-          r.min,
-          r.cards.map((x) => !!x.rare),
-        )
-      : null;
-  return cards ? { m: r.m, hero: r.hero, cards, kept: r.kept === null ? -1 : r.cards.findIndex((x) => x.id === r.kept) } : null;
-}
-export const trainable = (sets: XSet[]): XSet[] => sets.filter((s) => s.kept >= 0 && s.cards.length >= 2);
 
 export function pairsOf(sets: XSet[], min = MIN_PAIR_SETS): string[] {
   const n = new Map<string, number>();

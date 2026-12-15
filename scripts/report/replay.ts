@@ -42,9 +42,9 @@ function sideOf(reads: Reads): { input: NonNullable<ReturnType<typeof fullInput>
   if (fitted === undefined) fitted = s.fitted ? unpackFit(s.fitted) : null;
   return { input, grades: gradesOf(f.tiers, input.items), extras: { model, fitted } };
 }
-export function replayCall(reads: Reads): Call | null {
+export function replayCall(reads: Reads, table?: Fitted): Call | null {
   const s = sideOf(reads);
-  return s && callFor(s.input, s.grades, reads, s.extras);
+  return s && callFor(s.input, s.grades, reads, table ? { ...s.extras, fitted: table } : s.extras);
 }
 export function replayRule(reads: Reads): Ruled | null {
   const s = sideOf(reads);

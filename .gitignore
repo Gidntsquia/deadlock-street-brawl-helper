@@ -8,3 +8,5 @@ node_modules/
 /logs/
 /REPORT.md
 __pycache__/
+
+plans/

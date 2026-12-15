@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { scoreSet } from '../../../src/draft/core/fit-table.ts';
-import { fitX, holdOut, pairsOf, type XSet } from '../fit-pairs.ts';
+import { fitX, holdOut, pairsOf } from '../fit-pairs.ts';
+import type { XSet } from '../fit-sets.ts';
 import { scaledPairs, y1Of } from '../fit-tables.ts';
 
 const made = (n: number): XSet[] =>

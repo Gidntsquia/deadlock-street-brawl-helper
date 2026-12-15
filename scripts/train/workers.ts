@@ -1,5 +1,6 @@
 import { fork } from 'node:child_process';
 import { availableParallelism } from 'node:os';
+import { fileURLToPath } from 'node:url';
 
 export const PART = '--part';
 
@@ -8,7 +9,7 @@ export function workerCount(): number {
   return Number.isInteger(n) && n > 0 ? n : 0;
 }
 
-export function partOf(args: string[]): { part: number; of: number } | null {
+function partOf(args: string[]): { part: number; of: number } | null {
   return args[0] === PART ? { part: Number(args[1]), of: Number(args[2]) } : null;
 }
 
@@ -39,5 +40,15 @@ export function fromWorkers<T>(script: string, n: number, count: number): Promis
         else if (!--left) resolve(out);
       });
     }
+  });
+}
+
+type Part = { part: number; of: number };
+export function runScript(url: string, work: (at: Part) => Promise<void>, main: (args: string[]) => Promise<void>): void {
+  if (process.argv[1] !== fileURLToPath(url)) return;
+  const at = partOf(process.argv.slice(2));
+  (at ? work(at) : main(process.argv.slice(2))).catch((e: unknown) => {
+    console.error(e);
+    process.exit(1);
   });
 }

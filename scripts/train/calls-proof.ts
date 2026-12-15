@@ -13,7 +13,7 @@ import type { FitFile } from './fit-tables.ts';
 import { proofText, type Before, type LoggedDraft, type LogReplay, type Proof, type WindowRates } from './proof-text.ts';
 import { calibration, hitOfPacked, rerollAgreement, sampleOf, SLICES, type Packed, type ProofSet } from './proof-stats.ts';
 import { gameFactsOf, readWindows, readsOf, rowsOf, type GameFacts, type SetRow } from './sets.ts';
-import { fromWorkers, partOf, servePart, workerCount } from './workers.ts';
+import { fromWorkers, runScript, servePart, workerCount } from './workers.ts';
 import { scored } from './yardstick-full.ts';
 import { firstCard } from './yardstick.ts';
 
@@ -225,10 +225,4 @@ async function workPart(at: { part: number; of: number }): Promise<void> {
   });
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const at = partOf(process.argv.slice(2));
-  (at ? workPart(at) : main(process.argv.slice(2))).catch((e: unknown) => {
-    console.error(e);
-    process.exit(1);
-  });
-}
+runScript(import.meta.url, workPart, main);

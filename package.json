@@ -22,6 +22,7 @@
     "drafts:read": "tsx scripts/train/replays/rebuild.ts",
     "qualifying:meta": "tsx scripts/train/qualifying-players.ts",
     "qualifying": "tsx scripts/train/fit-tables.ts",
+    "loop:score": "tsx scripts/train/loop-score.ts",
     "calls:proof": "tsx scripts/train/calls-proof.ts",
     "yardstick": "tsx scripts/train/yardstick.ts",
     "yardstick:full": "tsx scripts/train/yardstick-full.ts",

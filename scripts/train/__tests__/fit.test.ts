@@ -4,7 +4,8 @@ import { packFit, PAIRED_FIT_INPUTS, pairedCardsOf, scoreSet, unpackFit } from '
 import { type Fitted, type Reads, ROW_KEYS, type Ruled, type RuledPlate } from '../../../src/draft/core/types.ts';
 import { cardsOf, FIT_INPUTS, type FitCard, type ItemInfo } from '../../../src/draft/core/fit-table.ts';
 import { tiedTop } from '../fit.ts';
-import { fitX, trainable, xSetOf, type XSet } from '../fit-pairs.ts';
+import { fitX } from '../fit-pairs.ts';
+import { trainable, xSetOf, type XSet } from '../fit-sets.ts';
 import { y1Of } from '../fit-tables.ts';
 import { rng, type GameFacts, type SetRow } from '../sets.ts';
 
