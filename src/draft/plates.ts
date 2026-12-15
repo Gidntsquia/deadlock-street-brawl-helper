@@ -1,26 +1,18 @@
-// The mod's own panels over the draft (draft.xml): a plate above each card, the veil and glow on the cards, the
-// re-roll plate, the line under the cards and the hover box. Nothing is added to the game's panels.
 import { imbueText, missingPanels, plateCells, platesTouch, plateWidth, rerollLines, tipLines } from './display.ts';
 import { cardPanels, TYPE_CLASS } from './hud.ts';
 import { absPos, type Box, ctx, cursor, find, has, hoverStyle, place, relPos, round1, say, setClass, setText, tryGet } from './panel.ts';
 import { state } from './state.ts';
 
-/** Layout px of the three cards at 1920x1080, used until the game has sized them. */
 const CARD_BOX = [
   { x: 334, y: 475, w: 400, h: 400 },
   { x: 760, y: 229, w: 400, h: 400 },
   { x: 1186, y: 475, w: 400, h: 400 },
 ];
-/** The card's circle inside its 400 px box: 350 px across, centred (measured on a recording). */
 const CIRCLE = 0.875;
 const PLATE_H = 40;
-/** The re-roll plate is taller than a card's: players missed the call at card height. */
 const REROLL_H = 48;
-/** The widest a plate's slot may be; slots as wide as 800 px lay over each other and no plate got a hover. */
 const SLOT_W = 800;
-/** The hover slot of the RE-ROLL THIS SET plate (the cards are 1 to 3). */
 const REROLL_SLOT = 4;
-/** Height of one hover box row in layout px (18 px text). */
 const ROW_H = 26;
 
 const three = (id: string): (Panel | null)[] => [1, 2, 3].map((i) => find(ctx, `${id}${i}`));
@@ -45,10 +37,6 @@ export const ui = {
   tip: find(ctx, 'SbhTip'),
   tipRows: counted('SbhTipRow', 15),
 };
-/**
- * Panels of the mod the layout did not give it (a game update that renamed the draft panel, a broken install). With
- * any missing nothing is drawn: the call is still worked out and logged.
- */
 export const lostPanels = missingPanels(ui);
 
 export function hideAll(): void {
@@ -75,7 +63,6 @@ function cardBox(cards: Panel[], i: number): Box {
 }
 const tipHeight = (rows: number): number => ROW_H * Math.min(ui.tipRows.length, rows) + 12;
 
-/** Puts the shown call's panels where the cards and the re-roll button are now. */
 export function layout(cards: Panel[]): void {
   const shown = state.draft.shown;
   if (!shown) return;
@@ -87,7 +74,6 @@ export function layout(cards: Panel[]): void {
     const d = Math.round(b.w * CIRCLE);
     const cx = b.x + (b.w - d) / 2 - o.x;
     const cy = b.y + (b.h - d) / 2 - o.y;
-    // the slot is as wide as the distance between cards: wide enough for an imbue cell, never over a neighbour's slot
     const sw = Math.max(b.w, Math.min(SLOT_W, pitch));
     place(ui.slot[i], { x: b.x - o.x - Math.round((sw - b.w) / 2), y: Math.round(cy - PLATE_H - 6), w: sw, h: PLATE_H });
     place(ui.veil[i], { x: Math.round(cx), y: Math.round(cy), w: d, h: d });
@@ -103,7 +89,6 @@ export function layout(cards: Panel[]): void {
     place(ui.rerollSlot, { x: Math.round(btn.x + btn.w / 2 - 200 - o.x), y: btn.y - REROLL_H - 12 - o.y, w: 400, h: REROLL_H });
     place(ui.rerollGlow, { x: btn.x - o.x, y: btn.y - o.y, w: btn.w, h: btn.h });
     bottom = Math.max(bottom, btn.y + btn.h - o.y);
-    // the re-roll plate's box sits to the plate's right, its foot level with the plate's
     if (state.tip.hovered === REROLL_SLOT) {
       const pl = relPos(ui.rerollPlate);
       const h = tipHeight(rerollLines(shown.call).length);
@@ -111,7 +96,6 @@ export function layout(cards: Panel[]): void {
       place(ui.tip, { x: Math.round(right + 10), y: btn.y - 12 - o.y - h, w: state.tip.width, h });
     }
   }
-  // the re-roll call shows with the third card, like the plates
   const rr = !!shown.call && shown.call.reroll && !!btn && shown.revealed.every(Boolean);
   setClass(ui.rerollSlot, 'SbhOn', rr);
   setClass(ui.rerollGlow, 'SbhOn', rr);
@@ -119,7 +103,6 @@ export function layout(cards: Panel[]): void {
   place(ui.line, { x: 0, y: bottom + 8, w: Math.max(1920, o.x), h: 40 });
 }
 
-/** Each card's plate, ring and veil come when that card's reveal ends, and ease in (sb_helper.css). */
 function drawPlate(cards: Panel[], i: number, short: boolean): void {
   const shown = state.draft.shown;
   const p = shown?.call ? shown.call.plates[i] : null;
@@ -139,14 +122,12 @@ function drawPlate(cards: Panel[], i: number, short: boolean): void {
   setText(ui.score[i], cell.score);
   setText(ui.enh[i], cell.enh);
   setClass(ui.enh[i], 'SbhOn', p.enhanced && p.score !== null);
-  // a card with a bonus item: what the bonus adds net of the owned item the card uses up (the hover box names both)
   setText(ui.bon[i], cell.bon);
   setClass(ui.bon[i], 'SbhOn', p.bonus !== null && p.score !== null);
   setClass(ui.plate[i], 'SbhTake', p.look === 'take');
   setClass(ui.plate[i], 'SbhDim', p.look === 'other');
   setClass(ui.veil[i], 'SbhOn', p.look === 'other');
   setClass(ui.glow[i], 'SbhOn', p.look === 'take');
-  // the glow and the take plate wear the card's own category colour
   for (const [c] of TYPE_CLASS) {
     setClass(ui.glow[i], `Sbh${c}`, has(cards[i], c));
     setClass(ui.plate[i], `Sbh${c}`, has(cards[i], c));
@@ -157,7 +138,6 @@ export function draw(cards: Panel[]): void {
   if (!shown) return;
   if (lostPanels.length) return hideAll();
   const call = shown.call;
-  // the imbue cell drops the ability name when two plates would touch
   const cells = [0, 1, 2].map((i) => {
     const p = call ? call.plates[i] : null;
     const im = shown.imbue[i];
@@ -182,13 +162,11 @@ function showTip(slot: number, via = 'event'): void {
   if (!shown || !ui.tip) return;
   const re = slot === REROLL_SLOT;
   const p = shown.call && !re ? shown.call.plates[slot - 1] : null;
-  // the re-roll plate's box only while the plate is up, which is only on a called re-roll
   const lines = re ? (has(ui.rerollSlot, 'SbhOn') ? rerollLines(shown.call) : []) : p ? tipLines(p) : [];
   if (!lines.length) return;
   state.tip.hovered = slot;
   state.tip.via = via;
   const rows = lines.slice(0, ui.tipRows.length);
-  // wide enough for its longest row: the bonus rows are longer than the 300 px the other rows fit in
   state.tip.width = Math.min(640, Math.max(300, Math.round(26 + 9.5 * Math.max(...rows.map((x) => x.length)))));
   ui.tipRows.forEach((l, k) => {
     setText(l, rows[k] ?? '');
@@ -215,10 +193,6 @@ function hideTip(slot: number): void {
   setClass(ui.tip, 'SbhOn', false);
 }
 const inside = (c: [number, number], b: Box | null): boolean => !!b && c[0] >= b.x && c[0] < b.x + b.w && c[1] >= b.y && c[1] < b.y + b.h;
-/**
- * The box does not depend on the plate's mouse events alone (in some matches none fired): each tick the plates are
- * also asked for their hover style, and the mouse position, where the game gives one, is tested against their boxes.
- */
 export function pollHover(): void {
   const shown = state.draft.shown;
   if (!shown || !shown.call) return;
@@ -241,7 +215,6 @@ export function pollHover(): void {
     if (state.tip.hovered !== want) showTip(want, via);
   } else if (state.tip.hovered && state.tip.via !== 'event') hideTip(state.tip.hovered);
 }
-/** Where the plates, their slots and the cards are on screen (the report counts the plates placed), logged once per draft 300 ms after the plates are drawn. */
 export function logPlates(cards: Panel[]): void {
   state.draft.plateLogAt = 0;
   const shown = state.draft.shown;
@@ -259,7 +232,6 @@ export function logPlates(cards: Panel[]): void {
     })),
   });
 }
-/** Mouse events on the mod's own plates only (the cards' three and the re-roll plate): no listener on a game panel. */
 export function listenToPlates(): void {
   [...ui.plate, ui.rerollPlate].forEach((p, i) => {
     if (!p) return;

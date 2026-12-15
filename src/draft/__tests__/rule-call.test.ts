@@ -1,4 +1,3 @@
-// The win term under the hero's average, shrunk rates, close calls, and what the log lines carry.
 import { callForAs } from '../../../scripts/old-rules.ts';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -17,10 +16,8 @@ import { inputFor, tierData } from '../data.ts';
 
 const full = fullData();
 const slim = slimData(full);
-/** What the game hands the call: the build-fit model and the item pictures. */
 const opts = { model: slim.model };
 
-/** Draft 16 of logs/console-2026-12-08-2328.log as the mod read it when the set opened (Solomon, round 5, choice 2). */
 const SOLOMON_DRAFT: Reads = {
   hero: 85,
   enemies: [11, 69, 78, 66],
@@ -44,7 +41,6 @@ const LOG = 'logs/console-2026-12-08-2328.log';
 test('draft 16 of the Solomon match: enhanced Vampiric Burst ends below Witchmail, as the player judged it', () => {
   let reads = SOLOMON_DRAFT;
   if (existsSync(LOG)) {
-    // the saved log itself, where it is kept (logs/ is not committed): the same reads
     const c = choicesOf(parseLog(readFileSync(LOG, 'utf8')), LOG).find((x) => x.draft === 16)!;
     assert.deepEqual({ ...c.reads, cards: c.reads.cards.map((x) => ({ name: x.name, enhanced: x.enhanced })) }, SOLOMON_DRAFT);
     assert.equal(c.did, 're-roll');
@@ -55,7 +51,6 @@ test('draft 16 of the Solomon match: enhanced Vampiric Burst ends below Witchmai
   const was = callForAs(6, input, grades, reads, opts);
   assert.equal(was.call, 'take Vampiric Burst');
   const now = callForAs(7, input, grades, reads, opts);
-  // the rule takes 0.3 points per point of win rate under the average: Vampiric Burst stays under Witchmail
   const v58 = callFor(input, grades, reads, opts);
   assert.ok((v58.plates[2].score as number) < (v58.plates[1].score as number), v58.plates.map((p) => p.score).join(' '));
   assert.ok(
@@ -66,12 +61,10 @@ test('draft 16 of the Solomon match: enhanced Vampiric Burst ends below Witchmai
   assert.ok(burst < witch, `Vampiric Burst ${burst}, Witchmail ${witch}`);
   assert.ok(siphon < burst);
   assert.notEqual(now.call, 'take Vampiric Burst');
-  // the row that says why, and the matches it rests on
   const rows = now.plates[2].rows;
   const at = rows.findIndex((r) => /^Wins below Solomon average −0\.\d\d$/.test(r));
   assert.ok(at >= 0, rows.join(' | '));
   assert.match(rows[at + 1], /^\d+ matches on Solomon$/);
-  // shrunk toward the hero's mean and the item's all-hero rate, the rate sits between the raw rate and the mean
   const t = winTable(input);
   const vb = t.rows.get(itemByName(input.items, 'Vampiric Burst')!.id)!;
   assert.ok(vb.wins / vb.matches < vb.rate && vb.rate < t.mean, `${vb.wins / vb.matches} ${vb.rate} ${t.mean}`);
@@ -79,7 +72,6 @@ test('draft 16 of the Solomon match: enhanced Vampiric Burst ends below Witchmai
   assert.ok(Math.abs(vb.below - (vb.rate - t.mean) * 10) < 1e-12);
 });
 
-/** A hero the data does not have: a real hero's kit under another name and id, with the tier-4 win rates set by the test. */
 function madeUp(rates: (k: number, mean: number) => number | null): { input: BrawlInput; names: string[]; mean: number } {
   const real = fullInput(full, 13)!;
   const mean = winTable(real).mean;
@@ -117,7 +109,6 @@ test('no hero or item is named in the rule: on a made-up hero a tier-4 card 6 po
   for (let low = 0; low < 3; low++) {
     const { input, names } = madeUp((k, mean) => (k === low ? mean - 0.06 : mean + 0.002));
     const c = callForAs(7, input, gradesOf(full.tiers, input.items), draftOf(names));
-    // the same card, at 0.3 points per point of win rate (three times the earlier weight)
     const ruled = callFor(input, gradesOf(full.tiers, input.items), draftOf(names));
     const s58 = ruled.plates.map((p) => p.score as number);
     assert.ok(s58[low] < Math.min(...s58.filter((_, k) => k !== low)), `${names[low]} ${s58.join(' ')}`);
@@ -129,10 +120,8 @@ test('no hero or item is named in the rule: on a made-up hero a tier-4 card 6 po
     assert.ok(s[low] < Math.min(...others), `${names[low]} ${s.join(' ')}`);
     const row = c.plates[low].rows.find((r) => r.startsWith('Wins below Madeup average'))!;
     assert.ok(row, c.plates[low].rows.join(' | '));
-    // 3000 matches against a prior of 500: 6 points shrink to a little over 5, at 10 score points per point of win rate
     const v = Number(row.replace('−', '-').split(' ').pop());
     assert.ok(v <= -0.48 && v >= -0.56, row);
-    // the same card at the tier's average: the row is the plain win-rate row and it is no longer last
     const even = madeUp((_, mean) => mean + 0.002);
     const e = callForAs(7, even.input, gradesOf(full.tiers, even.input.items), draftOf(names));
     assert.ok(!e.plates[low].rows.some((r) => r.startsWith('Wins below')));
@@ -142,9 +131,6 @@ test('no hero or item is named in the rule: on a made-up hero a tier-4 card 6 po
 });
 
 test('two cards 0.05 apart with no re-roll are both marked, each names the other, and the third dims', () => {
-  // under the earlier rules, where a point of win rate under the mean is 10 score points in 100 (the later rules mark close calls the same way)
-  // the first two cards sit under the hero's mean, where a point of win rate is a set number of score points: the
-  // lower card's rate is stepped until the two scores are `gap` hundredths apart
   const at = (gap: number) => {
     let low = 0.04;
     let lo = 1;
@@ -174,18 +160,14 @@ test('two cards 0.05 apart with no re-roll are both marked, each names the other
   assert.ok(tied.c.plates[tied.hi].notes.includes(`Close call with ${tied.names[tied.lo]}`));
   assert.ok(tied.c.plates[tied.lo].notes.includes(`Close call with ${tied.names[tied.hi]}`));
   assert.ok(!tied.c.plates[2].notes.some((n) => n.startsWith('Close call')));
-  // the log line names the other card
   assert.equal(draftLog(tied.c).tie, tied.names[tied.lo]);
-  // an earlier build marked one card
   const was = callForAs(6, tied.input, tied.g, draftOf(tied.names));
   assert.equal(was.tie, 0);
   assert.equal(was.plates.filter((p) => p.look === 'take').length, 1);
-  // further apart than 0.10: one card
   const apart = at(15);
   assert.equal(apart.c.tie, 0);
   assert.equal(apart.c.plates.filter((p) => p.look === 'take').length, 1);
   assert.ok(!apart.c.plates.some((p) => p.notes.some((n) => n.startsWith('Close call'))));
-  // a re-roll call marks no card at all
   const rr = callForAs(7, inputFor(slim, 85)!, gradesOf(tierData(slim), inputFor(slim, 85)!.items), {
     ...SOLOMON_DRAFT,
     cards: SOLOMON_DRAFT.cards.map((x) => ({ ...x, enhanced: false })),
@@ -208,10 +190,8 @@ test('the draft line carries every row of every card, the re-roll chance, gain a
   assert.equal(typeof line.hold, 'number');
   assert.deepEqual([line.gain, line.hold], [c.gain, c.hold]);
   assert.equal(line.chance, c.chance);
-  // the rule the three numbers feed: a re-roll only when over half of re-rolls beat the best card and the gain beats the hold value
   assert.equal(typeof c.chance, 'number');
   assert.equal(c.reroll, (c.chance as number) > 0.5 && (c.gain as number) > (c.hold as number));
-  // no re-roll left: no gain to log
   const none = draftLog(callFor(input, gradesOf(tierData(slim), input.items), { ...SOLOMON_DRAFT, rerolls: 0 }));
   assert.ok(!('gain' in JSON.parse(JSON.stringify(none))));
   assert.deepEqual(draftLog(null), {});
@@ -240,11 +220,9 @@ test('the report replays a log under both builds: a pick, a re-roll, and either 
   const log = [
     line('start', { version: '0.5.6' }),
     d(16, set16),
-    // the redraw after the button was pressed shows one re-roll fewer: the set keeps the count it opened with
     d(16, set16, { redraw: true, rerolls: 0 }),
     d(17, ['Siphon Bullets', 'Witchmail', 'Leech'], { rerolls: 0 }),
     line('pick', { draft: 17, name: 'Witchmail', slot: 2 }),
-    // a set with no pick and no re-roll after it has no known outcome
     d(18, ['Leech', 'Witchmail', 'Colossus'], { round: 6, choice: 1 }),
   ].join('\n');
   const all = choicesOf(parseLog(log), 'console-test.log');
@@ -257,7 +235,6 @@ test('the report replays a log under both builds: a pick, a re-roll, and either 
   );
   const p = asPlayed(all, callAs);
   assert.equal(p.choices, 2);
-  // draft 16: an earlier build called Vampiric Burst, this build does not; the player re-rolled
   const m = p.moved.find((x) => x.c.draft === 16)!;
   assert.equal(m.a.call, 'take Vampiric Burst');
   assert.notEqual(m.b.call, 'take Vampiric Burst');
@@ -268,7 +245,6 @@ test('the report replays a log under both builds: a pick, a re-roll, and either 
   assert.match(one, /The player did: re-roll/);
   assert.match(one, /Wins below Solomon average/);
   assert.ok(!/[!—→·]/.test(md + one));
-  // a close call: a pick of either card follows it, the third card does not
   const tie = { ...m.b, call: 'take Witchmail', take: 2, tie: 3, reroll: false };
   assert.equal(callText(tie), 'take Witchmail or Vampiric Burst');
   assert.ok(followed(tie, 'take Witchmail') && followed(tie, 'take Vampiric Burst'));

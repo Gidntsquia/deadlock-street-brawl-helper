@@ -1,5 +1,3 @@
-// Direct install, for when the Mod Manager's Add Local Mod is not used: copies the built vpk to
-// game\citadel\addons\pak06_dir.vpk. Adds that one file and touches nothing else.
 import { copyFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { ADDONS, BUILD, INSTALL_NAME, addonState, diffStates, sha256 } from './lib.ts';

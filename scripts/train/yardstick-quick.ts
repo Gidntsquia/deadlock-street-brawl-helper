@@ -1,7 +1,3 @@
-// The quick yardstick, for every change: the mod's call on the 300 committed sample sets (data/yardstick-sample.json)
-// against the call stored with each set, and the hit rates with their binomial errors. A changed call exits 1; run
-// with --update when the change is meant. Reads only committed files.
-//   npm run yardstick [-- --update]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,7 +30,6 @@ export function storedCall(c: Call | null): StoredCall | null {
   return { take: c.take ?? null, tie: c.tie ?? null, reroll: !!c.reroll, cents: c.plates.map((p) => (p.score === null ? null : Math.round(p.score * 100))) };
 }
 
-/** What a hit reads of a call: the item ids tied for its first card at 2 decimals and the close call's second card. */
 interface FirstCard {
   tied: number[];
   second: number | null;
@@ -44,7 +39,6 @@ export interface Hit {
   either: boolean;
 }
 
-/** The call's first cards: the card to take, else the best scored card, and any card level with it; null when the call names none. */
 export function firstCard(c: Call | null): FirstCard | null {
   if (!c || c.call === 'none') return null;
   const scored = c.plates.filter((x) => x.score !== null).sort((a, b) => (b.score as number) - (a.score as number) || a.slot - b.slot);

@@ -1,7 +1,3 @@
-/* SB helper. The game's own look (citadel_base_styles.css, citadel_item_draft_option.css): off-black #10130D,
-   off-white #FFEFD7, courage #EC9719, fortitude #7BBA1D, spirit #CE90FF, legendary gold #FFD277, rare #b6ffe3,
-   ability points #d8b8ff; fonts oracle (VALVEOracle) and block (VALVEPulp); the grooved tag of the rare and legendary
-   indicators (TagGroove1). Each card's plate, glow and veil fade in over 0.3 s when that card finishes revealing. */
 
 #SbHelperMenu
 {
@@ -36,13 +32,11 @@
 	visibility: visible;
 }
 
-/* An id rule beats a class rule: without this the tip and the line stayed collapsed (15:00 match). */
 #SbhTip.SbhOn, #SbhLine.SbhOn
 {
 	visibility: visible;
 }
 
-/* The fade, run each time a panel is shown: as the game's own courageAnimateIn, 0.3 s ease-in. */
 .SbhSlot.SbhOn, .SbhGlow.SbhOn, .SbhVeil.SbhOn
 {
 	animation-name: SbhFadeIn;
@@ -64,7 +58,6 @@
 	}
 }
 
-/* The grooved tag of the game's rare and legendary indicators (TagGroove1), on the advised plate. */
 @keyframes 'SbhTagGroove'
 {
 	0%
@@ -108,15 +101,12 @@
 	}
 }
 
-/* The two cards not advised dim. */
 .SbhVeil
 {
 	background-color: #10130Db3;
 	border-radius: 50%;
 }
 
-/* The advised card: a solid ring in its category's colour with that colour's light around it (0.5.2: the light alone
-   was too easy to miss). */
 .SbhGlow
 {
 	border-radius: 50%;
@@ -142,7 +132,6 @@
 	box-shadow: fill #CE90FFcc 0px 0px 36px 14px;
 }
 
-/* The re-roll call: a thick gold frame on the button that pulses, under a filled gold plate. */
 .SbhGlow.SbhReroll
 {
 	border-radius: 4px;
@@ -211,8 +200,6 @@
 	margin-right: 0px;
 }
 
-/* The advised plate is filled with its card's colour, dark text on it (0.5.2: it was a dark plate with a thin
-   coloured edge, hard to tell from the other two). */
 .SbhPlate.SbhTake
 {
 	background-color: #FFD277;

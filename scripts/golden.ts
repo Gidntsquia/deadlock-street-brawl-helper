@@ -1,7 +1,3 @@
-// Replays every draft of the saved logs through the shipped call and writes what the player would see: the call, the
-// plate cells, the hover lines, the re-roll box, the `SBH draft` line and, for heroes with a high-elo order, the pill
-// marks. `--diff` compares against the file recorded before the refactor and exits 1 on any difference.
-//   npx tsx scripts/golden.ts [--diff] [--out <file>] [--logs <n>]
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';

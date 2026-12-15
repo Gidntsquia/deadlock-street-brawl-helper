@@ -1,5 +1,3 @@
-// The block container of a compiled Source 2 resource file (`*_c`): a 16-byte header, a block table, the blocks.
-
 interface Block {
   type: string;
   data: Buffer;
@@ -27,7 +25,6 @@ export function readResource(file: Buffer): Resource {
   return { headerVersion, version, blocks };
 }
 
-/** Blocks start on 16-byte boundaries, as in the game's files. */
 export function writeResource(res: Resource): Buffer {
   const align16 = (n: number): number => Math.ceil(n / 16) * 16;
   const tableEnd = 16 + res.blocks.length * 12;
@@ -76,7 +73,6 @@ export function crc32(data: Buffer): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-/** A Panorama DATA block: CRC of the text, the image list (empty here), the text. */
 export function panoramaData(text: Buffer): Buffer {
   const head = Buffer.alloc(6);
   head.writeUInt32LE(crc32(text), 0);

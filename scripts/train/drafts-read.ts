@@ -1,7 +1,3 @@
-// npm run drafts:read: build/train/drafts.jsonl.gz and drafts-fresh.jsonl.gz rebuilt from the caches npm run drafts:fetch
-// left in build/train/drafts/ and drafts-fresh/, with no network. The matches are taken in the fetch's order (order.json)
-// as far as the fetch worked through it (read.json), a match without metadata items or without a demo passed over as the
-// fetch did. A cache file the rebuild needs and does not find is named, and nothing is written. Account ids stay in build/.
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +7,6 @@ import { earlierGames, readMatch, type DemoRow, type DraftMatch, type MetaPlayer
 
 export const DIR = process.env.SBH_DRAFTS_DIR ?? join(ROOT, 'build', 'train', 'drafts');
 const OUT = join(ROOT, 'build', 'train', 'drafts.jsonl.gz');
-/** A cap on the matches read; unset: as far as the fetch got (a cache without read.json: 500). */
 const WANT = Number(process.env.SBH_DRAFTS ?? 0);
 
 interface WindowMatch {
@@ -32,18 +27,14 @@ interface DemoResult {
 }
 
 const readGz = <T>(f: string): T => JSON.parse(gunzipSync(readFileSync(f)).toString('utf8')) as T;
-/** Earlier games on a hero from the kept form: the count below the window plus the ids inside it below this match. */
 export const earlierFrom = (kept: number[] | undefined, m: number): number => (kept?.length ? kept[0] + earlierGames(kept.slice(1), m) : 0);
 
 interface ReadResult {
   lines: DraftMatch[];
-  /** Cache files (or entries of one) the rebuild needed and did not find. */
   missing: string[];
-  /** Matches passed over: no metadata items, or a demo that is not ok. */
   passed: number;
 }
 
-/** The drafts file's lines from the caches in `dir`. */
 export function readCaches(dir: string, draftable: (id: number) => boolean, wanted = WANT): ReadResult {
   const need = ['window.json.gz', 'herostats.json.gz', 'ranks.json', 'order.json', 'items.json.gz'].map((f) => join(dir, f));
   const missing = need.filter((f) => !existsSync(f));
@@ -113,7 +104,6 @@ async function main(): Promise<void> {
     [`${DIR}-fresh`, join(ROOT, 'build', 'train', 'drafts-fresh.jsonl.gz')],
   ];
   for (const [dir, file] of windows) {
-    // no fresh window fetched yet: nothing to rebuild there
     if (dir !== DIR && !existsSync(join(dir, 'read.json'))) continue;
     const t = Date.now();
     const r = readCaches(dir, draftable);

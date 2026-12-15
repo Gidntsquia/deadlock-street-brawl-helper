@@ -1,5 +1,3 @@
-// Builds the data the draft script carries (src/draft/data.ts) from the app repo's data files and the user's own
-// extracted abilities.vdata. Nothing of the game's is stored in this repo: the class table is made at build time.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { abilityPanelFor, brawlAbilityOrder } from '@app/src/brawl/abilities';
@@ -13,7 +11,6 @@ import { APP, EXTRACTED, ROOT, VERSION } from './lib.ts';
 type Row = { item_id: number; wins: number; matches: number };
 const json = (...rel: string[]): unknown => JSON.parse(readFileSync(join(APP, 'public', 'data', ...rel), 'utf8'));
 
-/** Item class name -> its top-level `m_strCSSClass` in a decompiled abilities.vdata ('' when it has none). */
 export function cssClasses(vdata: string): Map<string, string> {
   const out = new Map<string, string>();
   let key = '';
@@ -35,7 +32,6 @@ const IMBUE_FLAGS = [
   'CITADEL_TARGET_ABILITY_BEHAVIOR_IMBUE_ACTIVE_NON_ULT',
   'CITADEL_TARGET_ABILITY_BEHAVIOR_IMBUE_MODIFIER_VALUE',
 ];
-/** Item class name -> true when it cannot go on ability 4, for every item whose `m_TargetAbilityEffectsToApply` is an imbue flag. */
 function imbueFlags(vdata: string): Map<string, boolean> {
   const out = new Map<string, boolean>();
   let key = '';
@@ -59,7 +55,6 @@ function imbueFile(): ImbueFile {
   return JSON.parse(readFileSync(IMBUE_JSON, 'utf8')) as ImbueFile;
 }
 
-/** The imbue part of the script's data: only imbue items, only the hero's own four abilities, by bar number. */
 function imbueData(full: FullData, vdata: string, file: ImbueFile): Pick<SlimData, 'imbue' | 'imbueItems' | 'imbueNonUlt'> {
   const flags = imbueFlags(vdata);
   const items = full.items.filter((i) => flags.has(i.class_name) && !i.disabled);
@@ -79,13 +74,11 @@ function imbueData(full: FullData, vdata: string, file: ImbueFile): Pick<SlimDat
 }
 
 const MODEL = join(ROOT, 'data', 'model.json');
-/** The fitted table the mod carries, packed: the new logit's (npm run qualifying writes it), else the older table. */
 export const PLAIN_FIT_FILE = join(ROOT, 'data', 'fit-059.json');
 const PAIRED_FIT_FILE = join(ROOT, 'data', 'fit-0510.json');
 const fittedFile = (): string => (existsSync(PAIRED_FIT_FILE) ? PAIRED_FIT_FILE : PLAIN_FIT_FILE);
 const VDATA = join(EXTRACTED, 'vdata', 'scripts', 'abilities.vdata');
 
-/** The items a draft can deal or the grid can hold, with what the grid shows for each. */
 export function classRows(items: Item[], css: Map<string, string>): ClassRow[] {
   return items
     .filter((i) => !i.disabled && i.item_tier >= 1 && i.shopable !== false && !/^upgrade_|Disabled/.test(i.name))
@@ -101,7 +94,6 @@ export interface FullData {
   analytics: Record<string, BrawlAnalytics>;
 }
 
-/** The app's data files, whole. */
 export function fullData(): FullData {
   const analytics: Record<string, BrawlAnalytics> = {};
   for (const f of readdirSync(join(APP, 'public', 'data', 'analytics', 'brawl'))) {
@@ -125,14 +117,12 @@ export function fullInput(full: FullData, heroId: number): BrawlInput | null {
 }
 
 const ORDERS = join(ROOT, 'data', 'ability-orders.json');
-/** Hero id -> the round per pill of the hero's most common high-elo order (data/ability-orders.json, npm run abilities); {} before it is made. */
 export function abilityOrders(): Record<string, number[]> {
   if (!existsSync(ORDERS)) return {};
   const heroes = JSON.parse(readFileSync(ORDERS, 'utf8')).heroes as Record<string, { rounds: number[] }>;
   return Object.fromEntries(Object.entries(heroes).map(([id, h]) => [id, h.rounds]));
 }
 
-/** Round that buys each pill (4 abilities x tier 1, 2, 3) in the app's standard order; null with no reliable order. */
 export function pillRoundsOf(input: BrawlInput): number[] | null {
   const order = brawlAbilityOrder(input);
   const out: number[] = new Array(12).fill(0);
@@ -140,7 +130,6 @@ export function pillRoundsOf(input: BrawlInput): number[] | null {
   for (let round = 1; round <= 5; round++) {
     const panel = abilityPanelFor(order, input.hero, input.abilities, round);
     panel.slots.forEach((s, a) => {
-      // tiers: [tier 3, tier 2, tier 1]
       s.tiers.forEach((state, k) => {
         if (state === 'now') {
           out[a * 3 + (2 - k)] = round;
@@ -155,7 +144,6 @@ export function pillRoundsOf(input: BrawlInput): number[] | null {
 type Pack = (rows: Row[] | undefined | null) => Packed;
 type IndexOf = (id: number) => number;
 
-/** Hands out each item id's place in the shared id list the packed rows point into. */
 function idIndex(): { ids: number[]; ix: IndexOf; pack: Pack } {
   const ids: number[] = [];
   const at = new Map<number, number>();
@@ -172,7 +160,6 @@ function idIndex(): { ids: number[]; ix: IndexOf; pack: Pack } {
   return { ids, ix, pack };
 }
 
-/** The item, ability and hero fields the script reads, nothing else. */
 function trimmedGame(full: FullData): Pick<SlimData, 'items' | 'heroes' | 'abilities' | 'config'> {
   const items = full.items.map((i) => ({
     id: i.id,
@@ -208,7 +195,6 @@ function trimmedGame(full: FullData): Pick<SlimData, 'items' | 'heroes' | 'abili
   return { items, heroes, abilities, config };
 }
 
-/** Every hero's packed stats, and the enhanced rows pooled over all heroes (stored once). */
 function heroStats(full: FullData, ix: IndexOf, pack: Pack): { po: Packed | null; pp: Packed | null; stats: Record<string, SlimHeroStats> } {
   let po: Packed | null = null;
   let pp: Packed | null = null;
@@ -257,7 +243,6 @@ export function slimData(full: FullData = fullData(), vdata?: string, imbue: Imb
     stats,
     classes: classRows(full.items, cssClasses(vdata)),
     ...imbueData(full, vdata, imbue),
-    // the trained file's own version number is read by nothing in the mod and stays out of it
     model: existsSync(MODEL) ? { ...JSON.parse(readFileSync(MODEL, 'utf8')), version: undefined } : null,
     fitted: existsSync(fittedFile()) ? (JSON.parse(readFileSync(fittedFile(), 'utf8')).table as PackedFit) : null,
     orders: abilityOrders(),

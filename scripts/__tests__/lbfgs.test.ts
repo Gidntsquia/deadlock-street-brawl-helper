@@ -22,7 +22,6 @@ test('L-BFGS finds the minimum of a badly scaled quadratic', () => {
 });
 
 test('a logistic fit on one yes/no feature gives the log odds of each side, and a penalty pulls the feature toward 0', () => {
-  // 300 rows without the feature winning 150, 200 rows with it winning 140
   const rows: [number, number][] = [];
   for (let k = 0; k < 300; k++) rows.push([0, k < 150 ? 1 : 0]);
   for (let k = 0; k < 200; k++) rows.push([1, k < 140 ? 1 : 0]);

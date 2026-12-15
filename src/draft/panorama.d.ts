@@ -1,6 +1,3 @@
-// The parts of the game's Panorama script API this mod uses. Reads are typed `unknown` where the game may hand back
-// anything (a removed panel, a value it never set): callers check them.
-
 interface Panel {
   readonly id: unknown;
   readonly paneltype: unknown;

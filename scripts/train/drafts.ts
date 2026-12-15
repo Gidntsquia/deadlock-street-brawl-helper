@@ -1,17 +1,11 @@
-// The drafts file: marks for high-elo players, the game time of a replay, the kept card, choice and round of each
-// set, re-rolls, and the ranking of matches by qualifying players. No network here; drafts-fetch.ts fetches,
-// drafts-read.ts rebuilds the drafts file from the caches and yardstick.ts measures.
 import { TICKS_ASSUMED, pairPawns, setsOf, tickRateOf, type DemoRow, type DraftSet, type OutReason } from './drafts-sets.ts';
 
 export { TICKS_ASSUMED, hexU32, pairPawns, setsOf, tickRateOf } from './drafts-sets.ts';
 export type { DemoRow, DraftSet, OutReason, PawnSets, RerollMark } from './drafts-sets.ts';
 
-/** Badge 70 or more from /v1/players/rank. */
 const BADGE_MIN = 70;
-/** Or a Street Brawl win rate of 55% or more over 100 or more games. */
 const WR_MIN = 0.55;
 const WR_GAMES_MIN = 100;
-/** 10 or more earlier Street Brawl games on the hero. */
 export const HERO_GAMES_MIN = 10;
 
 interface Marks {
@@ -23,7 +17,6 @@ export function marksOf(badge: number | null | undefined, games: number, wins: n
 }
 export const isHigh = (m: Marks): boolean => m.badge || m.wr;
 
-/** Street Brawl match ids on the hero below this match's id. */
 export function earlierGames(heroMatches: number[] | undefined, matchId: number): number {
   let n = 0;
   for (const id of heroMatches ?? []) if (id < matchId) n++;
@@ -37,13 +30,8 @@ const median = (xs: number[]): number | null => {
   return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2;
 };
 
-/** A player's purchases as the metadata gives them: [game_time_s, item_id, sold_time_s, upgrade bits]. */
 export type Purchase = [number, number, number, number];
 
-/**
- * Game time = tick / rate + the match's offset, the median over paired sets with exactly one option bought (anywhere
- * in the match) of that option's first purchase time minus the set's last tick / rate.
- */
 function offsetOf(paired: { sets: DraftSet[]; items: Purchase[] }[], rate = TICKS_ASSUMED): number | null {
   const xs: number[] = [];
   for (const { sets, items } of paired) {
@@ -57,14 +45,8 @@ function offsetOf(paired: { sets: DraftSet[]; items: Purchase[] }[], rate = TICK
   return median(xs);
 }
 
-/** A set's window runs from its first tick to this many seconds after its last. */
 const KEPT_AFTER_S = 10;
 
-/**
- * Marks the kept card on one player's sets, in place: each purchase of an option inside a set's window (first tick to KEPT_AFTER_S after
- * its last, in game time) is credited to that set, to the later-opened set when it lies in two windows. The kept card is
- * the one option credited; none or two or more leave it unknown.
- */
 export function creditSets(sets: DraftSet[], items: Purchase[], offset: number, rate = TICKS_ASSUMED): void {
   const credited = new Map<DraftSet, { id: number; t: number }[]>();
   for (const s of sets) {
@@ -93,7 +75,6 @@ export function creditSets(sets: DraftSet[], items: Purchase[], offset: number, 
   }
 }
 
-/** Marks re-rolls on one player's sets (in tick order), in place: no purchase credited, then the next set of the replay round has other options at the same rr. */
 export function markRerolls(sets: DraftSet[]): void {
   const key = (o: number[]): string => [...o].sort((a, b) => a - b).join();
   for (let i = 0; i < sets.length; i++) {
@@ -103,12 +84,9 @@ export function markRerolls(sets: DraftSet[]): void {
   }
 }
 
-/** A player's draftable purchases split into rounds at gaps over this many seconds. */
 const PURCHASE_GAP_S = 25;
-/** A player with more rounds than this is left out. */
 const ROUNDS_MAX = 5;
 
-/** The clusters of a player's draftable purchase times, as [first, last] game times in order. */
 export function clustersOf(times: number[]): [number, number][] {
   const out: [number, number][] = [];
   for (const t of [...times].sort((a, b) => a - b)) {
@@ -119,7 +97,6 @@ export function clustersOf(times: number[]): [number, number][] {
   return out;
 }
 
-/** The round (1 first) of the cluster holding game time t, else of the nearest cluster within PURCHASE_GAP_S; else null. */
 function clusterAt(clusters: [number, number][], t: number): number | null {
   let best: number | null = null;
   let dist = Infinity;
@@ -133,11 +110,6 @@ function clusterAt(clusters: [number, number][], t: number): number | null {
   return dist <= PURCHASE_GAP_S ? best : null;
 }
 
-/**
- * Numbers the rounds on one player's sets, in place: a set's round is the cluster number of its kept purchase. A set with no kept card
- * takes the round of the nearest set of the same replay round that has one, else the cluster near its window's end.
- * Returns the number of clusters.
- */
 function roundsOf(sets: DraftSet[], items: Purchase[], draftable: (id: number) => boolean, offset: number, rate = TICKS_ASSUMED): number {
   const clusters = clustersOf(items.filter((i) => draftable(i[1])).map((i) => i[0]));
   for (const s of sets) s.round = s.kt === null ? null : clusterAt(clusters, s.kt);
@@ -151,17 +123,14 @@ function roundsOf(sets: DraftSet[], items: Purchase[], draftable: (id: number) =
   return clusters.length;
 }
 
-/** A metadata player as the fetch keeps it. */
 export interface MetaPlayer {
   acc: number;
   hero: number;
   team: number;
   slot: number;
-  /** Items as [game_time_s, item_id, sold_time_s, upgrade bits (upgrade_info >>> 16; 3 = enhanced)]. */
   items: Purchase[];
 }
 
-/** One player of a fetched match, as written to build/train/drafts.jsonl.gz. */
 export interface DraftPlayer {
   acc: number;
   hero: number;
@@ -173,18 +142,14 @@ export interface DraftPlayer {
   earlier: number;
   marks: Marks;
   high: boolean;
-  /** High elo and 10 or more earlier games on this hero. */
   qual: boolean;
   pawn: number | null;
-  /** Why the player's sets are left out; null when they are read. */
   out: OutReason | null;
-  /** The clusters of his draftable purchases. */
   rounds: number;
   items: Purchase[];
   sets: DraftSet[];
 }
 
-/** One line of build/train/drafts.jsonl.gz. */
 export interface DraftMatch {
   m: number;
   t: number;
@@ -192,7 +157,6 @@ export interface DraftMatch {
   win: number;
   tickRate: number;
   tickAssumed: boolean;
-  /** Game time = tick / tickRate + offset; null with no paired set of one option bought. */
   offset: number | null;
   players: DraftPlayer[];
 }
@@ -204,7 +168,6 @@ interface PlayerFacts {
   earlier: number;
 }
 
-/** The demo rows and metadata of one match read into its line. */
 export function readMatch(
   match: { m: number; t: number; dur: number; win: number },
   players: MetaPlayer[],
@@ -264,17 +227,10 @@ export function readMatch(
   };
 }
 
-/** Matches with the most qualifying players first, the higher match id on a tie. */
 export function rankMatches(counts: { m: number; q: number }[]): { m: number; q: number }[] {
   return [...counts].sort((a, b) => b.q - a.q || b.m - a.m);
 }
 
-/**
- * Picks the top matches without every badge. Each match's qualifying count lies in [lo, hi]; `exactOf` reads badges for a batch and returns
- * the exact counts. Matches are read from the highest hi down, in batches, until the n-th best count so far (or the
- * n-th highest lo, which no exact count falls under) is over the next hi: no match left can enter the first n. Returns
- * the first n by the same order, and how many matches were read.
- */
 export async function boundedOrder(
   bounds: { m: number; lo: number; hi: number }[],
   n: number,
@@ -298,7 +254,6 @@ export async function boundedOrder(
   return { list: rankMatches(done).slice(0, n), read: done.length };
 }
 
-/** How long to wait before the next demo query so that no hour holds more than `perHour` (and queries are `gap` ms apart). */
 export function waitBeforePost(posted: number[], now: number, perHour = 200, gap = 18500): number {
   const hour = 3600_000;
   const recent = posted.filter((t) => t > now - hour).sort((a, b) => a - b);

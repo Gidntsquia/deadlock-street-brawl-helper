@@ -1,23 +1,18 @@
-// Every saved log's choices replayed under an older scoring and under this build's, counted
-// against what the player did, the calls that moved, and one draft printed row by row.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Call, Reads } from '../src/draft/types.ts';
 import type { Rules } from './old-rules.ts';
 import type { Line, LogValue } from './report-log.ts';
 
-/** One set of three cards the player answered: by taking a card or by re-rolling. */
 export interface Choice {
   log: string;
   version: string;
   at: string;
   draft: number;
   reads: Reads;
-  /** `take <card>` or `re-roll`. */
   did: string;
 }
 
-/** What a logged draft line read, in the shape the engine takes. */
 export function readsOf(v: LogValue): Reads {
   return {
     hero: v.hero,
@@ -32,11 +27,6 @@ export function readsOf(v: LogValue): Reads {
   };
 }
 
-/**
- * The choices of one log with a known outcome. A set's last `draft` line is its reads (a later redraw carries the
- * owned items and bonus names read since). The outcome is the `pick` line of that draft, or a re-roll when the next
- * draft is the same round and choice with other cards.
- */
 export function choicesOf(lines: Line[], log: string): Choice[] {
   const out: Choice[] = [];
   let version = '';
@@ -68,7 +58,6 @@ export function choicesOf(lines: Line[], log: string): Choice[] {
     if (!v || typeof v !== 'object') continue;
     if (l.kind === 'draft' && v.hero && Array.isArray(v.cards) && v.cards.length === 3) {
       const last = sets[sets.length - 1];
-      // a redraw after the re-roll button was pressed already shows one re-roll fewer: the set keeps the count it opened with
       if (last && last.n === v.draft) last.v = { ...v, rerolls: last.v.rerolls ?? v.rerolls };
       else sets.push({ n: v.draft, at: l.at, v, pick: null });
     } else if (l.kind === 'pick') {
@@ -80,12 +69,10 @@ export function choicesOf(lines: Line[], log: string): Choice[] {
   return out;
 }
 
-/** True when the call is what the player did: the card to take, the card marked beside it as a close call, or the re-roll. */
 export function followed(c: Call, did: string, ties = true): boolean {
   if (c.call === did) return true;
   return ties && !!c.tie && did === `take ${c.plates[c.tie - 1].name}`;
 }
-/** The call as the report prints it: both cards of a close call. */
 export const callText = (c: Call): string => (c.tie ? `${c.call} or ${c.plates[c.tie - 1].name}` : c.call);
 
 export type CallAs = (reads: Reads, rules: Rules) => Call | null;
@@ -93,20 +80,14 @@ const cell = (s: string): string => s.replace(/\|/g, '/').replace(/\n/g, ' ');
 const nums = (c: Call): string => c.plates.map((p) => (p.score === null ? '?' : p.score.toFixed(2))).join(', ');
 const cards = (r: Reads): string => r.cards.map((c) => c.name + (c.enhanced ? ' (enhanced)' : '')).join(', ');
 
-/** One choice the same in any log that holds it: its time, hero, cards and what was done. */
 const choiceKey = (c: Choice): string => `${c.at}|${c.reads.hero}|${cards(c.reads)}|${c.did}`;
 
-/**
- * The saved choices with a log kept elsewhere (the plan's, under plans/) added once: a choice both hold takes the named
- * log's name and draft number, so the named log's drafts are found by name even when a saved log is a longer copy of it.
- */
 export function withNamedLog(saved: Choice[], named: Choice[]): Choice[] {
   const byKey = new Map(named.map((c) => [choiceKey(c), c]));
   const have = new Set(saved.map(choiceKey));
   return [...saved.map((c) => byKey.get(choiceKey(c)) ?? c), ...named.filter((c) => !have.has(choiceKey(c)))];
 }
 
-/** Every console log kept in `dir`, oldest first, as its choices; a choice two logs both hold counts once. */
 export function savedChoices(dir: string, parse: (text: string) => Line[]): Choice[] {
   const out: Choice[] = [];
   const seen = new Set<string>();
@@ -124,10 +105,8 @@ export function savedChoices(dir: string, parse: (text: string) => Line[]): Choi
 }
 
 interface Played {
-  /** The two builds' rules, earlier first. */
   rules: [Rules, Rules];
   choices: number;
-  /** Calls that were what the player did, per build (either card of a close call counts), and by the first card only. */
   a: number;
   b: number;
   topA: number;
@@ -135,7 +114,6 @@ interface Played {
   moved: { c: Choice; a: Call; b: Call }[];
   byLog: { log: string; version: string; hero: number; choices: number; a: number; b: number }[];
 }
-/** A build's name by its rules number. */
 const buildName = (r: Rules): string => `0.5.${r}`;
 export function asPlayed(all: Choice[], callAs: CallAs, rules: [Rules, Rules] = [6, 7]): Played {
   const p: Played = { rules, choices: 0, a: 0, b: 0, topA: 0, topB: 0, moved: [], byLog: [] };
@@ -200,7 +178,6 @@ export function asPlayedMd(p: Played): string[] {
   return out;
 }
 
-/** One draft of one saved log, as both builds call it, with this build's rows for every card. */
 export function draftMd(all: Choice[], log: string, draft: number, callAs: CallAs, rules: [Rules, Rules] = [6, 7]): string[] {
   const c = all.find((x) => x.log === log && x.draft === draft);
   if (!c) return [`Draft ${draft} of ${log} is not among the saved logs.`];

@@ -1,5 +1,3 @@
-// Builds the mod's three scripts as text: the draft script (the app's engine, every hero's slimmed data and the
-// Panorama glue in one file), the small names script and the imbue picker's script. Used by the build and by the tests.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { build } from 'esbuild';
@@ -24,7 +22,6 @@ export async function draftScript(): Promise<string> {
     define: { SBH_VERSION: JSON.stringify(VERSION), SBH_STAMP: JSON.stringify(STAMP) },
     logLevel: 'silent',
   });
-  // the bundle carries one version, the mod's: comment lines of the app's engine that date a change by an app version stay out
   cached = out.outputFiles[0].text
     .split('\n')
     .filter((l) => !/^\s*\/\/.*\b\d+\.\d+\.\d+\b/.test(l))

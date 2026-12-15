@@ -1,15 +1,8 @@
-/** Pure text edits on a decompiled Panorama layout. Nothing of Valve's is stored in the repo: the edits are applied to the user's own extracted copy at build time. */
-
 interface LayoutPatch {
-  /** Tag of the layout's top panel, e.g. CitadelItemDraftPanel. */
   rootTag: string;
-  /** s2r:// path of the stylesheet to add to <styles>. */
   style?: string;
-  /** s2r:// path of a script to add (a <scripts> block is created when the layout has none). */
   script?: string;
-  /** More scripts, included in this order after `script`. */
   scripts?: string[];
-  /** XML placed as the last children of the top panel, so it draws over the rest. */
   snippet?: string;
 }
 
@@ -53,14 +46,12 @@ export function patchLayout(xml: string, p: LayoutPatch): string {
   return out.slice(0, closeAt).trimEnd() + '\n' + reindent(p.snippet, cIndent + '\t') + `\n${cIndent}` + out.slice(closeAt);
 }
 
-/** Layout XML as the compiler wants it: no decompiler banner. */
 export function stripBanner(xml: string): string {
   return xml.replace(/^\s*<!--[^]*?-->\s*/, '');
 }
 
 const FORBIDDEN = /[!\u2014\u2192\u2190\u00b7\u2022]|\p{Extended_Pictographic}/u;
 
-/** UI strings must not carry an exclamation mark, emoji, em dash, arrow or middle dot. */
 export function badUiStrings(source: string): string[] {
   const out: string[] = [];
   for (const m of source.matchAll(/text="([^"]*)"|'([^'\n]*)'/g)) {

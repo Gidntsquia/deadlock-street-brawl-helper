@@ -1,10 +1,3 @@
-# Trains the build-fit model: per hero, a one-layer GRU next-pick model on winning players' ordered Street Brawl
-# picks (items and ability points) from build/train/picks.jsonl.gz (npm run train:fetch). The newest 20,000 winning
-# player-matches per hero before the last 3 days train it; the last 3 days are held out and scored (top-1, top-3).
-# Writes data/model.json (int8 weights, shipped in the vpk), data/model-eval.json (held-out agreement, read by the
-# report), data/model-check.json (one forward pass the TypeScript runtime must reproduce) and data/winner-picks.json
-# (per hero, each item's pick count among winners and among winners in the top quarter by badge, for the report).
-#   npm run train   (uv run with torch from the CPU index)
 import base64, gzip, json, math, os, random, sys, time
 from collections import defaultdict
 

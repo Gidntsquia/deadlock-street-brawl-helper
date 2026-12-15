@@ -3,26 +3,17 @@ import type { BrawlInput, Offer } from '@app/src/brawl/types';
 import { type AnyItem, componentsOf, draftable, itemByName } from './items.ts';
 import { type BonusRead, type Reads, setAt } from './types.ts';
 
-/** The bonus picture cannot be read by a script, but the player sees it: with this many items or fewer it can be, the tooltip lists the card's score for each. */
 const BONUS_NAMED_MAX = 6;
 interface BonusAdjust {
-  /** In hundredths of a point. */
   rows: { label: string; cents: number }[];
   cents: number;
-  /** An unnamed bonus with few items it can be: each one, and what it adds over the average the score counts. */
   cands: { name: string; cents: number }[];
 }
 
-/**
- * A card built from an owned item uses that item up, and the game gives one item of its tier in its place: the card is
- * worth the bonus item's score less the used-up item's, each scored against the rest of the owned list. An unnamed
- * bonus counts as the average of the items it can be (that tier, not owned; actives only under the active class).
- */
 export function bonusAdjust(input: BrawlInput, r: Reads, item: AnyItem, bonus: BonusRead[]): BonusAdjust {
   const at = setAt(r.choice);
   const comps = componentsOf(input.items, item);
   const ownedItems = r.owned.map((id) => input.items.find((i) => i.id === id)).filter((i): i is AnyItem => !!i);
-  // the highest tier first: with fewer bonus pictures than owned parts, the part nearest the card is the one used up
   const lost = ownedItems
     .filter((i) => comps.has(i.class_name))
     .sort((a, b) => b.item_tier - a.item_tier)
@@ -34,7 +25,6 @@ export function bonusAdjust(input: BrawlInput, r: Reads, item: AnyItem, bonus: B
     return { rows, cents: 0, cands: [] };
   }
   const owned = r.owned.filter((id) => !lost.some((l) => l.id === id));
-  // a name counts once, for the used-up item of its own tier
   const tips = bonus.map((b) => (b.name ? itemByName(input.items, b.name) : null)).filter((i): i is AnyItem => !!i);
   const named = bonus.map((_, k) => {
     if (!lost[k]) return null;
@@ -55,7 +45,6 @@ export function bonusAdjust(input: BrawlInput, r: Reads, item: AnyItem, bonus: B
   for (const pool of pools) for (const i of pool) if (!offers.some((o) => o.itemId === i.id)) offers.push({ itemId: i.id, enhanced: false });
   const sets: Offer[][] = [[], [], []];
   sets[at] = offers;
-  // the engine scores every offer of every set it is given, so a missing score is a fault, not a zero
   const scored = adviseDraft(input, { round: r.round, owned, enemies: r.enemies, sets, rerollsLeft: 0 }).sets[at];
   const scoreOf = (id: number): number => {
     const x = scored.find((o) => o.item.id === id);
@@ -81,10 +70,6 @@ export function bonusAdjust(input: BrawlInput, r: Reads, item: AnyItem, bonus: B
   return { rows, cents: rows.reduce((a, x) => a + x.cents, 0), cands };
 }
 
-/**
- * The bonus item the game's tooltip names while the cursor is on the picture, which a script cannot read: the name
- * counts when it is a draftable item, none of the three cards, and not owned.
- */
 export function bonusFromTip(items: AnyItem[], cards: string[], owned: number[], tip: string): string {
   const it = tip ? itemByName(items, tip) : null;
   if (!it || !draftable(it) || owned.indexOf(it.id) >= 0) return '';
@@ -92,7 +77,6 @@ export function bonusFromTip(items: AnyItem[], cards: string[], owned: number[],
   return it.name;
 }
 
-/** The first bonus picture with no name yet and tries left; `got` holds the names read so far, by position. */
 export function bonusTarget(cards: { bonus: number[]; got: string[]; tries: number[] }[], maxTries: number): { slot: number; n: number; idx: number } | null {
   for (let i = 0; i < cards.length; i++) {
     const c = cards[i];

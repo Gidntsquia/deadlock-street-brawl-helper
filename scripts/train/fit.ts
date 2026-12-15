@@ -1,30 +1,14 @@
-// The fitted scorer: a conditional logit over the cards of one offered set, fitted on qualifying players' Fit
-// replay sets with the kept card as the target. A card's utility is its strength on the hero plus its strength across
-// heroes plus weighted context inputs; an enhanced copy is a card of its own. The context inputs of a card are each of
-// the rule call's rows as a number (`Plate.nums` in src/draft/types.ts), its tier by the round, its tier by the re-rolls left,
-// and how many owned items share its category. One L2 penalty on every weight, chosen among L2_GRID by Y1 on the
-// newest 20% of Fit matches; the final fit then uses every Fit match. Nothing here reads a file: `fitTable` gets its
-// sets from the caller, which hands it Fit matches only (npm run qualifying, below the first Test match).
 import { cardsOf, FIT_INPUTS, type FitCard, type Fitted, type ItemInfo, roundFit, scoreSet } from '../../src/draft/fitted.ts';
 import { ROW_KEYS } from '../../src/draft/types.ts';
 import { minimize } from '../lbfgs.ts';
 import { readsOf, rng, type GameFacts, type Scorer, type SetRow } from './sets.ts';
 
-// the scorer itself is the mod's (src/draft/fitted.ts): the yardstick scores what ships
 export { CLOSE_PROB, cardsOf, scoreSet, utility, type FitCard, type ItemInfo } from '../../src/draft/fitted.ts';
 export { callFitted } from '../old-rules.ts';
 
-/** The L2 penalties tried. */
 export const L2_GRID = [0.1, 0.5, 2];
-/** The newest share of Fit matches the penalty is chosen on. */
 export const HOLD_SHARE = 0.2;
-/** The most iterations a fit may take; the fits on the 30,998 Fit sets converge in under 500. */
 export const MAX_ITER = 5000;
-/**
- * The seeds of the fits on shuffled kept cards. One such fit is a noise scorer whose Y1 on Test moves with the shuffle
- * (32.2 to 35.8 over 8 seeds on the 30,998 Fit sets, far more than the Test sets' own SE of 0.4), so the check reads
- * the mean of several and counts their spread in its SE.
- */
 export const SHUFFLE_SEEDS = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
 
 const TIERS = [1, 2, 3, 4];
@@ -47,7 +31,6 @@ const ROW_LABEL: Record<(typeof ROW_KEYS)[number], string> = {
   fit: "the rule's build fit row",
   beats: "the rule's enhanced beats row",
 };
-/** The context inputs by name, in the order of a card's `x`. */
 export const CONTEXT: string[] = [
   ...ROW_KEYS.map((k) => ROW_LABEL[k]),
   ...TIERS.flatMap((t) => ROUNDS.map((r) => `a tier ${t} card in round ${r}`)),
@@ -56,7 +39,6 @@ export const CONTEXT: string[] = [
 ];
 if (CONTEXT.length !== FIT_INPUTS) throw new Error(`${CONTEXT.length} context names for ${FIT_INPUTS} inputs`);
 
-/** One offered set: the match, the hero, its cards and the index of the kept card. */
 export interface FitSet {
   m: number;
   hero: number;
@@ -64,16 +46,11 @@ export interface FitSet {
   kept: number;
 }
 
-/** The item facts of the game's item list. */
 export function infoOf(items: { id: number; item_tier: number; item_slot_type: string }[]): ItemInfo {
   const m = new Map(items.map((i) => [i.id, { tier: i.item_tier, slot: i.item_slot_type }]));
   return (id) => m.get(id) ?? null;
 }
 
-/**
- * A replay set with a known kept card as the fit reads it; null when the kept card is unknown, a card is unread, or the
- * set offered one card (nothing to choose, so nothing to fit).
- */
 export function fitSetOf(r: SetRow, g: GameFacts, ruled: Scorer, info: ItemInfo): FitSet | null {
   if (r.kept === null) return null;
   const reads = readsOf(r, g);
@@ -83,10 +60,8 @@ export function fitSetOf(r: SetRow, g: GameFacts, ruled: Scorer, info: ItemInfo)
   return cards && cards.length >= 2 && kept >= 0 ? { m: r.m, hero: r.hero, cards, kept } : null;
 }
 
-/** A fitted table (`Fitted` in src/draft/types.ts, which scores with it) and how it was fitted. */
 export interface Model extends Fitted {
   l2: number;
-  /** Names of the context inputs; empty for the per-card fit. */
   context: string[];
   sets: number;
   iterations: number;
@@ -97,7 +72,6 @@ interface Spread {
   hero: number;
   cards: { key: string; x: number[] }[];
 }
-/** The mean and spread of each of a card's first `nx` inputs over every card of the sets. */
 export function spreadOf(sets: Spread[], nx: number): { mean: number[]; sd: number[] } {
   const mean = new Array<number>(nx).fill(0);
   const sd = new Array<number>(nx).fill(0);
@@ -112,7 +86,6 @@ export function spreadOf(sets: Spread[], nx: number): { mean: number[]; sd: numb
   for (let j = 0; j < nx; j++) sd[j] = Math.sqrt(sd[j] / Math.max(1, n));
   return { mean, sd };
 }
-/** An index for each hero-card and each card, in the order the sets first show them. */
 export function cardIndexes(sets: Spread[]): { hc: Map<string, number>; cd: Map<string, number> } {
   const hc = new Map<string, number>();
   const cd = new Map<string, number>();
@@ -125,15 +98,12 @@ export function cardIndexes(sets: Spread[]): { hc: Map<string, number>; cd: Map<
   return { hc, cd };
 }
 
-/** The sets as the loss reads them: per card, the table indexes its utility adds up and its standardized inputs. */
 interface LossSets {
   flat: { kept: number; at: Int32Array[]; z: Float64Array[] }[];
   nx: number;
-  /** Where the input weights start in x. */
   ow: number;
   l2: number;
 }
-/** The penalized negative log-likelihood of the kept cards at weights x, its gradient written into g. */
 export function logitLoss(x: Float64Array, g: Float64Array, { flat, nx, ow, l2 }: LossSets): number {
   let f = 0;
   for (let i = 0; i < x.length; i++) {
@@ -167,14 +137,12 @@ export function logitLoss(x: Float64Array, g: Float64Array, { flat, nx, ow, l2 }
   return f;
 }
 
-/** Maximum-likelihood fit with the penalty l2 / 2 x the sum of squared weights. `context: false` is the per-card fit. */
 export function fit(sets: FitSet[], l2: number, context = true, maxIter = MAX_ITER): Model {
   const nx = context ? CONTEXT.length : 0;
   const { mean, sd } = spreadOf(sets, nx);
   const { hc, cd } = cardIndexes(sets);
   const oc = hc.size;
   const ow = oc + cd.size;
-  // per card: its two table indexes and its standardized inputs
   const flat = sets.map((s) => ({
     kept: s.kept,
     at: s.cards.map((c) => Int32Array.from([hc.get(`${s.hero}|${c.key}`) as number, oc + (cd.get(c.key) as number)])),
@@ -182,7 +150,6 @@ export function fit(sets: FitSet[], l2: number, context = true, maxIter = MAX_IT
   }));
   const fg = (x: Float64Array, g: Float64Array): number => logitLoss(x, g, { flat, nx, ow, l2 });
   const r = minimize(fg, new Float64Array(ow + nx), { maxIter, gradTol: 1e-4, relTol: 1e-9 });
-  // at the steps the mod carries (FIT_STEP, FIT_INPUT_STEP), so the table scored here is the table shipped
   return roundFit({
     l2,
     context: CONTEXT.slice(0, nx),
@@ -197,49 +164,35 @@ export function fit(sets: FitSet[], l2: number, context = true, maxIter = MAX_IT
   });
 }
 
-/** The indexes of the cards tied for first: equal to the highest utility at 2 decimals. */
 export function tiedTop(u: number[]): number[] {
   const c = u.map((v) => Math.round(v * 100));
   const top = Math.max(...c);
   return c.flatMap((v, i) => (v === top ? [i] : []));
 }
-/** Y1 in percent: the share of sets whose kept card is among the cards tied for first at 2 decimals. */
 export function y1Of(m: Model, sets: FitSet[]): number {
   let hit = 0;
   for (const s of sets) if (tiedTop(scoreSet(m, s.hero, s.cards).u).includes(s.kept)) hit++;
   return sets.length ? (100 * hit) / sets.length : 0;
 }
 
-/** The same sets with each kept card drawn again at random among the set's cards (seeded): a fit on these knows nothing. */
 export function shuffled(sets: FitSet[], seed = 11): FitSet[] {
   const r = rng(seed);
   return sets.map((s) => ({ ...s, kept: Math.floor(r() * s.cards.length) }));
 }
 
-/** What npm run qualifying writes to build/train/fit-059.json. */
 interface FitTable {
   made: string;
-  /** The first Test match: every set fitted comes from a match below it. */
   before: number;
-  /** Fit matches with a set, the newest of them, and the sets fitted. */
   matches: number;
   newest: number;
   sets: number;
-  /** Y1 on the newest 20% of Fit matches of a fit on the older 80%, per penalty tried. */
   tried: { l2: number; y1: number; perCard: number }[];
   holdSets: number;
-  /** The fit on every Fit set. */
   full: Model;
-  /** The per-card fit: the same without context inputs. */
   perCard: Model;
-  /** The fit on the same sets with the kept cards shuffled, once per seed of SHUFFLE_SEEDS. */
   shuffles: Model[];
 }
 
-/**
- * The penalty by Y1 on the newest 20% of the Fit matches, then the three fits on every set. Refuses a set
- * from `before` (the first Test match) on.
- */
 export function fitTable(sets: FitSet[], before: number, made: string, log: (s: string) => void = () => {}, seeds = SHUFFLE_SEEDS): FitTable {
   const late = sets.find((s) => s.m >= before);
   if (late) throw new Error(`match ${late.m} is not below the first Test match ${before}: the fit reads Fit matches only`);
@@ -252,7 +205,6 @@ export function fitTable(sets: FitSet[], before: number, made: string, log: (s: 
     log(`L2 ${l2}: Y1 on the newest ${hold.length} Fit sets ${t.y1.toFixed(1)} with context, ${t.perCard.toFixed(1)} per card`);
     return t;
   });
-  // the highest Y1; the larger penalty on a tie
   const best = (key: 'y1' | 'perCard'): number => tried.reduce((a, t) => (t[key] >= a[key] ? t : a)).l2;
   const full = fit(sets, best('y1'), true);
   const perCard = fit(sets, best('perCard'), false);
@@ -275,7 +227,6 @@ export function fitTable(sets: FitSet[], before: number, made: string, log: (s: 
   };
 }
 
-/** The context weights, largest in size first: the utility a card gains per standard deviation of the input. */
 export function topWeights(m: Model, n = 5): { name: string; w: number }[] {
   return m.context
     .map((name, j) => ({ name, w: m.sd[j] > 0 ? m.w[j] : 0 }))
