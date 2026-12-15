@@ -10,6 +10,7 @@ import { heroTiersOf } from './hero-grades.ts';
 import { setAt, type Call, type Extras, type Fitted, type Plate, type Reads, type Ruled } from './types.ts';
 
 export const TIE_MARGIN = 0.3;
+const REROLL_MARGIN = 0.15;
 const CLOSE_NOTE = 'Close call with ';
 const NO_ODDS = { gain: null, chance: null, best: null, expected: null, deals: null };
 
@@ -43,7 +44,7 @@ function unfitted(ruled: Ruled, input: BrawlInput, m: Fitted | null): Call {
 }
 
 function fittedCall(s: FitSet, ruled: Ruled, odds: Odds | null): Call {
-  const reroll = odds !== null && odds.expected > odds.best;
+  const reroll = odds !== null && odds.expected > odds.best + REROLL_MARGIN;
   const [first, second] = s.u.map((_, i) => i).sort((a, b) => s.u[b] - s.u[a] || a - b);
   const take = reroll ? 0 : first + 1;
   const tie = take && second !== undefined && s.u[first] - s.u[second] < TIE_MARGIN ? second + 1 : 0;
