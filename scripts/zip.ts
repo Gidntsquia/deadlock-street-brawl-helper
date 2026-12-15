@@ -17,12 +17,8 @@ export function zipOne(name: string, data: Buffer): Buffer {
   common.writeUInt16LE(nameBytes.length, 22);
   common.writeUInt16LE(0, 24);
   const local = Buffer.concat([Buffer.from([0x50, 0x4b, 3, 4]), common, nameBytes, packed]);
-  const central = Buffer.concat([
-    Buffer.from([0x50, 0x4b, 1, 2, 20, 0]),
-    common,
-    Buffer.alloc(14), // comment length, disk, attributes, local header offset 0
-    nameBytes,
-  ]);
+  // the 14 zero bytes: comment length, disk, attributes, local header offset 0
+  const central = Buffer.concat([Buffer.from([0x50, 0x4b, 1, 2, 20, 0]), common, Buffer.alloc(14), nameBytes]);
   const end = Buffer.alloc(22);
   end.writeUInt32LE(0x06054b50, 0);
   end.writeUInt16LE(1, 8);
