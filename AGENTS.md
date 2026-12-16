@@ -28,7 +28,7 @@ npm, Node 20+, TypeScript run through tsx, tests on `node:test` (`tsx --test`), 
 
 ## How the call works
 
-- `callFor` (`src/draft/core/call.ts`) makes the rule call (`ruleCall`, `rule.ts`), turns its plates into fitted scores (`fit-table.ts`) and makes the final call in `fittedCall`: the best fitted score is the take, a second card within `TIE_MARGIN` of it is a tie, and with a re-roll left the call is re-roll when the expected best of 600 dealt sets (`redealt`, dealt by `card-deal.ts`) is above the best card now.
+- `callFor` (`src/draft/core/call.ts`) makes the rule call (`ruleCall`, `rule.ts`), turns its plates into fitted scores (`fit-table.ts`) and makes the final call in `fittedCall`: the best fitted score is the take, a second card within `TIE_MARGIN` of it is a tie, and with a re-roll left the call is re-roll when the expected best of 600 dealt sets (`redealt`, dealt by `card-deal.ts`) is above the best card now by more than `rerollMargin` (0.25 with one re-roll left, 0.05 with two).
 - `TIE_MARGIN` must equal `facts.tie` of `data/fit-table.json`; `npm run calls:proof` fails when it does not.
 - Each plate gets a sign, a letter for the played hero (`hero-grades.ts`) and a three-line hover box (Base item value, Context, Extra); the texts are in `plate-text.ts`.
 - With no fitted table or an unread card the rule call stands.

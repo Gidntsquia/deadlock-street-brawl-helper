@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TIE_MARGIN } from '../../src/draft/core/call.ts';
+import { rerollMargin, TIE_MARGIN } from '../../src/draft/core/call.ts';
 import type { Call } from '../../src/draft/core/types.ts';
 import { FIT_TABLE, fullData } from '../build/bundle-data.ts';
 import { ROOT, etStamp } from '../paths.ts';
@@ -124,11 +124,11 @@ function loggedDrafts(before: Before['logged']): LoggedDraft[] {
     });
 }
 
-function noteDraft(out: LogReplay, at: string, c: Call): void {
+function noteDraft(out: LogReplay, at: string, c: Call, margin: number): void {
   out.drafts++;
   if (c.expected !== null && c.best !== null) {
     out.withOdds++;
-    if (c.take && c.expected > c.best) out.takeBelowExpected.push(at);
+    if (c.take && c.expected > c.best + margin) out.takeBelowExpected.push(at);
   }
   const [first, second] = c.plates.map((p) => p.score as number).sort((a, b) => b - a);
   if (c.reroll || second === undefined || first - second >= TIE_MARGIN - ROUNDING) return;
@@ -149,8 +149,9 @@ function logReplay(): LogReplay {
     out.logs++;
     for (const l of parseLog(readFileSync(join(LOGS, f), 'utf8'))) {
       if (l.kind !== 'draft' || !l.value || !Array.isArray(l.value.cards)) continue;
-      const c = replayCall(loggedReads(l.value));
-      if (c && c.plates.every((p) => p.box !== null && p.score !== null)) noteDraft(out, `${f} draft ${l.value.draft}`, c);
+      const reads = loggedReads(l.value);
+      const c = replayCall(reads);
+      if (c && c.plates.every((p) => p.box !== null && p.score !== null)) noteDraft(out, `${f} draft ${l.value.draft}`, c, rerollMargin(reads.rerolls ?? 0));
     }
   }
   return out;

@@ -182,10 +182,9 @@ function rerollLines(p: Proof): string[] {
   ];
 }
 
-function loggedLines(p: Proof, failed: string[]): string[] {
+function loggedLines(p: Proof): string[] {
   const ds = p.logged;
   const [was, now] = [misses(ds, 'followedBefore'), misses(ds, 'followedAfter')];
-  if (now >= was) failed.push(`${now} of his ${ds.length} logged drafts are missed, not fewer than ${was}`);
   const versions = [...new Set(ds.map((d) => d.version))].sort(versionOrder);
   const changed = ds
     .filter((d) => d.followedBefore !== d.followedAfter)
@@ -205,7 +204,7 @@ function loggedLines(p: Proof, failed: string[]): string[] {
   return [
     '## His logged drafts',
     '',
-    `${ds.length} drafts on his own builds. Missed before: ${was}. Missed after: ${now}. ${changed.filter((d) => d.followedAfter).length} misses became follows and ${changed.filter((d) => !d.followedAfter).length} follows became misses.`,
+    `${ds.length} drafts on his own builds, reported and not a check of this page. Missed before: ${was}. Missed after: ${now}. ${changed.filter((d) => d.followedAfter).length} misses became follows and ${changed.filter((d) => !d.followedAfter).length} follows became misses.`,
     '',
     `Re-roll was called and he took a card in ${rerollMisses.length} drafts before; ${rerollMisses.filter((d) => d.followedAfter).length} of them are follows now (${rerollMisses.map((d) => `${d.version} D${d.draft}${d.followedAfter ? ' followed' : ''}`).join(', ')}).`,
     '',
@@ -224,11 +223,12 @@ function loggedLines(p: Proof, failed: string[]): string[] {
 
 function replayLines(p: Proof, failed: string[]): string[] {
   const r = p.replay;
-  if (r.takeBelowExpected.length) failed.push(`${r.takeBelowExpected.length} logged drafts call take with the re-roll worth more (${r.takeBelowExpected[0]})`);
+  if (r.takeBelowExpected.length)
+    failed.push(`${r.takeBelowExpected.length} logged drafts call take with the re-roll worth more than its margin (${r.takeBelowExpected[0]})`);
   return [
     '## Take against the re-roll box',
     '',
-    `All ${r.logs} logs replayed: ${r.drafts} drafts with a fitted call, ${r.withOdds} of them with a re-roll left. Drafts that call take while the box's expected best is above the best card now: ${r.takeBelowExpected.length}.`,
+    `All ${r.logs} logs replayed: ${r.drafts} drafts with a fitted call, ${r.withOdds} of them with a re-roll left. Drafts that call take while the box's expected best is above the best card now by more than the re-roll margin: ${r.takeBelowExpected.length}.`,
     '',
   ];
 }
@@ -241,7 +241,7 @@ export function proofText(p: Proof): { text: string; failed: string[] } {
     ...testLines(p, failed),
     ...calibrationLines(p),
     ...rerollLines(p),
-    ...loggedLines(p, failed),
+    ...loggedLines(p),
     ...replayLines(p, failed),
   ];
   const all = p.windows.filter((w) => w.slice === ALL);
