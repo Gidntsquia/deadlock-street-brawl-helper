@@ -4,7 +4,7 @@ import { performance } from 'node:perf_hooks';
 import { draftLog, plateCells, REROLL_HEADING, rerollLines, tipLines } from '../../src/draft/core/plate-text.ts';
 import { AP_SUMS, orderPlan, PILL_COST, type PipState } from '../../src/draft/core/pip-plan.ts';
 import type { Call, Plate } from '../../src/draft/core/types.ts';
-import { ROOT } from '../paths.ts';
+import { ROOT, VERSION } from '../paths.ts';
 import { replayCall } from './replay.ts';
 import { parseLog, type Line } from './log.ts';
 import { choicesOf, readsOf, type Choice } from './choices.ts';
@@ -92,7 +92,7 @@ function drawingHtml(d: Drawing, call: Call, boxes: string[][], box: string[]): 
   return page(
     `Draft ${ch.draft}`,
     `<h1>${esc(d.heroName(ch.reads.hero))}, set ${ch.draft} of ${d.sets}, round ${ch.reads.round}</h1>
-<p class="small">Picture ${d.n + 1} of ${d.total}: drawing ${d.k} of ${d.of} of this set. 0.5.14's plates and hover boxes on the draft logged at ${esc(ch.at)} ET. Call: ${esc(call.call)}. You: ${esc(ch.did)}.</p>
+<p class="small">Picture ${d.n + 1} of ${d.total}: drawing ${d.k} of ${d.of} of this set. ${VERSION}'s plates and hover boxes on the draft logged at ${esc(ch.at)} ET. Call: ${esc(call.call)}. You: ${esc(ch.did)}.</p>
 ${cards}
 ${rerollPart}`,
   );
@@ -111,7 +111,7 @@ function drawOne(d: Drawing, dir: string, t: Totals): void {
   if (call.reroll && box.length !== 5) throw new Error(`draft ${ch.draft}: a re-roll with ${box.length} box lines`);
   if (call.reroll) t.rerolls++;
   const top = call.plates.reduce((a, p) => ((p.score ?? -Infinity) > (a.score ?? -Infinity) ? p : a));
-  const total = (top.model ?? []).reduce((a, row) => a + row.cents, 0);
+  const total = top.model[0]?.cents ?? 0;
   const dl = draftLog(call);
   if (dl.best !== undefined && dl.expected !== undefined) t.logged++;
   writeFileSync(join(dir, `draft-${String(d.n + 1).padStart(2, '0')}.html`), drawingHtml(d, call, boxes, box));
@@ -163,7 +163,7 @@ function orderPages(full: Full, orders: Orders, heroes: string[], dir: string): 
     const o = orders.heroes[String(hero.id)];
     const names = kitOf(full, hero.id);
     const body = o
-      ? `<p class="small">0.5.14 marks these pills, a round at a time. Used in ${o.matches.toLocaleString('en-US')} of ${o.full.toLocaleString('en-US')} high-elo matches with all 12 points; ${o.wins.toLocaleString('en-US')} of them won.</p>
+      ? `<p class="small">${VERSION} marks these pills, a round at a time. Used in ${o.matches.toLocaleString('en-US')} of ${o.full.toLocaleString('en-US')} high-elo matches with all 12 points; ${o.wins.toLocaleString('en-US')} of them won.</p>
 <table>${o.sets.map((s, r) => `<tr><th>Round ${r + 1}<br>${[6, 6, 5, 5, 10][r]} points</th><td>${s.map((p) => `${esc(names[Number(p[0]) - 1])} ${p[2]}`).join('<br>')}</td></tr>`).join('')}</table>
 <p class="small">Slots, left to right: ${names.map((x, k) => `${k + 1} ${esc(x)}`).join(', ')}. The number after a name is the pill: 1 costs 1 point, 2 costs 2, 3 costs 5.</p>`
       : `<p>No order with 30 matches: the marks stay the model's.</p>`;

@@ -1,5 +1,5 @@
 import type { BrawlInput } from '@app/src/brawl/types';
-import { boxLines, modelRows } from './plate-text.ts';
+import { boxLines, modelRows, shown } from './plate-text.ts';
 import { drawCtx, redraws, seeded } from './card-deal.ts';
 import { itemByName } from './items.ts';
 import { ruleCall } from './rule.ts';
@@ -13,7 +13,6 @@ const NO_ODDS = { gain: null, chance: null, best: null, expected: null, deals: n
 const REROLL_DEALS = 600;
 const SEED_PER_ROUND = 131;
 const SEED_PER_CHOICE = 17;
-const shown = (x: number): number => (Math.round(x * 1000) + 0) / 1000;
 
 interface WinSet {
   t: WinTable;

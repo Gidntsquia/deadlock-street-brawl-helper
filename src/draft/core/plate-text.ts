@@ -4,9 +4,10 @@ import type { Call, ModelRow, Plate } from './types.ts';
 import type { WinScore } from './win-table.ts';
 
 const BOX = ['Win value', 'On this hero', 'Rounds left'] as const;
+export const shown = (x: number): number => (Math.round(x * 1000) + 0) / 1000;
 export function modelRows(s: WinScore): ModelRow[] {
-  const total = Math.round(s.total * 100) + 0;
-  const onHero = Math.round(s.onHero * 100) + 0;
+  const total = Math.round(shown(s.total) * 100) + 0;
+  const onHero = Math.round(shown(s.onHero) * 100) + 0;
   return [
     { label: BOX[0], cents: total },
     { label: BOX[1], cents: onHero },
