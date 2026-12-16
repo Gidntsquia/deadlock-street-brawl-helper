@@ -15,6 +15,7 @@ const REROLL_DEALS = 600;
 const SEED_PER_ROUND = 131;
 const SEED_PER_CHOICE = 17;
 const LAST_SET = 3;
+const PAIR = 2;
 
 interface WinSet {
   t: ValueTables;
@@ -105,6 +106,17 @@ function winCall(s: WinSet, ruled: Ruled, odds: Odds | null, pick: Pick | null):
   return { plates, take, tie, reroll, call, ...(odds ? { ...odds, gain: shown(odds.expected - odds.best) } : NO_ODDS), ...picked };
 }
 
+function readCall(s: WinSet, ruled: Ruled, read: (CardValue | null)[]): Call {
+  const known = ruled.plates.filter((_, i) => read[i]);
+  const c = winCall(s, { ...ruled, plates: known }, null, null);
+  const slot = (k: number): number => (k ? known[k - 1].slot : 0);
+  const rest = ruleStands({ ...ruled, take: 0, tie: 0 }).plates;
+  const plates = rest.map((pl) => c.plates[known.findIndex((k) => k.slot === pl.slot)] ?? pl);
+  const take = slot(c.take);
+  const tie = slot(c.tie);
+  return { ...c, plates: plates.map((pl) => (pl.slot === take || pl.slot === tie ? pl : { ...pl, look: 'other' })), take, tie };
+}
+
 export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras = {}): Call {
   const ruled = ruleCall(input, grades, r, extras);
   if (!extras.win) return ruleStands(ruled);
@@ -114,8 +126,8 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads
     return item ? cardValue(input, t, r, { item, enhanced: pl.enhanced }, r.cards[i]?.bonus) : null;
   });
   const values = read.filter((v): v is CardValue => !!v);
-  if (values.length < read.length) return ruleStands(ruled);
   const s: WinSet = { t, r, values };
+  if (values.length < read.length) return values.length < PAIR ? ruleStands(ruled) : readCall(s, ruled, read);
   const sets = (r.rerolls ?? 0) > 0 ? dealtSets(input, r, extras) : null;
   const side: Side = { input, grades, extras };
   const keep = extras.fitted?.keep;

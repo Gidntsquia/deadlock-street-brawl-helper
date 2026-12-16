@@ -219,19 +219,33 @@ test('without a win table the rule call stands and the plates carry no model row
   for (const p of c.plates) assert.deepEqual([p.sign, p.grade, p.model, p.box], ['?', '?', [], null]);
 });
 
-test('a card name no item has leaves its plate unscored and the rule call standing', () => {
-  const cards = [{ name: 'No Such Card', enhanced: false }, ...LOGGED[1].cards.slice(1)];
-  const c = callFor(side.input, side.grades, { ...LOGGED[1], cards }, { win });
-  assert.equal(c.plates[0].score, null);
-  assert.equal(c.plates[0].itemId, null);
-  assert.equal(c.best, null);
+test('with one card unread the call is the better of the two read cards by win value, the unread plate stays unscored and no re-roll is called', () => {
+  const r = { ...LOGGED[1], rerolls: 1 };
+  const cards = [{ name: 'No Such Card', enhanced: false }, ...r.cards.slice(1)];
+  const c = callFor(side.input, side.grades, { ...r, cards }, { win: madeTable(r, [0.5, 0.1, 0.3]), fitted: withKeep(LOW) });
+  assert.deepEqual([c.plates[0].score, c.plates[0].itemId, c.plates[0].sign, c.plates[0].look], [null, null, '?', 'other']);
+  assert.deepEqual([c.take, c.reroll, c.gap, c.call], [3, false, null, `take ${r.cards[2].name}`]);
+  assert.deepEqual(
+    c.plates.map((p) => p.slot),
+    [1, 2, 3],
+  );
+  assert.ok((c.plates[2].score as number) > (c.plates[1].score as number));
+  assert.equal(c.plates[2].look, 'take');
 });
 
-test('a card the win table has no row for leaves the rule call standing', () => {
+test('a card the win table has no row for keeps its rule plate and the call is the better of the other two', () => {
   const r = LOGGED[1];
-  const t = madeTable(r, [0, 0, 0]);
+  const t = madeTable(r, [0.1, 0.3, 0.9]);
   t.itemAt.delete(idsOf(r)[2]);
   const c = callFor(side.input, side.grades, r, { win: t });
+  assert.equal(c.take, 2);
+  assert.deepEqual([c.plates[2].box, c.plates[2].sign], [null, '?']);
+  assert.ok(c.plates[1].box);
+});
+
+test('with two cards unread the rule call stands', () => {
+  const cards = [{ name: 'No Such Card', enhanced: false }, { name: 'Nor This', enhanced: false }, LOGGED[1].cards[2]];
+  const c = callFor(side.input, side.grades, { ...LOGGED[1], cards }, { win });
   assert.equal(c.best, null);
   for (const p of c.plates) assert.equal(p.box, null);
 });

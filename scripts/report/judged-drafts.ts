@@ -14,6 +14,8 @@ import { replayCall } from './replay.ts';
 const LOGS = join(ROOT, 'logs');
 const HEROES = { logged: 1, replayed: 12 };
 const SHUFFLE_SEED = 1;
+const TIER_SPREAD_MAX = 1;
+type Game = ReturnType<typeof gameFactsOf>;
 export const FRESH_EACH = 10;
 const PAGE_LOGGED = [
   'console-2026-12-08-1921.log 4',
@@ -41,7 +43,7 @@ interface Share {
 }
 export interface Facts {
   full: FullData;
-  g: GameFacts;
+  g: Game;
   shares: Map<string, Share>;
 }
 
@@ -68,7 +70,7 @@ function loggedOf(hero: number): { page: Shown[]; rest: Shown[] } {
   return { page: mine.filter(onPage).map(ofChoice), rest: mine.filter((c) => !onPage(c)).map(ofChoice) };
 }
 
-function replayedOf(hero: number, g: GameFacts): { page: Shown[]; rest: Shown[] } {
+function replayedOf(hero: number, g: Game): { page: Shown[]; rest: Shown[] } {
   const drafts = readDrafts(NEW);
   const rows = drafts.flatMap((d) => rowsOf(d, g)).filter((r) => r.hero === hero);
   const dropped = drafts
@@ -85,7 +87,18 @@ function replayedOf(hero: number, g: GameFacts): { page: Shown[]; rest: Shown[] 
   const lost = (k: number): Shown | null => {
     const r = dropped.find((x) => pageAt(x) === k);
     const s = r ? ofRow(r, g) : null;
-    return s && { ...s, source: `${s.source}; the replay repair drops this set because its cards are more than one tier apart, so a card may be misread` };
+    if (!r || !s) return null;
+    const tiers = r.cards.map((c) => g.tier(c.id));
+    const cards = s.reads.cards.map((c, k) =>
+      Math.max(...tiers) - tiers[k] > TIER_SPREAD_MAX
+        ? { name: `Card not read (the replay holds its bonus item, ${c.name}, in this slot)`, enhanced: false }
+        : c,
+    );
+    return {
+      ...s,
+      reads: { ...s.reads, cards },
+      source: `${s.source}; the replay holds a bonus item where one card was, so that card is not read and the call is the one the mod makes with an unread card, among the cards it read`,
+    };
   };
   const page = PAGE_SETS.map((_, k) => kept(k) ?? lost(k)).filter((x): x is Shown => !!x);
   const rest = rows.filter((r) => pageAt(r) < 0);
@@ -98,7 +111,7 @@ function replayedOf(hero: number, g: GameFacts): { page: Shown[]; rest: Shown[] 
   return { page, rest: shown(rest) };
 }
 
-export function draftLists(g: GameFacts): { page: Shown[]; fresh: (from: number) => Shown[] } {
+export function draftLists(g: Game): { page: Shown[]; fresh: (from: number) => Shown[] } {
   const logged = loggedOf(HEROES.logged);
   const replayed = replayedOf(HEROES.replayed, g);
   return {
@@ -138,6 +151,16 @@ export function marginOf(call: Call): string {
   return `${scored[0].name} over ${scored[1].name} by ${formatSigned(gap)} win value${call.tie ? ', within the standard error of the pair' : ''}`;
 }
 
+const UNREAD = 'A card is not read: the mod marks it ? and the call is the best of the cards it read; no re-roll is called on a set it cannot read in full';
+function callLines(call: Call | null, allRead: boolean): string[] {
+  const reroll = call ? rerollLines(call) : [];
+  return [
+    `Call: ${call ? call.call : 'none'}${call?.tie ? ` (close call with ${call.plates[call.tie - 1].name})` : ''}`,
+    `Margin over the runner-up: ${call ? marginOf(call) : 'none'}`,
+    allRead ? `Re-roll numbers: ${reroll.length ? reroll.slice(1).join('; ') : 'none, no re-roll is left'}` : UNREAD,
+  ];
+}
+
 export function draftText(title: string, s: Shown, call: Call | null, f: Facts): string {
   const { reads } = s;
   const heroName = (id: number): string => f.full.heroes.find((h) => h.id === id)?.name ?? `hero ${id}`;
@@ -160,12 +183,12 @@ export function draftText(title: string, s: Shown, call: Call | null, f: Facts):
       `  strong players kept it: ${shareText(f.shares.get(`${reads.hero}|${key}`), 'on this hero')}; ${shareText(f.shares.get(key), 'on any hero')}`,
     );
   });
-  const reroll = call ? rerollLines(call) : [];
   lines.push(
     '',
-    `Call: ${call ? call.call : 'none'}${call?.tie ? ` (close call with ${call.plates[call.tie - 1].name})` : ''}`,
-    `Margin over the runner-up: ${call ? marginOf(call) : 'none'}`,
-    `Re-roll numbers: ${reroll.length ? reroll.slice(1).join('; ') : 'none, no re-roll is left'}`,
+    ...callLines(
+      call,
+      reads.cards.every((c) => item(c.name)),
+    ),
     `What was done, ${s.did}`,
   );
   return lines.join('\n') + '\n';
