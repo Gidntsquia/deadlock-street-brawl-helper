@@ -161,6 +161,8 @@ function callLines(call: Call | null, allRead: boolean): string[] {
   ];
 }
 
+const bonusText = (names: string[]): string => (names.length ? ` | comes with the bonus item ${names.join(', ')}` : '');
+
 export function draftText(title: string, s: Shown, call: Call | null, f: Facts): string {
   const { reads } = s;
   const heroName = (id: number): string => f.full.heroes.find((h) => h.id === id)?.name ?? `hero ${id}`;
@@ -177,7 +179,7 @@ export function draftText(title: string, s: Shown, call: Call | null, f: Facts):
     const plate = call?.plates[k];
     const key = it ? cardKey({ id: it.id, enhanced: c.enhanced }) : '';
     lines.push(
-      `Card ${k + 1}: ${c.name} | ${c.enhanced ? 'Enhanced' : 'not Enhanced'} | tier ${it?.item_tier ?? '?'} | cost ${it?.cost ?? '?'} | slot ${it?.item_slot_type ?? '?'}${c.bonus?.length ? ` | comes with the bonus item ${c.bonus.map((b) => b.name).join(', ')}` : ''}`,
+      `Card ${k + 1}: ${c.name} | ${c.enhanced ? 'Enhanced' : 'not Enhanced'} | tier ${it?.item_tier ?? '?'} | cost ${it?.cost ?? '?'} | slot ${it?.item_slot_type ?? '?'}${bonusText(c.bonus?.map((b) => b.name).filter((n) => n) ?? [])}`,
       `  hover box: ${plate ? tipLines(plate).join('; ') : 'none'}`,
       `  plate: letter ${plate?.grade ?? '?'}, sign ${plate?.sign ?? '?'}`,
       `  strong players kept it: ${shareText(f.shares.get(`${reads.hero}|${key}`), 'on this hero')}; ${shareText(f.shares.get(key), 'on any hero')}`,
