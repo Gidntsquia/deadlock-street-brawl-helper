@@ -262,3 +262,57 @@ test('an enemy hero moves a card by its vector against the item, over the rounds
   assert.equal(call.take, 3);
   assert.deepEqual(call.plates[1].box, ['Win value −0.80', 'On this hero +0.20', 'Rounds left −1.00']);
 });
+
+const pickOrder = (r: Reads): number[] => {
+  const cards = fitCardsOf(fitted, r, ruleCall(side.input, side.grades, r), infoFor(side.input));
+  assert.ok(cards);
+  const { u } = scoreSet(fitted, r.hero, cards);
+  return u.map((_, i) => i).sort((a, b) => u[b] - u[a]);
+};
+
+test('among cards inside the win-value band the take is the one with the highest pick utility, and its box shows the pick value', () => {
+  const r = { ...LOGGED[1], rerolls: 0 };
+  const [top, , last] = pickOrder(r);
+  const values = [0, 0, 0];
+  values[last] = 0.07;
+  const c = callFor(side.input, side.grades, r, { win: madeTable(r, values), fitted: withKeep(LOW) });
+  assert.equal(c.plates[last].score, 0.35);
+  assert.deepEqual([c.take, c.tie], [top + 1, 0]);
+  assert.equal(c.call, `take ${r.cards[top].name}`);
+  assert.equal((c.plates[top].box as string[])[3], 'Pick value 0.00');
+  assert.match((c.plates[last].box as string[])[3], /^Pick value −\d+\.\d\d$/);
+  for (const p of c.plates) assert.ok(!(p.box as string[]).includes('Behind on win value'));
+});
+
+test('a card outside the band is not taken whatever its pick utility, and its box says it is behind on win value', () => {
+  const r = { ...LOGGED[1], rerolls: 0 };
+  const [top, , last] = pickOrder(r);
+  const values = [0.08, 0.08, 0.08];
+  values[top] = 0;
+  values[last] += 0.001;
+  const c = callFor(side.input, side.grades, r, { win: madeTable(r, values), fitted: withKeep(LOW) });
+  assert.notEqual(c.take, top + 1);
+  assert.deepEqual(
+    c.plates.map((p) => (p.box as string[]).includes('Behind on win value')),
+    [0, 1, 2].map((i) => i === top),
+  );
+  const late = callFor(side.input, side.grades, { ...r, round: 5 }, { win: madeTable(r, [0.08, 0, 0]), fitted: withKeep(LOW) });
+  assert.deepEqual([late.take, (late.plates[1].box as string[]).includes('Behind on win value')], [1, true]);
+  const inside = callFor(side.input, side.grades, { ...r, round: 5 }, { win: madeTable(r, [0.07, 0, 0]), fitted: withKeep(LOW) });
+  assert.ok(inside.plates.every((p) => !(p.box as string[]).includes('Behind on win value')));
+});
+
+test("a second card is close when it is inside the band and its pick utility is within the round's set-1 keep value of the take's", () => {
+  const r = { ...LOGGED[1], rerolls: 0 };
+  const [top, second, last] = pickOrder(r);
+  const flat = madeTable(r, [0, 0, 0]);
+  const near = callFor(side.input, side.grades, r, { win: flat, fitted: withKeep(HIGH) });
+  assert.deepEqual([near.take, near.tie], [top + 1, second + 1]);
+  for (const p of near.plates.filter((x) => x.look === 'take')) assert.ok(p.notes.some((n) => n.startsWith('Close call with ')));
+  assert.equal(callFor(side.input, side.grades, r, { win: flat, fitted: withKeep(LOW) }).tie, 0);
+  const values = [0.08, 0.08, 0.08];
+  values[second] = 0;
+  const far = callFor(side.input, side.grades, r, { win: madeTable(r, values), fitted: withKeep(HIGH) });
+  assert.deepEqual([far.take, far.tie], [top + 1, last + 1]);
+  assert.equal(callFor(side.input, side.grades, r, { win: flat, fitted: { ...fitted, keep: undefined } }).tie, 0);
+});

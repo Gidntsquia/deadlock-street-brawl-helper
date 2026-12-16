@@ -10,6 +10,9 @@ export const NAMED_CALLS = join(ROOT, 'data', 'named-calls.json');
 export interface NamedCall {
   name: string;
   said: string;
+  source?: string;
+  firm?: boolean;
+  held?: boolean;
   reads: Reads;
   accept: string[];
 }
@@ -24,21 +27,27 @@ export interface NamedResult {
   line: string;
 }
 
-export function namedResults(file: NamedFile = JSON.parse(readFileSync(NAMED_CALLS, 'utf8')) as NamedFile): NamedResult[] {
-  return file.calls.map((n) => {
-    const calls = file.seeds.map((seed) => replayCall(n.reads, { seed })?.call ?? 'none');
-    const hits = calls.filter((c) => n.accept.includes(c)).length;
-    const passed = hits === calls.length;
-    const seen = [...new Set(calls)].map((c) => `${c} on ${calls.filter((x) => x === c).length}`).join(', ');
-    const line = `${passed ? 'pass' : 'miss'}  ${n.name}: ${seen} of ${calls.length} seeds (${cardNames(n.reads)}; accepted: ${n.accept.join(' / ')})`;
-    return { name: n.name, passed, calls, line };
-  });
+export function namedResults(held = false, file: NamedFile = JSON.parse(readFileSync(NAMED_CALLS, 'utf8')) as NamedFile): NamedResult[] {
+  return file.calls
+    .filter((n) => !!n.held === held)
+    .map((n) => {
+      const made = file.seeds.map((seed) => replayCall(n.reads, { seed }));
+      const calls = made.map((c) => (c ? `${c.call}${n.firm && c.tie ? `, close with ${c.plates[c.tie - 1].name}` : ''}` : 'none'));
+      const passed = calls.every((c) => n.accept.includes(c));
+      const seen = [...new Set(calls)].map((c) => `${c} on ${calls.filter((x) => x === c).length}`).join(', ');
+      const want = `${n.accept.join(' / ')}${n.firm ? ', no card marked close' : ''}`;
+      const line = `${passed ? 'pass' : 'miss'}  ${n.name}: ${seen} of ${calls.length} seeds (${cardNames(n.reads)}; accepted: ${want})`;
+      return { name: n.name, passed, calls, line };
+    });
 }
 export const namedScore = (rs: NamedResult[]): string => `${rs.filter((r) => r.passed).length} of ${rs.length}`;
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const rs = namedResults();
+  const held = process.argv.includes('--held');
+  const rs = namedResults(held);
   for (const r of rs) console.log(r.line);
-  console.log(`named calls: ${namedScore(rs)}`);
-  process.exit(rs.every((r) => r.passed) ? 0 : 1);
+  const misses = rs.filter((r) => !r.passed).length;
+  console.log(`${held ? 'held-out' : 'named'} calls: ${namedScore(rs)}`);
+  console.log(`misses: ${misses}`);
+  process.exit(misses ? 1 : 0);
 }

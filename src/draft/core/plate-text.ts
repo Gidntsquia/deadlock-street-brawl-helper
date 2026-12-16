@@ -6,7 +6,8 @@ import type { CardValue } from './card-value.ts';
 const BOX = ['Win value', 'On this hero', 'Rounds left'] as const;
 export const shown = (x: number): number => (Math.round(x * 1000) + 0) / 1000;
 const cents = (x: number): number => Math.round(shown(x) * 100) + 0;
-export function modelRows(v: CardValue): ModelRow[] {
+const PICK_ROW = 'Pick value';
+export function modelRows(v: CardValue, pick: number | null = null): ModelRow[] {
   const total = cents(v.total);
   const onHero = cents(v.main.onHero);
   const extra = [v.used, v.bonus].filter((p) => p !== null).map((p) => ({ label: p.label, cents: cents(p.value) }));
@@ -15,6 +16,7 @@ export function modelRows(v: CardValue): ModelRow[] {
     { label: BOX[1], cents: onHero },
     { label: BOX[2], cents: total - onHero - extra.reduce((a, row) => a + row.cents, 0) + 0 },
     ...extra,
+    ...(pick === null ? [] : [{ label: PICK_ROW, cents: cents(pick) }]),
   ];
 }
 export const boxLines = (rows: ModelRow[]): string[] => rows.map((row) => `${row.label} ${formatSigned(row.cents)}`);
