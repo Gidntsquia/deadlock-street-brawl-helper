@@ -100,8 +100,10 @@ function winCall(s: WinSet, ruled: Ruled, odds: Odds | null, at: { pick: Pick | 
   const { pick, held } = at;
   const u = s.values.map((x) => x.total);
   const { best, first, second, close: near, behind } = orderOf(s, held);
-  const good = GOOD_SIGNS.includes(winSign(s.t.win, u[best], s.values[best].main.weight));
-  const reroll = pick !== null && pick.gap > pick.keep && !good;
+  const signs = u.map((v, i) => winSign(s.t.win, v, s.values[i].main.weight));
+  const good = GOOD_SIGNS.includes(signs[best]);
+  const noneGood = !signs.some((sign) => GOOD_SIGNS.includes(sign));
+  const reroll = pick !== null && ((pick.gap > pick.keep && !good) || (pick.gap > 0 && noneGood));
   const take = reroll ? 0 : first + 1;
   const tie = take && near && second !== undefined ? second + 1 : 0;
   const letters = winLetters(s.t.win, s.r.hero, s.r.round);
@@ -118,7 +120,7 @@ function winCall(s: WinSet, ruled: Ruled, odds: Odds | null, at: { pick: Pick | 
       general: pl.grade,
       heroTier: shown(winScore(s.t.win, s.r.hero, { id, enhanced: false }, s.r.round)?.total ?? 0),
       score: shown(u[i]),
-      sign: winSign(s.t.win, u[i], s.values[i].main.weight),
+      sign: signs[i],
       rows: box,
       notes: [...(odds ? [`Better card on a re-roll: ${Math.round(odds.chance * 100)}%`] : []), ...close],
       look: !reroll && (i === first || i + 1 === tie) ? 'take' : 'other',

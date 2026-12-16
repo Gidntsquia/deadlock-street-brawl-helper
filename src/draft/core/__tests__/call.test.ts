@@ -104,19 +104,31 @@ const goodBest = (c: Call): boolean => {
   const best = c.plates.reduce((a, b) => ((b.score as number) > (a.score as number) ? b : a));
   return GOOD_SIGNS.includes(best.sign);
 };
+const noneGood = (c: Call): boolean => !c.plates.some((p) => GOOD_SIGNS.includes(p.sign));
+const rerollBy = (c: Call): boolean => ((c.gap as number) > (c.keep as number) && !goodBest(c)) || ((c.gap as number) > 0 && noneGood(c));
 
-test('with a re-roll left the call is re-roll exactly when the pick gap is above the keep value of the round and set and the best card is not a good one', () => {
+test('with a re-roll left the call is re-roll exactly when the pick gap is above the keep value and the best card is not a good one, or above 0 with no good card on the set', () => {
   for (const keep of [HIGH, LOW, fitted.keep as number[][]])
     for (const r of LOGGED) {
       const c = callFor(side.input, side.grades, r, { win, fitted: withKeep(keep) });
       assert.ok(c.gap !== null && c.keep !== null && c.deals !== null && c.deals > 500);
       assert.equal(c.keep, Math.round(keepValue(keep, r) * 1000) / 1000);
-      assert.equal(c.reroll, c.gap > c.keep && !goodBest(c), c.call);
+      assert.equal(c.reroll, rerollBy(c), c.call);
       assert.equal(c.take === 0, c.reroll);
       assert.equal(c.best, Math.max(...c.plates.map((p) => p.score as number)));
       assert.equal(rerollLines(c).length, 7);
     }
-  assert.ok(LOGGED.every((r) => !callFor(side.input, side.grades, r, { win, fitted: withKeep(HIGH) }).reroll));
+});
+
+test('a set with no ++ or +++ card is re-rolled on any pick gap above 0, whatever the keep value, and a set with one is held by the keep value', () => {
+  const gapOf = (x: Reads): number => callFor(side.input, side.grades, x, { win, fitted: withKeep(HIGH) }).gap as number;
+  const r = LOGGED.map((x) => ({ ...x, rerolls: 1 })).find((x) => gapOf(x) > 0) as Reads;
+  const call = (values: number[]): Call => callFor(side.input, side.grades, r, { win: madeTable(r, values), fitted: withKeep(HIGH) });
+  const none = call([0.009, 0, 0]);
+  assert.ok(noneGood(none) && (none.gap as number) > 0 && (none.gap as number) < (none.keep as number));
+  assert.equal(none.reroll, true);
+  const one = call([0.011, 0, 0]);
+  assert.deepEqual([one.plates[0].sign, one.gap, one.reroll], ['++', none.gap, false]);
 });
 
 test('with two re-rolls left on set 2 the keep value is 0, so any pick gap above 0 is a re-roll', () => {
