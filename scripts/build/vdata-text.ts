@@ -105,9 +105,9 @@ class Parser {
     if (c === '[') return this.array();
     if (c === '"') return this.quoted();
     const w = this.word();
-    if (this.text[this.i] === ':' && this.text[this.i + 1] === '"') {
+    if (this.text[this.i] === ':') {
       this.i++;
-      return this.quoted();
+      return this.value();
     }
     if (w === 'true') return true;
     if (w === 'false') return false;

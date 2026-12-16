@@ -11,8 +11,6 @@
 			<Label id="SbhTier1" class="SbhTier" hittest="false" text="" />
 			<Label id="SbhScore1" class="SbhScore" hittest="false" text="" />
 			<Label id="SbhEnh1" class="SbhEnh" hittest="false" text="" />
-			<Label id="SbhBon1" class="SbhEnh SbhBon" hittest="false" text="" />
-			<Label id="SbhImb1" class="SbhEnh SbhImb" hittest="false" text="" />
 		</Panel>
 	</Panel>
 	<Panel id="SbhSlot2" class="SbhSlot" hittest="false">
@@ -20,8 +18,6 @@
 			<Label id="SbhTier2" class="SbhTier" hittest="false" text="" />
 			<Label id="SbhScore2" class="SbhScore" hittest="false" text="" />
 			<Label id="SbhEnh2" class="SbhEnh" hittest="false" text="" />
-			<Label id="SbhBon2" class="SbhEnh SbhBon" hittest="false" text="" />
-			<Label id="SbhImb2" class="SbhEnh SbhImb" hittest="false" text="" />
 		</Panel>
 	</Panel>
 	<Panel id="SbhSlot3" class="SbhSlot" hittest="false">
@@ -29,8 +25,6 @@
 			<Label id="SbhTier3" class="SbhTier" hittest="false" text="" />
 			<Label id="SbhScore3" class="SbhScore" hittest="false" text="" />
 			<Label id="SbhEnh3" class="SbhEnh" hittest="false" text="" />
-			<Label id="SbhBon3" class="SbhEnh SbhBon" hittest="false" text="" />
-			<Label id="SbhImb3" class="SbhEnh SbhImb" hittest="false" text="" />
 		</Panel>
 	</Panel>
 	<Panel id="SbhRerollSlot" class="SbhSlot" hittest="false">

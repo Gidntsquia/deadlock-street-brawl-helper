@@ -13,7 +13,6 @@ export interface Shown {
   call: Call | null;
   line: string;
   n: number;
-  imbue: (Imbue | null)[];
   owned: number[];
 }
 export interface PipMark {

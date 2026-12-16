@@ -1,5 +1,6 @@
 import type { DrawRules } from './card-deal.ts';
 import type { ModelFile, Token } from './sequence-model.ts';
+import type { WinTable } from './win-table.ts';
 
 export interface BonusRead {
   name: string;
@@ -41,7 +42,7 @@ export const ROW_KEYS = [
   'fit',
   'beats',
 ] as const;
-export type RowKey = (typeof ROW_KEYS)[number];
+type RowKey = (typeof ROW_KEYS)[number];
 
 interface Card {
   slot: number;
@@ -99,7 +100,7 @@ export interface Call {
   deals: number | null;
 }
 export interface Extras {
-  fitted?: Fitted | null;
+  win?: WinTable | null;
   model?: ModelFile | null;
   draw?: DrawRules | null;
 }

@@ -7,6 +7,7 @@ import { AP_SUMS, orderPlan, PILL_COST, pipPlan, type PipState, roundsOfOrder } 
 import { abilityToken, modelHasAbilities, nextChances, type ModelFile, type Token } from '../../src/draft/core/sequence-model.ts';
 import { ROOT } from '../paths.ts';
 import { fullData, fullInput, pillRoundsOf, type FullData } from '../build/bundle-data.ts';
+import { type OrderBook, WIN_ORDER_MIN, winOrders } from './rounds/orders.ts';
 
 const QUAL_META = join(ROOT, 'build', 'train', 'qual-meta.jsonl.gz');
 export const ORDERS = join(ROOT, 'data', 'ability-orders.json');
@@ -142,15 +143,27 @@ interface Shipped {
   matches: number;
   wins: number;
   full: number;
+  rate?: number;
 }
 
-function leadingOrders(heroes: HeroRow[], all: Map<number, OrderTally>): { shipped: Record<string, Shipped>; onModel: string[] } {
+function leadingOrders(heroes: HeroRow[], all: Map<number, OrderTally>, book: OrderBook): { shipped: Record<string, Shipped>; onModel: string[] } {
   const shipped: Record<string, Shipped> = {};
   const onModel: string[] = [];
   for (const h of heroes) {
     const t = all.get(h.id);
     const lead = t?.lead() ?? null;
-    if (!t || !lead) onModel.push(h.name);
+    const won = book.best(h.id);
+    if (won)
+      shipped[String(h.id)] = {
+        name: h.name,
+        rounds: won.rounds,
+        sets: setsOf(won.rounds),
+        matches: won.matches,
+        wins: won.wins,
+        full: won.full,
+        rate: won.rate,
+      };
+    else if (!t || !lead) onModel.push(h.name);
     else shipped[String(h.id)] = { name: h.name, rounds: lead.rounds, sets: setsOf(lead.rounds), matches: lead.matches, wins: lead.wins, full: t.full };
   }
   return { shipped, onModel };
@@ -237,12 +250,14 @@ async function main(): Promise<void> {
     (full.items as { id: number; disabled?: boolean; item_tier: number }[]).filter((i) => !i.disabled && i.item_tier >= 1).map((i) => i.id),
   );
   const counted = await countMatches(heroes, items, idOf);
-  const { shipped, onModel } = leadingOrders(heroes, counted.all);
+  const { shipped, onModel } = leadingOrders(heroes, counted.all, await winOrders());
   const agreement = agreementOf(full, heroes, counted);
   const out = {
-    source: 'build/train/qual-meta.jsonl.gz (npm run qualifying:meta), high-elo Street Brawl player-matches of 2026-11-29 to 2026-12-06 ET',
+    source:
+      'build/train/rounds/matches.jsonl.gz (npm run rounds:fetch): the order with the highest player-adjusted round-win rate among orders in 2,500 or more Fit matches of public Street Brawl; a hero with none keeps the leading high-elo order of build/train/qual-meta.jsonl.gz (npm run qualifying:meta)',
     rows: counted.rows,
     min: ORDER_MIN,
+    winMin: WIN_ORDER_MIN,
     heroes: shipped,
     model: onModel,
     agreement,
@@ -251,7 +266,9 @@ async function main(): Promise<void> {
   const pct = (x: number): string => `${(x * 100).toFixed(1)}%`;
   console.log(`${counted.rows} player-matches; ${Object.keys(shipped).length} heroes with an order, on the model's marking: ${onModel.join(', ') || 'none'}`);
   for (const [id, h] of Object.entries(shipped))
-    console.log(`  ${h.name} (${id}): ${h.sets.map((s, i) => `R${i + 1} ${s.join(' ')}`).join(' | ')}; ${h.matches} of ${h.full} full orders, ${h.wins} wins`);
+    console.log(
+      `  ${h.name} (${id}): ${h.sets.map((s, i) => `R${i + 1} ${s.join(' ')}`).join(' | ')}; ${h.matches} of ${h.full} full orders, ${h.wins} wins${h.rate === undefined ? ', the high-elo order' : `, player-adjusted round-win rate ${(100 * h.rate).toFixed(2)}%`}`,
+    );
   console.log(
     `agreement on ${agreement.rounds} player-rounds of ${agreement.matches} matches from ${FIRST_TEST}: model ${pct(agreement.model.share)}, high-elo order ${pct(agreement.order.share)}; Fit heroes on the model's marking: ${agreement.onModel.join(', ') || 'none'}`,
   );

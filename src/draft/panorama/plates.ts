@@ -1,5 +1,5 @@
 import type { Call } from '../core/types.ts';
-import { imbueText, plateCells, rerollLines, tipLines } from '../core/plate-text.ts';
+import { plateCells, rerollLines, tipLines } from '../core/plate-text.ts';
 import { cardPanels, TYPE_CLASS } from './hud.ts';
 import { say } from './log.ts';
 import { absPos, type Box, ctx, cursor, find, has, hoverStyle, onEvent, place, relPos, round1, setClass, setText, uiScale } from './panels.ts';
@@ -26,8 +26,6 @@ export const ui = {
   tier: three('SbhTier'),
   score: three('SbhScore'),
   enh: three('SbhEnh'),
-  imb: three('SbhImb'),
-  bon: three('SbhBon'),
   pip: counted('SbhPip', 12),
   pipCost: counted('SbhPipCost', 12),
   veil: three('SbhVeil'),
@@ -70,20 +68,6 @@ export function hideCall(): void {
 function cardBox(cards: Panel[], i: number): Box {
   const b = relPos(cards[i]);
   return b && b.w > 50 && b.h > 50 ? b : CARD_BOX[i];
-}
-function plateWidth(cells: string[]): number {
-  return 22 + cells.filter(Boolean).reduce((w, c) => w + c.length * 10.5 + 10, 0);
-}
-
-function platesTouch(plates: { cx: number; y: number; w: number }[], h: number): boolean {
-  for (let i = 0; i < plates.length; i++)
-    for (let j = i + 1; j < plates.length; j++) {
-      const a = plates[i];
-      const b = plates[j];
-      if (!a.w || !b.w || Math.abs(a.y - b.y) >= h) continue;
-      if (Math.abs(a.cx - b.cx) < (a.w + b.w) / 2 + 8) return true;
-    }
-  return false;
 }
 const tipHeight = (rows: number): number => ROW_H * Math.min(ui.tipRows.length, rows) + 12;
 
@@ -129,16 +113,12 @@ export function layout(cards: Panel[]): void {
   place(ui.line, { x: 0, y: bottom + 8, w: Math.max(1920, o.x), h: 40 });
 }
 
-function drawPlate(cards: Panel[], i: number, short: boolean): void {
+function drawPlate(cards: Panel[], i: number): void {
   const shown = state.draft.shown;
   const p = shown?.call ? shown.call.plates[i] : null;
-  const im = p ? shown?.imbue[i] : null;
-  setText(ui.imb[i], im ? imbueText(im.bar, im.ability, short) : '');
-  setClass(ui.imb[i], 'SbhOn', !!im);
   const on = !!p && !!shown?.revealed[i];
   setClass(ui.slot[i], 'SbhOn', on);
   if (!p || !on) {
-    setClass(ui.bon[i], 'SbhOn', false);
     setClass(ui.veil[i], 'SbhOn', false);
     setClass(ui.glow[i], 'SbhOn', false);
     return;
@@ -148,8 +128,6 @@ function drawPlate(cards: Panel[], i: number, short: boolean): void {
   setText(ui.score[i], cell.score);
   setText(ui.enh[i], cell.enh);
   setClass(ui.enh[i], 'SbhOn', p.enhanced && p.score !== null);
-  setText(ui.bon[i], cell.bon);
-  setClass(ui.bon[i], 'SbhOn', p.bonus !== null && p.score !== null);
   setClass(ui.plate[i], 'SbhTake', p.look === 'take');
   setClass(ui.plate[i], 'SbhDim', p.look === 'other');
   setClass(ui.veil[i], 'SbhOn', p.look === 'other');
@@ -163,20 +141,7 @@ export function drawPlates(cards: Panel[]): void {
   const shown = state.draft.shown;
   if (!shown) return;
   if (lostPanels.length) return hideAll();
-  const call = shown.call;
-  const cells = [0, 1, 2].map((i) => {
-    const p = call ? call.plates[i] : null;
-    const im = shown.imbue[i];
-    return p ? [p.grade, plateCells(p).score, plateCells(p).enh, plateCells(p).bon, im ? imbueText(im.bar, im.ability, false) : ''] : [];
-  });
-  const short = platesTouch(
-    [0, 1, 2].map((i) => {
-      const b = cardBox(cards, i);
-      return { cx: b.x + b.w / 2, y: b.y, w: cells[i].length ? plateWidth(cells[i]) : 0 };
-    }),
-    PLATE_H,
-  );
-  for (let i = 0; i < 3; i++) drawPlate(cards, i, short);
+  for (let i = 0; i < 3; i++) drawPlate(cards, i);
   setText(ui.line, shown.line);
   setClass(ui.line, 'SbhOn', !!shown.line);
   layout(cards);

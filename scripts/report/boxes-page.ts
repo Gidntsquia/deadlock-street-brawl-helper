@@ -34,7 +34,7 @@ const page = (title: string, body: string): string =>
 function plateHtml(p: Plate, k: number): string {
   const c = plateCells(p);
   const take = p.look === 'take';
-  const cells = [`<b>${esc(p.grade)}</b>`, ...[c.score, c.enh, c.bon].filter(Boolean).map((s) => `<span>${esc(s)}</span>`)].join('');
+  const cells = [`<b>${esc(p.grade)}</b>`, ...[c.score, c.enh].filter(Boolean).map((s) => `<span>${esc(s)}</span>`)].join('');
   return `<div class="plate${take ? ' take' : ''}${p.look === 'other' ? ' dim' : ''}"${take ? ` style="background:${COLOUR[k % 3]}"` : ''}>${cells}</div>`;
 }
 const tipHtml = (lines: string[]): string => `<div class="tip">${lines.map((l) => `<div>${esc(l)}</div>`).join('')}</div>`;

@@ -1,13 +1,13 @@
 import slim from '@bundled-data';
 import { type SlimData } from '../core/hero-input.ts';
-import { unpackFit } from '../core/fit-table.ts';
+import { unpackWin } from '../core/win-table.ts';
 import { imbueStats, suggestImbue } from '../core/imbue.ts';
 import { type AnyItem, itemByName } from '../core/items.ts';
 import type { Imbue } from './state.ts';
 
 export const data = slim as SlimData;
 export const items = data.items as AnyItem[];
-export const fitted = data.fitted ? unpackFit(data.fitted) : null;
+export const win = data.win ? unpackWin(data.win) : null;
 
 export const CLASS_NAMES: string[] = [];
 for (const c of data.classes) if (c.cls && CLASS_NAMES.indexOf(c.cls) < 0) CLASS_NAMES.push(c.cls);

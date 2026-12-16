@@ -1,12 +1,12 @@
 import { callFor } from '../core/call.ts';
-import { heroTiersOf } from '../core/hero-grades.ts';
 import { inputFor, tierData } from '../core/hero-input.ts';
 import { gradesOf, itemByName } from '../core/items.ts';
 import { draftLog } from '../core/plate-text.ts';
 import { nameSlots, type SlotName, type SlotRead, unnamedLine } from '../core/slot-names.ts';
 import type { Call, Reads } from '../core/types.ts';
+import { winLetters } from '../core/win-table.ts';
 import { askBonus, askEnd, bonusRead, tipsOf, watchBonusTip } from './bonus-tooltip.ts';
-import { data, fitted, imbueFor, items, nameOf } from './bundled-data.ts';
+import { data, imbueFor, items, nameOf, win } from './bundled-data.ts';
 import {
   ATTR,
   cardPanels,
@@ -151,7 +151,7 @@ function warm(hero: number): void {
   seen.warmHero = hero;
   const input = inputFor(data, hero);
   if (input) gradesOf(tierData(data), input.items);
-  if (input && fitted) heroTiersOf(input, fitted);
+  if (win) winLetters(win, hero, 1);
   const out: string[] = [];
   for (const id of data.imbueItems) {
     const s = imbueFor(hero, nameOf(id));
@@ -223,7 +223,7 @@ function adviceFor(hero: number, reads: Reads, named: SlotName[]): Advice {
   if (!hero) return { call: null, line: 'Hero not read' };
   if (!input) return { call: null, line: 'No Street Brawl data for this hero' };
   try {
-    const call = callFor(input, gradesOf(tierData(data), input.items), reads, { model: data.model, fitted });
+    const call = callFor(input, gradesOf(tierData(data), input.items), reads, { model: data.model, win });
     return { call, line: unnamedLine(named) };
   } catch (e) {
     fail('engine', e);
@@ -271,7 +271,7 @@ function advise(set: SetRead, sig: string, revealed: boolean[]): void {
   const { call } = advice;
   if (isNew) logResume(round, owned.length, named.length);
   const imbue = cards.map((_, i) => (call && call.plates[i] ? imbueFor(hero, names[i]) : null));
-  d.shown = { key, sig, call, line: advice.line, n: d.n, imbue, revealed, owned: reads.owned };
+  d.shown = { key, sig, call, line: advice.line, n: d.n, revealed, owned: reads.owned };
   drawPlates(cards);
   if (isNew) d.plateLogAt = Date.now() + 300;
   logDraft(reads, advice, isNew, startedAt);

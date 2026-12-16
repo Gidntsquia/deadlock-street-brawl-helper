@@ -5,7 +5,7 @@ import type { Ability, Hero, Item } from '@app/src/types';
 import type { BrawlAnalytics, BrawlConfig, BrawlInput } from '@app/src/brawl/types';
 import type { ClassRow, Packed, SlimData, SlimHeroStats } from '../../src/draft/core/hero-input.ts';
 import type { ImbueFile } from './imbue-fetch.ts';
-import type { PackedFit } from '../../src/draft/core/fit-table.ts';
+import type { PackedWin } from '../../src/draft/core/win-table.ts';
 import { APP, EXTRACTED, ROOT, VERSION } from '../paths.ts';
 
 type Row = { item_id: number; wins: number; matches: number };
@@ -75,6 +75,7 @@ function imbueData(full: FullData, vdata: string, file: ImbueFile): Pick<SlimDat
 
 const MODEL = join(ROOT, 'data', 'model.json');
 export const FIT_TABLE = join(ROOT, 'data', 'fit-table.json');
+export const WIN_TABLE = join(ROOT, 'data', 'win-table.json');
 const VDATA = join(EXTRACTED, 'vdata', 'scripts', 'abilities.vdata');
 
 export function classRows(items: Item[], css: Map<string, string>): ClassRow[] {
@@ -242,7 +243,7 @@ export function slimData(full: FullData = fullData(), vdata?: string, imbue: Imb
     classes: classRows(full.items, cssClasses(vdata)),
     ...imbueData(full, vdata, imbue),
     model: existsSync(MODEL) ? { ...JSON.parse(readFileSync(MODEL, 'utf8')), version: undefined } : null,
-    fitted: existsSync(FIT_TABLE) ? (JSON.parse(readFileSync(FIT_TABLE, 'utf8')).table as PackedFit) : null,
+    win: existsSync(WIN_TABLE) ? (JSON.parse(readFileSync(WIN_TABLE, 'utf8')).table as PackedWin) : null,
     orders: abilityOrders(),
   };
 }

@@ -6,7 +6,7 @@ import { plateGeometry } from '@app/src/brawl/draw';
 import { cardSquares, rerollButtonRect } from '@app/src/brawl/recognise';
 import { callFor } from '../../src/draft/core/call.ts';
 import { plateCells } from '../../src/draft/core/plate-text.ts';
-import { unpackFit } from '../../src/draft/core/fit-table.ts';
+import { unpackWin } from '../../src/draft/core/win-table.ts';
 import { gradesOf } from '../../src/draft/core/items.ts';
 import type { Call, Reads } from '../../src/draft/core/types.ts';
 import { CITADEL, ROOT, VERSION } from '../paths.ts';
@@ -234,7 +234,7 @@ function appCall(reads: Reads): Call | null {
   full ??= fullData();
   const input = fullInput(full, reads.hero);
   slim ??= slimData(full);
-  return input ? callFor(input, gradesOf(full.tiers, input.items), reads, { model: slim.model, fitted: slim.fitted ? unpackFit(slim.fitted) : null }) : null;
+  return input ? callFor(input, gradesOf(full.tiers, input.items), reads, { model: slim.model, win: slim.win ? unpackWin(slim.win) : null }) : null;
 }
 function slotsOf(reads: Reads): string[] {
   const items = (full ??= fullData()).items as { name: string; item_slot_type?: string }[];

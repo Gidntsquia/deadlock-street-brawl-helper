@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { BrawlInput } from '@app/src/brawl/types';
-import { FIT_TABLE, fullData, fullInput } from '../../../../scripts/build/bundle-data.ts';
+import { FIT_TABLE, fullData, fullInput, WIN_TABLE } from '../../../../scripts/build/bundle-data.ts';
 import { unpackFit } from '../fit-table.ts';
 import { gradesOf } from '../items.ts';
 import { winTable } from '../scoring.ts';
 import type { Fitted, Reads } from '../types.ts';
+import { unpackWin, type WinTable } from '../win-table.ts';
 
 export const full = fullData();
 
@@ -47,6 +48,7 @@ export const draftOf = (names: string[], rerolls: number | null = 0): Reads => (
 });
 
 export const table = (): Fitted => unpackFit(JSON.parse(readFileSync(FIT_TABLE, 'utf8')).table);
+export const shippedWin = (): WinTable => unpackWin(JSON.parse(readFileSync(WIN_TABLE, 'utf8')).table);
 
 export interface Side {
   input: BrawlInput;

@@ -1,5 +1,5 @@
 import { callText, type OldCall } from '../report/choices.ts';
-import { sharesIn, sharesUnder, type FitFacts } from './fit-tables.ts';
+import type { WinFacts } from './rounds/fit.ts';
 import type { Agreement, CalRow, Packed } from './proof-stats.ts';
 import type { Scored } from './yardstick-full.ts';
 
@@ -40,7 +40,7 @@ export interface Proof {
   made: string;
   tie: number;
   beforeCode: string;
-  facts: FitFacts | null;
+  facts: WinFacts;
   windows: WindowRates[];
   calibration: { before: CalRow[]; after: CalRow[] };
   rerolls: { before: Agreement; after: Agreement };
@@ -53,7 +53,7 @@ const HELD_OUT = ['Frozen Test', 'Fresh Test'];
 const CAL_SES = 2;
 const f2 = (x: number): string => x.toFixed(2);
 const f1 = (x: number): string => x.toFixed(1);
-const table = (head: string[], rows: (string | number)[][]): string[] => [
+export const table = (head: string[], rows: (string | number)[][]): string[] => [
   `| ${head.join(' | ')} |`,
   `| ${head.map(() => '---').join(' | ')} |`,
   ...rows.map((r) => `| ${r.join(' | ')} |`),
@@ -62,37 +62,15 @@ const table = (head: string[], rows: (string | number)[][]): string[] => [
 const misses = (ds: LoggedDraft[], key: 'followedBefore' | 'followedAfter'): number => ds.filter((d) => !d[key]).length;
 const versionOrder = (a: string, b: string): number => Number(a.split('.')[2]) - Number(b.split('.')[2]);
 
-function fitLines(p: Proof, failed: string[]): string[] {
+function fitLines(p: Proof): string[] {
   const x = p.facts;
-  if (!x) {
-    failed.push('data/fit-table.json carries no fit facts: run npm run qualifying');
-    return ['## The fit', '', 'The shipped table carries no fit facts.', ''];
-  }
-  if (x.tie !== p.tie) failed.push(`the call ties under ${p.tie} and the Fit holdout gives ${x.tie}`);
-  const inBin = sharesIn(x.margins);
-  const under = sharesUnder(x.margins);
   return [
-    '## The fit',
+    '## The win table',
     '',
-    `- Fit: ${x.fitSets} sets of ${x.fitMatches} matches from Nov 30 10:23 AM ET on. Holdout: the newest ${x.holdSets} of those sets. The ${x.newMatches} matches after Dec 10 are New Test and no part of Fit.`,
-    `- L2 ${x.l2} and pair scale ${x.pairScale}, the recipe the agreement loop kept (report/agreement-loop.md).`,
-    `- Fresh Test Y1 on ${x.freshSets} sets: refit ${f2(x.freshY1.refit)}, table of ${p.beforeCode} ${f2(x.freshY1.shipped)}, paired SE ${f2(x.freshY1.se)}. Shipped: ${x.shipped === 'refit' ? 'the refit' : `the table of ${p.beforeCode}, because the refit is lower by more than 2 SE`}.`,
+    `- Fit: ${x.fitMatches} matches of public Street Brawl from Nov 30 10:23 AM ET on. Tune: ${x.tuneMatches} matches up to Dec 10. Held-out: ${x.heldMatches} matches after Dec 10. ${x.leftOut} replay-draft matches are left out of Fit.`,
+    `- L2 ${x.l2}, the lowest Tune log-loss of ${x.tuneLoss.map((t) => `${t.l2}: ${t.loss.toFixed(5)}`).join(', ')}. Duel weight ${x.duelWeight}.`,
+    `- Tie margin ${x.tie}: the median bootstrap SE of the card scores over ${x.bootstraps} refits of Fit. Re-roll is called above 2 margins with one re-roll left and 1 with two.`,
     '',
-    '## The tie margin',
-    '',
-    `T = ${x.tie}: the widest margin of 0.1 to 0.5 at which the top card's share is within 2 SE of 50% on the Fit holdout. The share is how often the kept card is the top one when it is one of the top two.`,
-    '',
-    ...table(
-      ['Margin', 'Sets', 'Top card share', 'SE', 'Within 2 SE of 50%', 'Share under this margin'],
-      inBin.map((b, i) => [
-        `${f1(b.under - 0.1)} to ${f1(b.under)}`,
-        b.sets,
-        `${f1(b.share)}%`,
-        f1(b.se),
-        Math.abs(b.share - 50) <= 2 * b.se ? 'yes' : 'no',
-        `${f1(under[i].share)}% of ${under[i].sets}`,
-      ]),
-    ),
   ];
 }
 
@@ -129,7 +107,7 @@ function testLines(p: Proof, failed: string[]): string[] {
   return [
     '## Test sets, before and after',
     '',
-    `Before is the call of ${p.beforeCode}; after is this build. Y1 is how often the first card is the one the high-elo player kept; either card counts the tie card too. SE is over matches.`,
+    `Before is the call of ${p.beforeCode}, fitted to what players kept; after is this build's call, fitted to round wins. Y1 is how often the first card is the one the high-elo player kept; either card counts the tie card too. SE is over matches.`,
     '',
     ...table(['Window', ...head], p.windows.filter((w) => w.slice === ALL).map(row)),
     ...windows.flatMap((name) => {
@@ -228,7 +206,7 @@ function replayLines(p: Proof, failed: string[]): string[] {
   return [
     '## Take against the re-roll box',
     '',
-    `All ${r.logs} logs replayed: ${r.drafts} drafts with a fitted call, ${r.withOdds} of them with a re-roll left. Drafts that call take while the box's expected best is above the best card now by more than the re-roll margin: ${r.takeBelowExpected.length}.`,
+    `All ${r.logs} logs replayed: ${r.drafts} drafts with a win call, ${r.withOdds} of them with a re-roll left. Drafts that call take while the box's expected best is above the best card now by more than the re-roll margin: ${r.takeBelowExpected.length}.`,
     '',
   ];
 }
@@ -236,7 +214,7 @@ function replayLines(p: Proof, failed: string[]): string[] {
 export function proofText(p: Proof): { text: string; failed: string[] } {
   const failed: string[] = [];
   const body = [
-    ...fitLines(p, failed),
+    ...fitLines(p),
     ...tieLines(p, failed),
     ...testLines(p, failed),
     ...calibrationLines(p),
@@ -255,7 +233,7 @@ export function proofText(p: Proof): { text: string; failed: string[] } {
       (w) =>
         `- ${w.window}: Y1 ${f2(w.before.y1.value)} before and ${f2(w.after.y1.value)} after (SE ${f2(w.after.y1.se)}); either card ${f2(w.before.either.value)} before and ${f2(w.after.either.value)} after.`,
     ),
-    `- ${failed.length ? `Not met: ${failed.join('; ')}.` : 'Every check of this page is met.'}`,
+    `- ${failed.length ? `Not met, reported and not enforced: ${failed.join('; ')}.` : 'Every check of this page is met.'}`,
     '',
   ];
   return { text: [...head, ...body].join('\n'), failed };

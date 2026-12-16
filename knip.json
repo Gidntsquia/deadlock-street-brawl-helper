@@ -6,6 +6,7 @@
     "scripts/check/*.ts",
     "scripts/train/*.ts",
     "scripts/train/replays/*.ts",
+    "scripts/train/rounds/*.ts",
     "src/draft/main.ts",
     "**/__tests__/*.test.ts"
   ],
@@ -13,5 +14,5 @@
   "paths": {
     "@app/*": ["vendor/app/*"]
   },
-  "ignoreBinaries": ["sha256sum", "ffmpeg", "ffprobe"]
+  "ignoreBinaries": ["uv", "sha256sum", "ffmpeg", "ffprobe"]
 }

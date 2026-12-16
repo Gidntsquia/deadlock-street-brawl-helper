@@ -1,6 +1,6 @@
 {
   "name": "deadlock-street-brawl-mod",
-  "version": "0.5.16",
+  "version": "0.5.17",
   "private": true,
   "type": "module",
   "description": "Street Brawl Helper: a Deadlock mod that grades the three item cards of every Street Brawl draft in game",
@@ -27,6 +27,10 @@
     "yardstick": "tsx scripts/train/yardstick.ts",
     "yardstick:full": "tsx scripts/train/yardstick-full.ts",
     "yardstick:sample": "tsx scripts/train/yardstick-sample.ts",
+    "rounds:fetch": "tsx scripts/train/rounds/fetch.ts",
+    "rounds:fit": "tsx scripts/train/rounds/fit.ts",
+    "win:report": "tsx scripts/train/rounds/report.ts",
+    "duel": "tsx scripts/train/duel-values.ts",
     "abilities": "tsx scripts/train/ability-orders.ts",
     "tells": "tsx scripts/check/tells.ts",
     "golden": "tsx scripts/report/golden.ts",

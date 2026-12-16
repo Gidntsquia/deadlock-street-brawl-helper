@@ -82,7 +82,6 @@ export function scoreSet(m: Fitted, hero: number, cards: FitCard[]): { u: number
   return { u, p: e.map((v) => v / z) };
 }
 
-export const TIER_INPUTS_END = ROW_KEYS.length + FIT_TIERS.length * FIT_ROUNDS.length + FIT_TIERS.length * FIT_REROLLS;
 export interface PackedFit {
   ids: number[];
   w: number[];

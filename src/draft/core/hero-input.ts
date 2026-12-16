@@ -1,6 +1,6 @@
-import type { PackedFit } from './fit-table.ts';
 import type { ModelFile } from './sequence-model.ts';
 import type { BrawlInput } from '@app/src/brawl/types';
+import type { PackedWin } from './win-table.ts';
 
 export type Packed = number[];
 
@@ -38,7 +38,7 @@ export interface SlimData {
   imbueItems: number[];
   imbueNonUlt: number[];
   model: ModelFile | null;
-  fitted: PackedFit | null;
+  win: PackedWin | null;
   orders?: Record<string, number[]>;
 }
 
