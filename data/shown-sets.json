@@ -851,6 +851,246 @@
     "Inhibitor",
     "Superior Cooldown"
    ]
+  },
+  {
+   "on": "the 0.5.20 fresh page",
+   "source": "console-2026-12-08-0254.log draft 31",
+   "hero": 1,
+   "round": 5,
+   "set": 3,
+   "cards": [
+    "Ethereal Shift",
+    "Juggernaut",
+    "Seraphim Wings"
+   ]
+  },
+  {
+   "on": "the 0.5.20 fresh page",
+   "source": "console-2026-12-08-0254.log draft 32",
+   "hero": 1,
+   "round": 1,
+   "set": 1,
+   "cards": [
+    "Rapid Rounds",
+    "Headshot Booster",
+    "Extra Charge"
+   ]
+  },
+  {
+   "on": "the 0.5.20 fresh page",
+   "source": "console-2026-12-08-0254.log draft 34",
+   "hero": 1,
+   "round": 1,
+   "set": 3,
+   "cards": [
+    "Tesla Bullets",
+    "Toxic Bullets",
+    "Rescue Beam"
+   ]
+  },
+  {
+   "on": "the 0.5.20 fresh page",
+   "source": "console-2026-12-08-0254.log draft 36",
+   "hero": 1,
+   "round": 2,
+   "set": 2,
+   "cards": [
+    "Knockdown",
+    "Burst Fire",
+    "Superior Duration"
+   ]
+  },
+  {
+   "on": "the 0.5.20 fresh page",
+   "source": "console-2026-12-08-0254.log draft 37",
+   "hero": 1,
+   "round": 2,
+   "set": 3,
+   "cards": [
+    "Boundless Spirit",
+    "Shadow Weave",
+    "Point Blank"
+   ]
+  },
+  {
+   "on": "the 0.5.20 fresh page",
+   "source": "match 154765860",
+   "hero": 12,
+   "round": 2,
+   "set": 3,
+   "cards": [
+    "Superior Cooldown",
+    "Greater Expansion",
+    "Lifestrike"
+   ]
+  },
+  {
+   "on": "the 0.5.20 fresh page",
+   "source": "match 153230383",
+   "hero": 12,
+   "round": 3,
+   "set": 2,
+   "cards": [
+    "Rapid Recharge",
+    "Toxic Bullets",
+    "Superior Cooldown"
+   ]
+  },
+  {
+   "on": "the 0.5.20 fresh page",
+   "source": "match 153410758",
+   "hero": 12,
+   "round": 2,
+   "set": 3,
+   "cards": [
+    "Hunter's Aura",
+    "Lifestrike",
+    "Torment Pulse"
+   ]
+  },
+  {
+   "on": "the 0.5.20 fresh page",
+   "source": "match 153410758",
+   "hero": 12,
+   "round": 2,
+   "set": 2,
+   "cards": [
+    "Point Blank",
+    "Tankbuster",
+    "Radiant Regeneration"
+   ]
+  },
+  {
+   "on": "the 0.5.20 fresh page",
+   "source": "match 153967686",
+   "hero": 12,
+   "round": 4,
+   "set": 2,
+   "cards": [
+    "Tankbuster",
+    "Hunter's Aura",
+    "Superior Cooldown"
+   ]
+  },
+  {
+   "on": "the 0.5.20 fresh page",
+   "source": "console-2026-12-08-0254.log draft 47",
+   "hero": 1,
+   "round": 2,
+   "set": 2,
+   "cards": [
+    "Warp Stone",
+    "Tesla Bullets",
+    "Hunter's Aura"
+   ]
+  },
+  {
+   "on": "the 0.5.20 fresh page",
+   "source": "console-2026-12-08-0254.log draft 48",
+   "hero": 1,
+   "round": 2,
+   "set": 3,
+   "cards": [
+    "Heroic Aura",
+    "Silence Wave",
+    "Lifestrike"
+   ]
+  },
+  {
+   "on": "the 0.5.20 fresh page",
+   "source": "console-2026-12-08-0254.log draft 76",
+   "hero": 1,
+   "round": 2,
+   "set": 1,
+   "cards": [
+    "Weapon Shielding",
+    "Kinetic Dash",
+    "Battle Vest"
+   ]
+  },
+  {
+   "on": "the 0.5.20 fresh page",
+   "source": "console-2026-12-08-0254.log draft 110",
+   "hero": 1,
+   "round": 3,
+   "set": 2,
+   "cards": [
+    "Healing Nova",
+    "Vortex Web",
+    "Transcendent Cooldown"
+   ]
+  },
+  {
+   "on": "the 0.5.20 fresh page",
+   "source": "console-2026-12-08-0254.log draft 114",
+   "hero": 1,
+   "round": 4,
+   "set": 2,
+   "cards": [
+    "Counterspell",
+    "Lifestrike",
+    "Express Shot"
+   ]
+  },
+  {
+   "on": "the 0.5.20 fresh page",
+   "source": "match 153495232",
+   "hero": 12,
+   "round": 1,
+   "set": 2,
+   "cards": [
+    "Trophy Collector",
+    "Fleetfoot",
+    "Duration Extender"
+   ]
+  },
+  {
+   "on": "the 0.5.20 fresh page",
+   "source": "match 154659723",
+   "hero": 12,
+   "round": 5,
+   "set": 2,
+   "cards": [
+    "Capacitor",
+    "Mercurial Magnum",
+    "Echo Shard"
+   ]
+  },
+  {
+   "on": "the 0.5.20 fresh page",
+   "source": "match 154823116",
+   "hero": 12,
+   "round": 5,
+   "set": 2,
+   "cards": [
+    "Ricochet",
+    "Inhibitor",
+    "Plated Armor"
+   ]
+  },
+  {
+   "on": "the 0.5.20 fresh page",
+   "source": "match 154275350",
+   "hero": 12,
+   "round": 5,
+   "set": 2,
+   "cards": [
+    "Cheat Death",
+    "Cursed Relic",
+    "Mystic Reverb"
+   ]
+  },
+  {
+   "on": "the 0.5.20 fresh page",
+   "source": "match 153410758",
+   "hero": 12,
+   "round": 5,
+   "set": 2,
+   "cards": [
+    "Indomitable",
+    "Ethereal Shift",
+    "Infuser"
+   ]
   }
  ]
 }
