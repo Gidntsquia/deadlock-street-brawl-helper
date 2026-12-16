@@ -32,8 +32,8 @@ async function heldOut(state: FitState): Promise<Held> {
   const w = await readWindows(ax, draftMatchIds());
   if (w.accounts !== state.accounts) throw new Error('the rounds file changed since the fit: run npm run rounds:fit');
   const at = layoutOf(ax, w.accounts, 0);
-  const full = scoreOf({ ax, at: layoutOf(ax, w.accounts, state.rank), opts: optsOf(state.l2) }, w.sets.held, readVector(vectorOf(state)));
-  const hero = scoreOf({ ax, at, opts: optsOf(state.l2, false) }, w.sets.held, readVector('hero-only'));
+  const full = scoreOf({ ax, at: layoutOf(ax, w.accounts, state.rank), opts: optsOf(state) }, w.sets.held, readVector(vectorOf(state)));
+  const hero = scoreOf({ ax, at, opts: optsOf(state, false) }, w.sets.held, readVector('hero-only'));
   return { full: meanLoss(full), heroOnly: meanLoss(hero), gap: pairedGap(hero, full), rounds: full.p.length, bins: calibration(full) };
 }
 
@@ -197,7 +197,7 @@ function modelLines(x: WinFacts, t: PackedWin, bytes: number): string[] {
         ['Held-out', x.heldMatches, 'read by this report only'],
       ],
     ),
-    `L2 by Tune log-loss: ${x.tuneLoss.map((l) => `${l.l2}: ${f5(l.loss)}`).join(', ')}. Chosen: ${x.l2}. Player effects carry L2 ${x.playerL2}. Duel weight ${x.duelWeight}.`,
+    `L2 by Tune log-loss: ${x.tuneLoss.map((l) => `${l.l2}: ${f5(l.loss)}`).join(', ')}. Chosen: ${x.l2}. Player L2 by Tune log-loss, at item L2 ${Math.max(...x.tuneLoss.map((l) => l.l2))}: ${x.playerTuneLoss.map((l) => `${l.l2}: ${f5(l.loss)}`).join(', ')}. Chosen: ${x.playerL2}. Duel weight ${x.duelWeight}.`,
     '',
     `Rank-${x.rank.size} factorization of hero against enemy item: Tune log-loss lower by ${x.rank.tuneGain.toFixed(6)} with paired SE ${x.rank.se.toFixed(6)}; ${x.rank.kept ? 'kept' : 'not kept, because the gain is under 2 paired SE'}.`,
     '',
