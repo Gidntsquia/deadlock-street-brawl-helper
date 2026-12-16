@@ -39,15 +39,16 @@ const FIX = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'match
 };
 const players: MetaPlayer[] = FIX.players.map((p) => ({ acc: 0, ...p }));
 const facts = () => ({ badge: null, games: 0, wins: 0, earlier: 0 });
-const { draftable } = gameFactsOf(fullData());
-const read = (rows = FIX.rows) => readMatch({ m: FIX.match, t: 0, dur: 0, win: FIX.win }, players, rows, facts, draftable);
+const real = gameFactsOf(fullData());
+const { draftable } = real;
+const read = (rows = FIX.rows) => readMatch({ m: FIX.match, t: 0, dur: 0, win: FIX.win }, players, rows, facts, real);
 
 const HAND: Record<number, { pawn: number; sets: [number, number, number | null, number | null][] }> = {
   65: {
     pawn: 68,
     sets: [
       [25, 3, 2095565695, 1],
-      [39, 2, 1144549437, 2],
+      [39, 2, 1055679805, 2],
       [46, 3, null, null],
       [49, 3, 865958998, 2],
       [66, 2, 1282141666, 3],
@@ -66,7 +67,7 @@ const HAND: Record<number, { pawn: number; sets: [number, number, number | null,
       [67, 2, 343572757, 3],
       [71, 3, null, null],
       [100, 2, 1804594021, 4],
-      [105, 3, 3331811235, 4],
+      [105, 3, 951866250, 4],
     ],
   },
   1: {
@@ -77,7 +78,7 @@ const HAND: Record<number, { pawn: number; sets: [number, number, number | null,
       [55, 2, 811521119, 2],
       [56, 3, 3144988365, 2],
       [78, 2, 4075861416, 3],
-      [80, 3, 3696726732, 3],
+      [80, 3, 710436191, 3],
       [107, 2, null, null],
       [108, 2, 1282141666, 5],
       [109, 3, 1055679805, 5],
@@ -102,7 +103,7 @@ const HAND: Record<number, { pawn: number; sets: [number, number, number | null,
       [27, 3, 619484391, 1],
       [42, 2, 1193964439, 2],
       [44, 3, 2519598785, 2],
-      [73, 2, 1102081447, 3],
+      [73, 2, 951866250, 3],
       [76, 3, null, null],
       [95, 2, 2121044373, 4],
       [104, 3, 343572757, 4],
@@ -140,7 +141,7 @@ const HAND: Record<number, { pawn: number; sets: [number, number, number | null,
       [43, 3, 2417568017, 2],
       [65, 2, 865846625, 3],
       [68, 3, 3812615317, 3],
-      [92, 2, 1009965641, 4],
+      [92, 2, 1252627263, 4],
       [97, 3, 951866250, 4],
     ],
   },
@@ -340,7 +341,7 @@ test('rounds: draftable purchases split at gaps over 25 s; a player with over 5 
   ]);
   const extra = must(must(FIX.players.find((p) => p.hero === 72)).items.find((i) => draftable(i[1])));
   const more = players.map((p) => (p.hero === 72 ? { ...p, items: [...p.items, [900, extra[1], 0, 0] as Purchase, [1000, extra[1], 0, 0] as Purchase] } : p));
-  const d = readMatch({ m: FIX.match, t: 0, dur: 0, win: FIX.win }, more, FIX.rows, facts, draftable);
+  const d = readMatch({ m: FIX.match, t: 0, dur: 0, win: FIX.win }, more, FIX.rows, facts, real);
   const p = must(d.players.find((x) => x.hero === 72));
   assert.equal(p.rounds, 6);
   assert.equal(p.out, 'over 5 rounds');

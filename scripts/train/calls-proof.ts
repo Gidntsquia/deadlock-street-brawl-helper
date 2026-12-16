@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { rerollMargin } from '../../src/draft/core/call.ts';
 import type { Call } from '../../src/draft/core/types.ts';
 import { fullData, WIN_TABLE } from '../build/bundle-data.ts';
 import { ROOT, etStamp } from '../paths.ts';
@@ -23,7 +22,6 @@ const LOGS = join(ROOT, 'logs');
 const REROLL_SETS = 1000;
 const SAMPLE_SEED = 14;
 const FIRST_OWN_BUILD = 5;
-const ROUNDING = 0.005;
 
 interface Rows {
   rows: SetRow[];
@@ -124,25 +122,22 @@ function loggedDrafts(before: Before['logged']): LoggedDraft[] {
     });
 }
 
-function noteDraft(out: LogReplay, at: string, c: Call, m: { reroll: number; tie: number }): void {
+function noteDraft(out: LogReplay, at: string, c: Call): void {
   out.drafts++;
-  if (c.expected !== null && c.best !== null) {
+  if (c.gap !== null && c.keep !== null) {
     out.withOdds++;
-    if (c.take && c.expected > c.best + m.reroll) out.takeBelowExpected.push(at);
+    if (c.take && c.gap > c.keep) out.takeBelowExpected.push(at);
   }
-  const [first, second] = c.plates.map((p) => p.score as number).sort((a, b) => b - a);
-  if (c.reroll || second === undefined || first - second >= m.tie - ROUNDING) return;
+  if (c.reroll || !c.tie) return;
   out.close++;
-  if (!c.tie) out.closeNotTied.push(at);
-  else
-    out.example ??= {
-      at,
-      cards: c.plates.map((p) => `${p.name} ${(p.score as number).toFixed(2)}`).join(', '),
-      call: `${c.call} or ${c.plates[c.tie - 1].name}`,
-    };
+  out.example ??= {
+    at,
+    cards: c.plates.map((p) => `${p.name} ${(p.score as number).toFixed(2)}`).join(', '),
+    call: `${c.call} or ${c.plates[c.tie - 1].name}`,
+  };
 }
 
-function logReplay(tie: number): LogReplay {
+function logReplay(): LogReplay {
   const out: LogReplay = { logs: 0, drafts: 0, withOdds: 0, takeBelowExpected: [], close: 0, closeNotTied: [], example: null };
   for (const f of readdirSync(LOGS).sort()) {
     if (!/^console-.*\.log$/.test(f)) continue;
@@ -151,8 +146,7 @@ function logReplay(tie: number): LogReplay {
       if (l.kind !== 'draft' || !l.value || !Array.isArray(l.value.cards)) continue;
       const reads = loggedReads(l.value);
       const c = replayCall(reads);
-      if (c && c.plates.every((p) => p.box !== null && p.score !== null))
-        noteDraft(out, `${f} draft ${l.value.draft}`, c, { reroll: rerollMargin(tie, reads.rerolls ?? 0), tie });
+      if (c && c.plates.every((p) => p.box !== null && p.score !== null)) noteDraft(out, `${f} draft ${l.value.draft}`, c);
     }
   }
   return out;
@@ -209,7 +203,7 @@ async function main(args: string[]): Promise<void> {
     },
     rerolls: { before: rerollAgreement(sets, before.calls, picks), after: rerollAgreement(sets, after, picks) },
     logged: loggedDrafts(before.logged),
-    replay: logReplay(win.facts.tie),
+    replay: logReplay(),
   };
   const { text, failed } = proofText(proof);
   mkdirSync(join(ROOT, 'report'), { recursive: true });

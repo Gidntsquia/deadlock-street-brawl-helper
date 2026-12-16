@@ -1,3 +1,4 @@
+import { repairSets, type Purchase, type ShopFacts } from './repair.ts';
 import { TICKS_ASSUMED, pairPawns, setsOf, tickRateOf, type DemoRow, type DraftSet, type OutReason } from './pair-pawns.ts';
 
 export { TICKS_ASSUMED, hexU32, pairPawns, setsOf, tickRateOf } from './pair-pawns.ts';
@@ -30,7 +31,7 @@ const median = (xs: number[]): number | null => {
   return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2;
 };
 
-export type Purchase = [number, number, number, number];
+export type { Purchase, ShopFacts } from './repair.ts';
 
 function offsetOf(paired: { sets: DraftSet[]; items: Purchase[] }[], rate = TICKS_ASSUMED): number | null {
   const xs: number[] = [];
@@ -169,7 +170,7 @@ export function readMatch(
   players: MetaPlayer[],
   rows: DemoRow[],
   facts: (p: MetaPlayer) => PlayerFacts,
-  draftable: (id: number) => boolean,
+  g: ShopFacts,
 ): DraftMatch {
   const tick = tickRateOf(rows);
   const pawns = setsOf(rows, tick.rate);
@@ -197,8 +198,10 @@ export function readMatch(
       if (ps && offset === null) out = 'no game time';
       if (ps && offset !== null) {
         creditSets(sets, p.items, offset, tick.rate);
+        roundsOf(sets, p.items, g.draftable, offset, tick.rate);
+        repairSets(sets, p.items, (t) => t / tick.rate + offset, KEPT_AFTER_S, g);
         markRerolls(sets);
-        rounds = roundsOf(sets, p.items, draftable, offset, tick.rate);
+        rounds = roundsOf(sets, p.items, g.draftable, offset, tick.rate);
         if (rounds > ROUNDS_MAX) out = 'over 5 rounds';
       }
       return {

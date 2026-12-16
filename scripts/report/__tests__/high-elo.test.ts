@@ -54,6 +54,8 @@ const callOf = (r: Reads, scores: number[]): Call => {
     best: null,
     expected: null,
     deals: null,
+    gap: null,
+    keep: null,
   };
 };
 const call: Replay = (r) => callOf(r, [1.5, 2.304, 2.3]);

@@ -1,14 +1,15 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import type { Reads, Ruled } from '../../src/draft/core/types.ts';
+import type { BonusRead, Reads, Ruled } from '../../src/draft/core/types.ts';
 import { ROOT } from '../paths.ts';
 import type { FullData } from '../build/bundle-data.ts';
-import type { DraftMatch, RerollMark } from './replays/read-match.ts';
+import type { DraftMatch, RerollMark, ShopFacts } from './replays/read-match.ts';
 
 export const DRAFTS = join(ROOT, 'build', 'train', 'drafts.jsonl.gz');
 export const FRESH = join(ROOT, 'build', 'train', 'drafts-fresh.jsonl.gz');
 export const FIRST_TEST = 149643942;
+const DRAW_RULES = new URL('../../data/draw-rules.json', import.meta.url);
 const TEST_MATCHES = new URL('../../data/test-matches.json', import.meta.url);
 
 interface GameItem {
@@ -18,6 +19,8 @@ interface GameItem {
   item_tier: number;
   shopable?: boolean;
   type?: string;
+  class_name?: string;
+  component_items?: string[];
 }
 
 export interface GameFacts {
@@ -39,7 +42,7 @@ export interface SetRow {
   owned: number[];
   ownedEnhanced: number[];
   seq: number[];
-  cards: { id: number; enhanced: boolean; rare?: boolean }[];
+  cards: { id: number; enhanced: boolean; rare?: boolean; bonus?: number }[];
   min?: number;
   kept: number | null;
   rer: RerollMark;
@@ -70,16 +73,12 @@ export function rowsOf(d: DraftMatch, g: GameFacts, onlyQual = true): SetRow[] {
     const picks = [...p.items].sort((a, b) => a[0] - b[0]);
     const sets = [...p.sets].sort((a, b) => a.t0 - b.t0);
     for (const s of sets) {
-      if (s.round === null) continue;
+      if (s.round === null || s.bad) continue;
       const at = s.t0 / d.tickRate + off;
       const before = picks.filter((i) => i[0] < at);
-      const owned = new Set<number>();
-      const enh = new Set<number>();
-      for (const [, id, sold, bits] of before) {
-        if (!g.draftable(id) || (sold > 0 && sold <= at)) continue;
-        owned.add(id);
-        if (bits & 2) enh.add(id);
-      }
+      const held = before.filter(([, id, sold]) => g.draftable(id) && !(sold > 0 && sold <= at));
+      const owned = new Set(held.map((i) => i[1]));
+      const enh = new Set(held.filter((i) => i[3] & 2).map((i) => i[1]));
       const used = sets.filter((x) => x.round === s.round && x.t0 < s.t0 && x.rer === 'yes').length;
       out.push({
         m: d.m,
@@ -93,7 +92,9 @@ export function rowsOf(d: DraftMatch, g: GameFacts, onlyQual = true): SetRow[] {
         owned: [...owned],
         ownedEnhanced: [...enh],
         seq: tokensOf(bar, before, g.draftable),
-        cards: s.o.map((id, k) => ({ id, enhanced: ((s.ub[k] ?? 0) & 4) !== 0, rare: !!s.rare[k] })).filter((c) => c.id !== 0),
+        cards: s.o
+          .map((id, k) => ({ id, enhanced: ((s.ub[k] ?? 0) & 4) !== 0, rare: !!s.rare[k], ...(s.bonus?.[k] ? { bonus: s.bonus[k] } : {}) }))
+          .filter((c) => c.id !== 0),
         min: at / 60,
         kept: s.kept,
         rer: s.rer,
@@ -123,12 +124,16 @@ export function rng(seed: number): () => number {
 
 export type Scorer = (reads: Reads) => Ruled | null;
 export function readsOf(r: SetRow, g: GameFacts): Reads | null {
-  const cards = r.cards.map((c) => ({ name: g.name(c.id), enhanced: c.enhanced }));
+  const bonusOf = (id: number | undefined): { bonus?: BonusRead[] } => {
+    const name = id ? g.name(id) : undefined;
+    return name ? { bonus: [{ name, active: false }] } : {};
+  };
+  const cards = r.cards.map((c) => ({ name: g.name(c.id), enhanced: c.enhanced, ...bonusOf(c.bonus) }));
   if (cards.some((c) => !c.name)) return null;
   return {
     hero: r.hero,
     enemies: r.enemies,
-    cards: cards.map((c) => ({ name: c.name as string, enhanced: c.enhanced })),
+    cards: cards.map((c) => ({ ...c, name: c.name as string })),
     round: r.round,
     choice: r.choice,
     rerolls: r.rerolls,
@@ -153,16 +158,37 @@ export function frozenOf(ds: DraftMatch[], test: number[] = JSON.parse(readFileS
   return ds.filter((d) => d.m < FIRST_TEST || keep.has(d.m));
 }
 
-export function gameFactsOf(full: FullData): GameFacts {
+export function gameFactsOf(full: FullData): GameFacts & ShopFacts {
   const byId = new Map<number, GameItem>(full.items.map((i: GameItem) => [i.id, i]));
   const abilityId = new Map<string, number>(full.abilities.map((a: { class_name: string; id: number }) => [a.class_name, a.id]));
   const draftable = (id: number): boolean => {
     const i = byId.get(id);
     return !!i && !i.disabled && i.item_tier >= 1 && i.shopable !== false && !/^upgrade_|Disabled/.test(i.name) && i.type !== 'ability';
   };
+  const dealt = (JSON.parse(readFileSync(DRAW_RULES, 'utf8')) as { rounds: { sets: { normal: number; rare: number }[] }[] }).rounds;
+  const byClass = new Map<string, GameItem>(full.items.map((i: GameItem) => [i.class_name ?? '', i]));
+  const partsOf = new Map<number, number[]>();
+  const parts = (id: number): number[] => {
+    const known = partsOf.get(id);
+    if (known) return known;
+    const out: number[] = [];
+    partsOf.set(id, out);
+    for (const c of byId.get(id)?.component_items ?? []) {
+      const part = byClass.get(c);
+      if (part) out.push(part.id, ...parts(part.id));
+    }
+    return out;
+  };
   return {
     name: (id) => byId.get(id)?.name ?? null,
     draftable,
+    tier: (id) => byId.get(id)?.item_tier ?? 0,
+    parts,
+    shop: full.items.map((i: GameItem) => i.id).filter(draftable),
+    setTiers: (round, choice) => {
+      const set = dealt[round - 1]?.sets[choice - 1];
+      return set ? [set.normal, set.rare] : null;
+    },
     bar: (hero) => (full.heroes.find((h: { id: number }) => h.id === hero)?.abilities ?? []).map((c: string) => abilityId.get(c) ?? -1),
     rerollsPerRound: full.config.item_draft_rerolls_per_round ?? [1, 1, 1, 1, 1],
   };

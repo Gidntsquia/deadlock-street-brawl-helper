@@ -1,21 +1,22 @@
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { type FitCard, packFit, type PackedFit, roundFit, scoreSet, unpackFit } from '../../src/draft/core/fit-table.ts';
 import type { Fitted } from '../../src/draft/core/types.ts';
 import { FIT_TABLE, fullData } from '../build/bundle-data.ts';
-import { ROOT, etStamp } from '../paths.ts';
-import { infoOf, tiedTop } from './fit.ts';
+import { etStamp } from '../paths.ts';
+import { replayGap } from '../report/replay.ts';
+import { infoOf, MAX_ITER, tiedTop } from './fit.ts';
 import { fitX, holdOut, type XModel } from './fit-pairs.ts';
 import { fitSetOf, MOD_INPUTS, type XSet } from './fit-sets.ts';
 import { clusterRate } from './loop-stats.ts';
 import type { DraftMatch } from './replays/read-match.ts';
-import { gameFactsOf, readWindows, rowsOf } from './sets.ts';
+import { gameFactsOf, type GameFacts, readsOf, readWindows, rowsOf, type SetRow } from './sets.ts';
+import { fromWorkers, runScript, servePart, workerCount } from './workers.ts';
 
-const SHIPPED_BEFORE = join(ROOT, 'build', 'train', 'fit-before.json');
 const L2 = 16;
 const PAIR_SCALE = 1;
-const SHIP_SES = 2;
+const KEEP_ROUNDS = 5;
+const LAST_SET = 3;
 export const TIE_GRID = [0.1, 0.2, 0.3, 0.4, 0.5];
 const TIE_SES = 2;
 
@@ -40,8 +41,9 @@ export interface FitFacts {
   tie: number;
   margins: MarginBin[];
   freshSets: number;
-  freshY1: { refit: number; shipped: number; se: number };
-  shipped: 'refit' | 'earlier table';
+  freshY1: { refit: number; se: number };
+  iterations: number;
+  keepSets: number[][];
 }
 export interface FitFile {
   made: string;
@@ -85,8 +87,16 @@ export function tieMarginOf(bins: MarginBin[]): number {
   return even.length ? Math.max(...even.map((s) => s.under)) : TIE_GRID[0];
 }
 
-export function fitRecipe(sets: XSet[]): XModel {
-  return scaledPairs(fitX(sets, { l2: L2, inputs: MOD_INPUTS, pairs: true }), PAIR_SCALE);
+export function fitRecipe(sets: XSet[], maxIter = MAX_ITER): XModel {
+  return scaledPairs(fitX(sets, { l2: L2, inputs: MOD_INPUTS, pairs: true, maxIter }), PAIR_SCALE);
+}
+
+function converged(sets: XSet[], log: (l: string) => void): XModel {
+  for (let cap = MAX_ITER; ; cap *= 2) {
+    const m = fitRecipe(sets, cap);
+    log(`fit of ${sets.length} sets: ${m.converged ? 'converged' : 'not converged'} after ${m.iterations} iterations, cap ${cap}`);
+    if (m.converged) return m;
+  }
 }
 
 function setsOf(ds: DraftMatch[], full: ReturnType<typeof fullData>): XSet[] {
@@ -98,12 +108,38 @@ function setsOf(ds: DraftMatch[], full: ReturnType<typeof fullData>): XSet[] {
     .filter((s): s is XSet => s !== null);
 }
 
-function main(): void {
+const keepRows = (g: GameFacts): SetRow[] =>
+  readWindows()
+    .fit.flatMap((d) => rowsOf(d, g))
+    .filter((r) => r.rerolls > 0 && r.choice > 1);
+
+export function keepValues(gaps: { round: number; choice: number; gap: number }[]): { keep: number[][]; sets: number[][] } {
+  const keep: number[][] = [];
+  const sets: number[][] = [];
+  for (let round = 1; round <= KEEP_ROUNDS; round++) {
+    const at = (choice: number): number[] => gaps.filter((x) => x.round === round && x.choice === choice).map((x) => x.gap);
+    const mean = (xs: number[], floor: number): number => (xs.length ? xs.reduce((a, v) => a + Math.max(v, floor), 0) / xs.length : 0);
+    const last = mean(at(LAST_SET), 0);
+    keep.push([mean(at(LAST_SET - 1), last), last]);
+    sets.push([at(LAST_SET - 1).length, at(LAST_SET).length]);
+  }
+  return { keep, sets };
+}
+
+async function workPart(at: { part: number; of: number }): Promise<void> {
+  const g = gameFactsOf(fullData());
+  const rows = keepRows(g);
+  const m = unpackFit((JSON.parse(readFileSync(FIT_TABLE, 'utf8')) as FitFile).table);
+  await servePart(at, rows.length, (i) => {
+    const reads = readsOf(rows[i], g);
+    return reads && replayGap(reads, m);
+  });
+}
+
+async function main(): Promise<void> {
   const log = (l: string): void => console.log(`${etStamp(new Date())} ET  ${l}`);
   const w = readWindows();
   if (!w.fit.length) throw new Error('no Fit matches: run npm run drafts:read first');
-  if (!existsSync(SHIPPED_BEFORE)) copyFileSync(FIT_TABLE, SHIPPED_BEFORE);
-  const earlier = unpackFit((JSON.parse(readFileSync(SHIPPED_BEFORE, 'utf8')) as FitFile).table);
   const full = fullData();
   const fitSets = setsOf(w.fit, full);
   const fresh = setsOf(w.fresh, full);
@@ -112,33 +148,37 @@ function main(): void {
   const margins = marginBins(fitRecipe(old), hold);
   const tie = tieMarginOf(margins);
   log(`L2 ${L2}, pair scale ${PAIR_SCALE}, tie margin ${tie}`);
-  const refit = fitRecipe(fitSets);
-  if (!refit.converged) throw new Error(`the final fit stopped at ${refit.iterations} iterations before it converged`);
-  const gain = clusterRate(fresh.map((s) => ({ m: s.m, v: hitOf(refit, s) - hitOf(earlier, s) })));
-  const freshY1 = { refit: y1Of(refit, fresh), shipped: y1Of(earlier, fresh), se: gain.se };
-  const shipped = freshY1.refit < freshY1.shipped - SHIP_SES * gain.se ? 'earlier table' : 'refit';
-  const { mean, sd, w: weights, card, heroCard, pair } = shipped === 'refit' ? refit : earlier;
-  const file: FitFile = {
-    made: `${etStamp(new Date())} ET`,
-    facts: {
-      fitMatches: w.fit.length,
-      fitSets: fitSets.length,
-      newMatches: w.newTest.length,
-      holdSets: hold.length,
-      l2: L2,
-      pairScale: PAIR_SCALE,
-      tie,
-      margins,
-      freshSets: fresh.length,
-      freshY1,
-      shipped,
-    },
-    table: packFit({ mean, sd, w: weights, card, heroCard, pair }),
+  const refit = converged(fitSets, log);
+  const fit = clusterRate(fresh.map((s) => ({ m: s.m, v: hitOf(refit, s) })));
+  const { mean, sd, w: weights, card, heroCard, pair } = refit;
+  const facts: FitFacts = {
+    fitMatches: w.fit.length,
+    fitSets: fitSets.length,
+    newMatches: w.newTest.length,
+    holdSets: hold.length,
+    l2: L2,
+    pairScale: PAIR_SCALE,
+    tie,
+    margins,
+    freshSets: fresh.length,
+    freshY1: { refit: y1Of(refit, fresh), se: fit.se },
+    iterations: refit.iterations,
+    keepSets: [],
   };
-  writeFileSync(FIT_TABLE, JSON.stringify(file) + '\n');
+  const write = (keep?: number[][]): void =>
+    writeFileSync(
+      FIT_TABLE,
+      JSON.stringify({ made: `${etStamp(new Date())} ET`, facts, table: packFit({ mean, sd, w: weights, card, heroCard, pair, keep }) }) + '\n',
+    );
+  write();
+  const rows = keepRows(gameFactsOf(full));
+  const gaps = await fromWorkers<number>(fileURLToPath(import.meta.url), workerCount() || 1, rows.length);
+  const kept = keepValues(rows.flatMap((r, i) => (gaps[i] === null ? [] : [{ round: r.round, choice: r.choice, gap: gaps[i] }])));
+  facts.keepSets = kept.sets;
+  write(kept.keep);
   log(
-    `fresh Test Y1: refit ${freshY1.refit.toFixed(2)}, shipped ${freshY1.shipped.toFixed(2)}, paired SE ${gain.se.toFixed(2)}; the ${shipped} is written to ${FIT_TABLE}`,
+    `fresh Test Y1 ${facts.freshY1.refit.toFixed(2)}, SE ${fit.se.toFixed(2)}; keep values by round, on set 1 and on set 2: ${JSON.stringify(kept.keep)} from ${JSON.stringify(kept.sets)} sets`,
   );
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main();
+runScript(import.meta.url, workPart, main);

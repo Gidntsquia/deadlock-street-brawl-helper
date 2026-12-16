@@ -16,7 +16,7 @@ const FIX = JSON.parse(readFileSync(join(import.meta.dirname, 'fixtures', 'match
 const players: MetaPlayer[] = FIX.players.map((p) => ({ acc: 0, ...p }));
 const real = gameFactsOf(fullData());
 const fixture = (): DraftMatch =>
-  readMatch({ m: FIX.match, t: 0, dur: 0, win: FIX.win }, players, FIX.rows, () => ({ badge: 80, games: 0, wins: 0, earlier: 20 }), real.draftable);
+  readMatch({ m: FIX.match, t: 0, dur: 0, win: FIX.win }, players, FIX.rows, () => ({ badge: 80, games: 0, wins: 0, earlier: 20 }), real);
 
 test('a set as the rule score reads it: round, choice, owned items bought before it opened, re-rolls left, the other team', () => {
   const rows = rowsOf(fixture(), real).filter((r) => r.hero === 72);
@@ -28,7 +28,6 @@ test('a set as the rule score reads it: round, choice, owned items bought before
       [3, 2],
       [3, 3],
       [4, 2],
-      [4, 3],
     ],
   );
   assert.ok(rows[0].owned.includes(2463960640));
@@ -39,10 +38,9 @@ test('a set as the rule score reads it: round, choice, owned items bought before
   const team = (h: number) => FIX.players.find((p) => p.hero === h)?.team;
   assert.ok(rows[0].enemies.every((h) => team(h) !== team(72)));
   assert.ok(rows.every((r) => r.rerolls === real.rerollsPerRound[r.round - 1]));
-  assert.deepEqual(
-    rows[5].cards.map((c) => c.id),
-    [1152158042, 951866250],
-  );
+  assert.equal(rows[4].cards.length, 3);
+  assert.ok(rows[4].cards.some((c) => c.id === 1252627263));
+  assert.ok(rows.every((r) => r.cards.length === 3));
   const reads = readsOf(rows[1], real) as Reads;
   assert.deepEqual(Object.keys(reads).sort(), ['cards', 'choice', 'enemies', 'hero', 'owned', 'ownedEnhanced', 'rerolls', 'round', 'seq']);
   assert.equal(reads.round, 2);

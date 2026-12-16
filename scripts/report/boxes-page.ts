@@ -3,41 +3,13 @@ import { basename, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { draftLog, plateCells, REROLL_HEADING, rerollLines, tipLines } from '../../src/draft/core/plate-text.ts';
 import { AP_SUMS, orderPlan, PILL_COST, type PipState } from '../../src/draft/core/pip-plan.ts';
-import type { Call, Plate } from '../../src/draft/core/types.ts';
+import type { Call } from '../../src/draft/core/types.ts';
 import { ROOT, VERSION } from '../paths.ts';
 import { replayCall } from './replay.ts';
 import { parseLog, type Line } from './log.ts';
 import { choicesOf, readsOf, type Choice } from './choices.ts';
 import { fullData } from '../build/bundle-data.ts';
-
-const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-const COLOUR = ['#EC9719', '#7BBA1D', '#CE90FF'];
-const STYLE = `<style>
-body{background:#2a2d28;color:#FFEFD7;font:15px Noto Sans,sans-serif;margin:12px}
-h1{font-size:19px;margin:0 0 6px}h2{font-size:16px;margin:16px 0 6px}p{margin:6px 0}
-.card{margin:12px 0}.card .name{font-size:14px;margin:3px 0}
-.plate{display:inline-flex;align-items:center;height:40px;padding:0 10px;background:#10130De6;white-space:nowrap}
-.plate b,.plate span{font-size:20px;color:#FFEFD7aa;margin-right:8px}
-.plate b{font-size:22px;text-transform:uppercase}
-.plate.take{border:2px solid #FFEFD7}.plate.take b,.plate.take span{color:#10130D}
-.plate.dim{opacity:.45}
-.plate.reroll{border:2px solid #FFEFD7}.plate.reroll b{color:#FFEFD7;font-size:18px;margin:0}
-.tip{display:inline-block;padding:6px 10px;background:#10130Df2;border:1px solid #FFEFD733;border-radius:2px;vertical-align:top}
-.tip div{font-size:13px;line-height:17px;padding-left:14px;text-indent:-14px}
-.small{font-size:13px;color:#FFEFD7aa}
-table{border-collapse:collapse;width:100%}td,th{vertical-align:top;text-align:left;padding:6px 5px;border-top:1px solid #FFEFD733;font-size:14px;line-height:19px}
-th{color:#FFEFD7aa;font-weight:normal;white-space:nowrap}
-</style>`;
-const page = (title: string, body: string): string =>
-  `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>${STYLE}${body}\n`;
-
-function plateHtml(p: Plate, k: number): string {
-  const c = plateCells(p);
-  const take = p.look === 'take';
-  const cells = [`<b>${esc(p.grade)}</b>`, ...[c.score, c.enh].filter(Boolean).map((s) => `<span>${esc(s)}</span>`)].join('');
-  return `<div class="plate${take ? ' take' : ''}${p.look === 'other' ? ' dim' : ''}"${take ? ` style="background:${COLOUR[k % 3]}"` : ''}>${cells}</div>`;
-}
-const tipHtml = (lines: string[]): string => `<div class="tip">${lines.map((l) => `<div>${esc(l)}</div>`).join('')}</div>`;
+import { esc, page, plateHtml, tipHtml } from './boxes-html.ts';
 
 type Full = ReturnType<typeof fullData>;
 interface Orders {
@@ -105,10 +77,10 @@ function drawOne(d: Drawing, dir: string, t: Totals): void {
   const ms = performance.now() - t0;
   if (!call) throw new Error(`draft ${ch.draft}: no call`);
   const boxes = call.plates.map((p) => tipLines(p));
-  const bad = boxes.findIndex((b, k) => call.plates[k].itemId !== null && b.length !== 3);
+  const bad = boxes.findIndex((b, k) => call.plates[k].itemId !== null && (b.length < 3 || b.length > 5));
   if (bad >= 0) throw new Error(`draft ${ch.draft}: card ${bad + 1} has ${boxes[bad].length} lines`);
   const box = rerollLines(call);
-  if (call.reroll && box.length !== 5) throw new Error(`draft ${ch.draft}: a re-roll with ${box.length} box lines`);
+  if (call.reroll && box.length !== 7) throw new Error(`draft ${ch.draft}: a re-roll with ${box.length} box lines`);
   if (call.reroll) t.rerolls++;
   const top = call.plates.reduce((a, p) => ((p.score ?? -Infinity) > (a.score ?? -Infinity) ? p : a));
   const total = top.model[0]?.cents ?? 0;

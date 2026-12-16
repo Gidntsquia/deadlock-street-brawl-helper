@@ -44,6 +44,9 @@ export interface DraftSet {
   kept: number | null;
   kt: number | null;
   rer: RerollMark;
+  fix?: 'bought' | 'part' | 'filled';
+  bonus?: number[];
+  bad?: 'zero slot' | 'tier spread';
 }
 
 export interface PawnSets {

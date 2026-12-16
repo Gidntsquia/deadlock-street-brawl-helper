@@ -21,6 +21,8 @@ const madeCall = (ids: number[], scores: (number | null)[], tie = 0, reroll = fa
     best: null,
     expected: null,
     deals: null,
+    gap: null,
+    keep: null,
   };
 };
 

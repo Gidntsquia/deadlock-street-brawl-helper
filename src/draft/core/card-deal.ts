@@ -26,7 +26,7 @@ export interface DrawCtx {
   enemies: number[];
 }
 
-interface Dealt {
+export interface Dealt {
   id: number;
   tier: number;
   enhanced: boolean;

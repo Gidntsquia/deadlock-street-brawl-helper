@@ -69,17 +69,17 @@ function fitLines(p: Proof): string[] {
     '',
     `- Fit: ${x.fitMatches} matches of public Street Brawl from Nov 30 10:23 AM ET on. Tune: ${x.tuneMatches} matches up to Dec 10. Held-out: ${x.heldMatches} matches after Dec 10. ${x.leftOut} replay-draft matches are left out of Fit.`,
     `- L2 ${x.l2}, the lowest Tune log-loss of ${x.tuneLoss.map((t) => `${t.l2}: ${t.loss.toFixed(5)}`).join(', ')}. Duel weight ${x.duelWeight}.`,
-    `- Tie margin ${x.tie}: the median bootstrap SE of the card scores over ${x.bootstraps} refits of Fit. Re-roll is called above 2 margins with one re-roll left and 1 with two.`,
+    `- Median bootstrap SE of the card scores over ${x.bootstraps} refits of Fit: ${x.tie}. A runner-up within the standard error of its pair is marked close. Re-roll is called when the pick model's gain is above the keep value of the round and set.`,
     '',
   ];
 }
 
 function tieLines(p: Proof, failed: string[]): string[] {
   const r = p.replay;
-  if (r.closeNotTied.length) failed.push(`${r.closeNotTied.length} logged sets under the tie margin replay without a tie (${r.closeNotTied[0]})`);
-  if (!r.example) failed.push('no logged set under the tie margin to replay');
+  if (r.closeNotTied.length) failed.push(`${r.closeNotTied.length} logged sets with a close runner-up replay without the mark (${r.closeNotTied[0]})`);
+  if (!r.example) failed.push('no logged set with a close runner-up to replay');
   return [
-    `Logged sets with the top two under ${p.tie} apart and no re-roll call: ${r.close}, of which ${r.close - r.closeNotTied.length} replay as a tie.`,
+    `Logged sets whose runner-up is within the standard error of the pair, with no re-roll call: ${r.close}.`,
     ...(r.example ? [`Example: ${r.example.at} (${r.example.cards}) replays as "${r.example.call}".`] : []),
     '',
   ];
@@ -202,11 +202,11 @@ function loggedLines(p: Proof): string[] {
 function replayLines(p: Proof, failed: string[]): string[] {
   const r = p.replay;
   if (r.takeBelowExpected.length)
-    failed.push(`${r.takeBelowExpected.length} logged drafts call take with the re-roll worth more than its margin (${r.takeBelowExpected[0]})`);
+    failed.push(`${r.takeBelowExpected.length} logged drafts call take with the pick gain above the keep value (${r.takeBelowExpected[0]})`);
   return [
-    '## Take against the re-roll box',
+    '## Take against the keep value',
     '',
-    `All ${r.logs} logs replayed: ${r.drafts} drafts with a win call, ${r.withOdds} of them with a re-roll left. Drafts that call take while the box's expected best is above the best card now by more than the re-roll margin: ${r.takeBelowExpected.length}.`,
+    `All ${r.logs} logs replayed: ${r.drafts} drafts with a win call, ${r.withOdds} of them with a re-roll left. Drafts that call take while the pick gain is above the keep value: ${r.takeBelowExpected.length}.`,
     '',
   ];
 }

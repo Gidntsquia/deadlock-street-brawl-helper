@@ -1,0 +1,105 @@
+{
+  "version": "0.5.17",
+  "calls": [
+    {
+      "key": "1|4|2|1|Burst Fire|Cultist Sacrifice+|Transcendent Cooldown",
+      "call": "take Cultist Sacrifice",
+      "tie": null
+    },
+    {
+      "key": "1|4|3|1|Spirit Burn|Crushing Fists|Refresher",
+      "call": "re-roll",
+      "tie": null
+    },
+    {
+      "key": "1|4|3|0|Lightning Scroll|Juggernaut|Glass Cannon",
+      "call": "take Juggernaut",
+      "tie": null
+    },
+    {
+      "key": "1|1|1|1|Extra Spirit|Spirit Strike|Extra Stamina",
+      "call": "take Extra Spirit",
+      "tie": null
+    },
+    {
+      "key": "1|1|2|1|Spirit Shielding|Titanic Magazine|Cold Front",
+      "call": "take Titanic Magazine",
+      "tie": null
+    },
+    {
+      "key": "1|1|3|1|Spirit Resilience|Heroic Aura|Toxic Bullets",
+      "call": "take Heroic Aura",
+      "tie": null
+    },
+    {
+      "key": "1|2|1|1|Spirit Shredder|Spirit Sap|Weakening Headshot",
+      "call": "take Spirit Shredder",
+      "tie": null
+    },
+    {
+      "key": "1|2|2|1|Burst Fire|Radiant Regeneration|Lifestrike",
+      "call": "re-roll",
+      "tie": null
+    },
+    {
+      "key": "1|2|3|1|Lifestrike|Fury Trance|Tesla Bullets",
+      "call": "re-roll",
+      "tie": null
+    },
+    {
+      "key": "1|2|3|0|Rapid Recharge|Dispel Magic|Spirit Rend",
+      "call": "take Dispel Magic",
+      "tie": null
+    },
+    {
+      "key": "12|5|1|1|Colossus|Juggernaut|Mercurial Magnum",
+      "call": "take Juggernaut",
+      "tie": null
+    },
+    {
+      "key": "12|3|3|0|Silencer|Escalating Exposure|Phantom Strike",
+      "call": "take Escalating Exposure",
+      "tie": null
+    },
+    {
+      "key": "12|4|3|0|Siphon Bullets|Witchmail|Vortex Web+",
+      "call": "take Witchmail",
+      "tie": "Vortex Web"
+    },
+    {
+      "key": "12|2|1|1|Enduring Speed|Battle Vest|Weapon Shielding",
+      "call": "take Enduring Speed",
+      "tie": null
+    },
+    {
+      "key": "12|3|2|1|Silence Wave|Rapid Recharge|Tankbuster",
+      "call": "take Rapid Recharge",
+      "tie": null
+    },
+    {
+      "key": "12|1|1|1|Extra Charge|Extra Regen|Extended Magazine",
+      "call": "take Extra Regen",
+      "tie": "Extra Charge"
+    },
+    {
+      "key": "12|2|2|1|Hunter's Aura|Torment Pulse|Stamina Mastery",
+      "call": "take Torment Pulse",
+      "tie": null
+    },
+    {
+      "key": "12|2|3|1|Greater Expansion|Dispel Magic|Sharpshooter",
+      "call": "take Greater Expansion",
+      "tie": null
+    },
+    {
+      "key": "12|2|1|1|Quicksilver Reload|Spirit Shielding|Weapon Shielding",
+      "call": "take Weapon Shielding",
+      "tie": null
+    },
+    {
+      "key": "12|4|3|0|Plated Armor|Arctic Blast|Mercurial Magnum",
+      "call": "take Plated Armor",
+      "tie": null
+    }
+  ]
+}

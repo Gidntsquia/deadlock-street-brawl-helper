@@ -1,17 +1,20 @@
 import { formatSigned } from '@app/src/brawl/breakdown';
 import type { PipPlan } from './pip-plan.ts';
 import type { Call, ModelRow, Plate } from './types.ts';
-import type { WinScore } from './win-table.ts';
+import type { CardValue } from './card-value.ts';
 
 const BOX = ['Win value', 'On this hero', 'Rounds left'] as const;
 export const shown = (x: number): number => (Math.round(x * 1000) + 0) / 1000;
-export function modelRows(s: WinScore): ModelRow[] {
-  const total = Math.round(shown(s.total) * 100) + 0;
-  const onHero = Math.round(shown(s.onHero) * 100) + 0;
+const cents = (x: number): number => Math.round(shown(x) * 100) + 0;
+export function modelRows(v: CardValue): ModelRow[] {
+  const total = cents(v.total);
+  const onHero = cents(v.main.onHero);
+  const extra = [v.used, v.bonus].filter((p) => p !== null).map((p) => ({ label: p.label, cents: cents(p.value) }));
   return [
     { label: BOX[0], cents: total },
     { label: BOX[1], cents: onHero },
-    { label: BOX[2], cents: total - onHero + 0 },
+    { label: BOX[2], cents: total - onHero - extra.reduce((a, row) => a + row.cents, 0) + 0 },
+    ...extra,
   ];
 }
 export const boxLines = (rows: ModelRow[]): string[] => rows.map((row) => `${row.label} ${formatSigned(row.cents)}`);
@@ -37,6 +40,9 @@ export function rerollLines(call: Call | null): string[] {
     `Expected best after a re-roll ${points(e)}`,
     `Gain ${formatSigned(e - b)}`,
     `Better card: ${Math.round(call.chance * 100)}%`,
+    ...(call.gap === null || call.keep === null
+      ? []
+      : [`Strong players' pick gain ${formatSigned(Math.round(call.gap * 100) + 0)}`, `Re-roll when that is above ${points(Math.round(call.keep * 100) + 0)}`]),
   ];
 }
 
@@ -52,6 +58,8 @@ export interface DraftLog {
   best?: number;
   expected?: number;
   deals?: number;
+  gap?: number;
+  keep?: number;
 }
 export function draftLog(call: Call | null): DraftLog | Record<string, never> {
   if (!call) return {};
@@ -67,6 +75,8 @@ export function draftLog(call: Call | null): DraftLog | Record<string, never> {
     best: call.best ?? undefined,
     expected: call.expected ?? undefined,
     deals: call.deals ?? undefined,
+    gap: call.gap ?? undefined,
+    keep: call.keep ?? undefined,
   };
 }
 export function pipsLog(plan: PipPlan): { owed: number; spent: number; budget: number; want: string[]; costs: number[] } {

@@ -1,5 +1,6 @@
 import type { DrawRules } from './card-deal.ts';
 import type { ModelFile, Token } from './sequence-model.ts';
+import type { WinSe } from './win-se.ts';
 import type { WinTable } from './win-table.ts';
 
 export interface BonusRead {
@@ -72,6 +73,7 @@ export interface Fitted {
   card: Record<string, number>;
   heroCard: Record<string, number>;
   pair?: Record<string, number>;
+  keep?: number[][];
 }
 export interface ModelRow {
   label: string;
@@ -98,9 +100,14 @@ export interface Call {
   best: number | null;
   expected: number | null;
   deals: number | null;
+  gap: number | null;
+  keep: number | null;
 }
 export interface Extras {
   win?: WinTable | null;
+  se?: WinSe | null;
+  fitted?: Fitted | null;
+  seed?: number;
   model?: ModelFile | null;
   draw?: DrawRules | null;
 }

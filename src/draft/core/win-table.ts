@@ -14,6 +14,7 @@ export interface PackedWin {
   rank?: number;
   heroVec?: Record<string, number[]>;
   itemVec?: number[];
+  reach?: number[];
 }
 export interface WinTable {
   tie: number;
@@ -25,6 +26,7 @@ export interface WinTable {
   rank: number;
   heroVec: Map<number, number[]>;
   itemVec: number[];
+  reach: number[];
 }
 export interface WinVecs {
   rank: number;
@@ -42,13 +44,14 @@ export interface WinScore {
   onHero: number;
   roundsLeft: number;
   versus: number;
+  weight: number;
 }
 
 export function packWin(
   items: number[],
   heroes: Map<number, WinTerms['hero']>,
   t: Omit<WinTerms, 'hero'>,
-  facts: { step: number; tie: number; cuts: number[] },
+  facts: { step: number; tie: number; cuts: number[]; reach?: number[] },
 ): PackedWin {
   const ints = (xs: number[]): number[] => xs.map((v) => Math.round(v * facts.step) + 0);
   const byId = (from: Map<number, number[]>): Record<string, number[]> => {
@@ -73,10 +76,11 @@ export function unpackWin(p: PackedWin): WinTable {
     rank: p.rank ?? 0,
     heroVec: byHero(p.heroVec ?? {}),
     itemVec: floats(p.itemVec ?? []),
+    reach: p.reach ?? new Array<number>(WIN_ROUNDS).fill(1),
   };
 }
 
-const roundsLeftAt = (round: number): number => WIN_ROUNDS - Math.min(WIN_ROUNDS, Math.max(1, round)) + 1;
+const roundAt = (round: number): number => Math.min(WIN_ROUNDS, Math.max(1, round)) - 1;
 
 function againstEnemies(t: WinTable, at: number, enemies: number[]): number {
   let sum = 0;
@@ -87,20 +91,29 @@ function againstEnemies(t: WinTable, at: number, enemies: number[]): number {
   return sum;
 }
 
+export function reachShares(t: { reach: number[] }, round: number): number[] {
+  const from = roundAt(round);
+  return t.reach.map((n, r) => (r < from ? 0 : n / t.reach[from]));
+}
+
 export function winScore(t: WinTable, hero: number, card: { id: number; enhanced: boolean }, round: number, enemies: number[] = []): WinScore | null {
   const row = t.hero.get(hero);
   const at = t.itemAt.get(card.id);
   if (!row || at === undefined) return null;
-  const left = roundsLeftAt(round);
-  let roundsLeft = card.enhanced ? left * t.enhanced[at] : 0;
-  for (let r = WIN_ROUNDS - left; r < WIN_ROUNDS; r++) roundsLeft += t.itemRound[at * WIN_ROUNDS + r];
-  const onHero = left * row[at];
-  const versus = left * againstEnemies(t, at, enemies);
-  return { total: onHero + roundsLeft + versus, onHero, roundsLeft, versus };
+  let weight = 0;
+  let roundsLeft = 0;
+  reachShares(t, round).forEach((share, r) => {
+    weight += share;
+    roundsLeft += share * t.itemRound[at * WIN_ROUNDS + r];
+  });
+  if (card.enhanced) roundsLeft += weight * t.enhanced[at];
+  const onHero = weight * row[at];
+  const versus = weight * againstEnemies(t, at, enemies);
+  return { total: onHero + roundsLeft + versus, onHero, roundsLeft, versus, weight };
 }
 
-export function winSign(t: WinTable, s: WinScore, round: number): string {
-  const each = s.total / roundsLeftAt(round);
+export function winSign(t: WinTable, total: number, weight: number): string {
+  const each = total / weight;
   let k = 0;
   while (k < t.cuts.length && each >= t.cuts[k]) k++;
   return SIGNS[k];
@@ -110,7 +123,7 @@ const letters = new WeakMap<WinTable, Map<string, Map<number, string>>>();
 export function winLetters(t: WinTable, hero: number, round: number): Map<number, string> {
   let by = letters.get(t);
   if (!by) letters.set(t, (by = new Map()));
-  const key = `${hero}|${roundsLeftAt(round)}`;
+  const key = `${hero}|${roundAt(round)}`;
   const known = by.get(key);
   if (known) return known;
   const ranked: { id: number; total: number }[] = [];

@@ -1,0 +1,20 @@
+{
+  "call.ts:LAST_SET:3": { "kind": "game rule", "from": "a round deals three sets; the last one has no later set to keep a re-roll for" },
+  "call.ts:REROLL_DEALS:600": { "kind": "computing limit", "from": "dealt sets per re-roll estimate; the draft tick has to stay short" },
+  "call.ts:SEED_PER_CHOICE:17": { "kind": "computing limit", "from": "spreads the deal seed over the sets of a round; any odd number gives the same estimate within its noise" },
+  "call.ts:SEED_PER_ROUND:131": { "kind": "computing limit", "from": "spreads the deal seed over rounds; any odd number gives the same estimate within its noise" },
+  "call.ts:ruleStands:2": { "kind": "display only", "from": "decimals of the rule score shown when no win table is packed" },
+  "call.ts:winCall:100": { "kind": "display only", "from": "share to percent in the note Better card on a re-roll" },
+  "card-deal.ts:seeded:0x6d2b79f5": { "kind": "derivation", "from": "the mulberry32 generator as published; the stream decides which sets are dealt, not their value" },
+  "card-deal.ts:seeded:14": { "kind": "derivation", "from": "mulberry32 shift" },
+  "card-deal.ts:seeded:15": { "kind": "derivation", "from": "mulberry32 shift" },
+  "card-deal.ts:seeded:4294967296": { "kind": "derivation", "from": "2 to the 32nd, turns the 32-bit state into a share" },
+  "card-deal.ts:seeded:61": { "kind": "derivation", "from": "mulberry32 multiplier" },
+  "card-deal.ts:seeded:7": { "kind": "derivation", "from": "mulberry32 shift" },
+  "win-se.ts:spread:2": { "kind": "derivation", "from": "the square in a standard deviation" },
+  "win-table.ts:GRADE_TENTHS:3": { "kind": "display only", "from": "plate letter cut at 30% of the hero's items; changes no call" },
+  "win-table.ts:GRADE_TENTHS:7": { "kind": "display only", "from": "plate letter cut at 70%" },
+  "win-table.ts:GRADE_TENTHS:9": { "kind": "display only", "from": "plate letter cut at 90%" },
+  "win-table.ts:WIN_ROUNDS:5": { "kind": "game rule", "from": "a Street Brawl match has at most five rounds" },
+  "win-table.ts:winLetters:10": { "kind": "display only", "from": "tenths to a share for the plate letter cuts" }
+}

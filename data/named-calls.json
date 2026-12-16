@@ -1,0 +1,283 @@
+{
+ "seeds": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10
+ ],
+ "calls": [
+  {
+   "name": "Infernus takes Enhanced Rapid Recharge",
+   "said": "Infernus should take enhanced rapid recharge",
+   "reads": {
+    "hero": 1,
+    "enemies": [
+     84,
+     63,
+     65,
+     14
+    ],
+    "cards": [
+     {
+      "name": "Rapid Recharge",
+      "enhanced": true
+     },
+     {
+      "name": "Stamina Mastery",
+      "enhanced": false
+     },
+     {
+      "name": "Toxic Bullets",
+      "enhanced": true
+     }
+    ],
+    "round": 3,
+    "choice": 2,
+    "rerolls": 1,
+    "owned": [
+     1710079648,
+     2678489038,
+     2463960640,
+     3731635960,
+     3140772621,
+     4075861416,
+     493591231
+    ],
+    "ownedEnhanced": [
+     2463960640
+    ],
+    "seq": [
+     1548066885,
+     2678489038,
+     2463960640,
+     -4,
+     -5,
+     -10,
+     -11,
+     3731635960,
+     493591231,
+     3140772621,
+     -6,
+     -7,
+     4075861416
+    ]
+   },
+   "accept": [
+    "take Rapid Recharge"
+   ]
+  },
+  {
+   "name": "Kelvin takes Rapid Recharge or Superior Cooldown",
+   "said": "Kelvin should take either rapid recharge or superior cooldown on example 7",
+   "reads": {
+    "hero": 12,
+    "enemies": [
+     11,
+     20,
+     10,
+     1
+    ],
+    "cards": [
+     {
+      "name": "Express Shot",
+      "enhanced": false
+     },
+     {
+      "name": "Superior Cooldown",
+      "enhanced": false
+     },
+     {
+      "name": "Rapid Recharge",
+      "enhanced": false
+     }
+    ],
+    "round": 2,
+    "choice": 2,
+    "rerolls": 1,
+    "owned": [
+     1925087134,
+     3970837787,
+     343572757
+    ],
+    "ownedEnhanced": [],
+    "seq": [
+     1925087134,
+     3970837787,
+     343572757,
+     -4,
+     -7,
+     -5,
+     -8
+    ]
+   },
+   "accept": [
+    "take Rapid Recharge",
+    "take Superior Cooldown"
+   ]
+  },
+  {
+   "name": "Kelvin re-rolls Spirit Snatch, Healing Nova, Toxic Bullets",
+   "said": "Kelvin should reroll on example 9",
+   "reads": {
+    "hero": 12,
+    "enemies": [
+     85,
+     35,
+     6,
+     7
+    ],
+    "cards": [
+     {
+      "name": "Spirit Snatch",
+      "enhanced": false
+     },
+     {
+      "name": "Healing Nova",
+      "enhanced": false
+     },
+     {
+      "name": "Toxic Bullets",
+      "enhanced": false
+     }
+    ],
+    "round": 4,
+    "choice": 2,
+    "rerolls": 1,
+    "owned": [
+     876563814,
+     343572757,
+     1219329868,
+     3261353684,
+     1193964439,
+     1976391348,
+     2717651715,
+     2829638276,
+     2519598785,
+     2121044373
+    ],
+    "ownedEnhanced": [
+     1219329868
+    ],
+    "seq": [
+     876563814,
+     343572757,
+     -7,
+     -8,
+     -1,
+     3261353684,
+     1193964439,
+     -9,
+     -4,
+     1976391348,
+     2717651715,
+     2829638276,
+     2519598785,
+     -3,
+     2121044373
+    ]
+   },
+   "accept": [
+    "re-roll"
+   ]
+  },
+  {
+   "name": "Solomon takes Spirit Burn over Greater Expansion",
+   "said": "I'm not sure why Greater expansion was valued over spirit burn",
+   "reads": {
+    "hero": 85,
+    "enemies": [
+     65,
+     84,
+     10,
+     1
+    ],
+    "cards": [
+     {
+      "name": "Spirit Snatch",
+      "enhanced": false
+     },
+     {
+      "name": "Greater Expansion",
+      "enhanced": false
+     },
+     {
+      "name": "Spirit Burn",
+      "enhanced": false
+     }
+    ],
+    "round": 2,
+    "choice": 3,
+    "rerolls": 0,
+    "owned": [
+     754480263,
+     876563814,
+     1102081447,
+     2163598980,
+     915014646
+    ],
+    "ownedEnhanced": [
+     2163598980
+    ],
+    "seq": [
+     754480263,
+     876563814,
+     915014646,
+     -1,
+     -2,
+     -4,
+     -7,
+     -10,
+     1102081447,
+     2163598980
+    ]
+   },
+   "accept": [
+    "take Spirit Burn"
+   ]
+  },
+  {
+   "name": "Solomon does not take Mystic Burst",
+   "said": "made sense except for draft 1 and draft 8",
+   "reads": {
+    "hero": 85,
+    "enemies": [
+     65,
+     84,
+     10,
+     1
+    ],
+    "cards": [
+     {
+      "name": "Extra Spirit",
+      "enhanced": false
+     },
+     {
+      "name": "Mystic Expansion",
+      "enhanced": false
+     },
+     {
+      "name": "Mystic Burst",
+      "enhanced": false
+     }
+    ],
+    "round": 1,
+    "choice": 1,
+    "rerolls": 1,
+    "owned": [],
+    "ownedEnhanced": [],
+    "seq": []
+   },
+   "accept": [
+    "take Extra Spirit",
+    "take Mystic Expansion",
+    "re-roll"
+   ]
+  }
+ ]
+}

@@ -8,6 +8,7 @@ import { parseLog } from './log.ts';
 import { gapMd, infernusTable, markExtraLines, modelLines } from './marks.ts';
 import { ROOT, VERSION, etStamp } from '../paths.ts';
 import { readYardstick } from '../train/yardstick-full.ts';
+import { differing, differingLines } from './differing.ts';
 
 export const NO_LINES = 'No mod lines in console.log';
 export const MAX_SCREENS = 10;
@@ -308,6 +309,6 @@ export function reportMd(a: Analysis, source: string, when: string, logsDir = lo
   const sc = screens(a);
   out.push(...sc[0].map((l) => `- ${l}`), ...sc[sc.length - 2].map((l) => `- ${l}`), ...sc[sc.length - 1].map((l) => `- ${l}`), '');
   out.push(...draftsMd(a), '', '## Picks that differed from the advice', '', ...differedMd(a), '');
-  out.push(...replayMd(replayCall, oldCalls(), logsDir), ...marksMd(a), ...tablesMd(a), ...diagnosticsMd(a));
+  out.push(...differingLines(differing()), '', ...replayMd(replayCall, oldCalls(), logsDir), ...marksMd(a), ...tablesMd(a), ...diagnosticsMd(a));
   return out.join('\n');
 }

@@ -2,8 +2,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { packWin, WIN_ROUNDS, winScore, unpackWin, type PackedWin, type WinTerms, type WinVecs } from '../../../src/draft/core/win-table.ts';
-import { WIN_TABLE } from '../../build/bundle-data.ts';
+import { packWin, reachShares, WIN_ROUNDS, winScore, unpackWin, type PackedWin, type WinTerms, type WinVecs } from '../../../src/draft/core/win-table.ts';
+import { packSe, seOfRuns, type SeTerms } from '../../../src/draft/core/win-se.ts';
+import { WIN_SE, WIN_TABLE } from '../../build/bundle-data.ts';
 import { ROOT } from '../../paths.ts';
 import { minimize } from '../lbfgs.ts';
 import { DRAFTS, FRESH, rng } from '../sets.ts';
@@ -22,6 +23,12 @@ const KEEP_SE = 2;
 const BOOTSTRAPS = 24;
 const MAX_ITER = 300;
 const BOOT_ITER = 60;
+const BOOT_LONG = 240;
+const LONG_BOOTSTRAPS = 6;
+const BOOT_DIR = join(ROUNDS_DIR, 'boot');
+const BOOT_STEP = 1e5;
+const LONG_MOVE = 0.1;
+const SE_LEVELS = 90;
 const REL_TOL = 1e-7;
 const VEC_START = 0.01;
 const BYTES_CAP = 40000;
@@ -41,6 +48,8 @@ export interface WinFacts {
   rank: { size: number; tuneGain: number; se: number; kept: boolean };
   bootstraps: number;
   tie: number;
+  reach: number[];
+  se: { iterations: number; median60: number; median240: number; longSeeds: number };
 }
 export interface FitState {
   l2: number;
@@ -109,14 +118,20 @@ export function termsOf(ax: Axes, at: Layout, x: Float64Array): { heroes: Map<nu
   return { heroes, rest: at.rank ? { itemRound, enhanced, vecs: vecsOf(ax, at, x) } : { itemRound, enhanced } };
 }
 
-function cardScores(ax: Axes, at: Layout, x: Float64Array): number[] {
+function cardScores(ax: Axes, at: Layout, x: Float64Array, reach: number[]): number[] {
   const t = termsOf(ax, at, x);
-  const table = unpackWin(packWin(ax.items, t.heroes, t.rest, { step: 1e6, tie: 0, cuts: [] }));
+  const table = unpackWin(packWin(ax.items, t.heroes, t.rest, { step: 1e6, tie: 0, cuts: [], reach }));
   const out: number[] = [];
   for (const hero of ax.heroes)
     for (const id of ax.items) for (let round = 1; round <= WIN_ROUNDS; round++) out.push(winScore(table, hero, { id, enhanced: false }, round)?.total ?? 0);
   return out;
 }
+
+interface BootRun {
+  short: SeTerms;
+  long: SeTerms | null;
+}
+const bootFile = (i: number): string => join(BOOT_DIR, `${i}.json`);
 
 function poisson(next: () => number): number {
   const stop = Math.exp(-1);
@@ -135,31 +150,85 @@ async function work(part: { part: number; of: number }): Promise<void> {
   const state = JSON.parse(readFileSync(STATE, 'utf8')) as FitState;
   const at = layoutOf(ax, w.accounts, state.rank);
   const start = readVector(vectorOf(state));
+  mkdirSync(BOOT_DIR, { recursive: true });
+  const flat = (x: Float64Array): SeTerms => {
+    const t = termsOf(ax, at, x);
+    const cut = (xs: number[]): number[] => xs.map((v) => Math.round(v * BOOT_STEP) / BOOT_STEP);
+    return { hero: [...t.heroes.values()].map(cut), itemRound: cut(t.rest.itemRound), enhanced: cut(t.rest.enhanced) };
+  };
   await servePart(part, BOOTSTRAPS, (i) => {
+    if (existsSync(bootFile(i))) return i;
     const next = rng(i + 1);
     const weights = Uint8Array.from({ length: w.sets.fit.matches }, () => poisson(next));
-    const x = fitOn({ ax, at, opts: { ...optsOf(state), weights } }, w.sets.fit, start, BOOT_ITER);
-    return cardScores(ax, at, x);
+    const m: Model = { ax, at, opts: { ...optsOf(state), weights } };
+    const short = fitOn(m, w.sets.fit, start, BOOT_ITER);
+    const long = i < LONG_BOOTSTRAPS ? fitOn(m, w.sets.fit, short, BOOT_LONG - BOOT_ITER) : null;
+    const run: BootRun = { short: flat(short), long: long && flat(long) };
+    writeFileSync(bootFile(i), JSON.stringify(run));
+    return i;
   });
 }
 
-function spreadOf(runs: number[][]): number[] {
-  return runs[0].map((_, k) => {
-    const xs = runs.map((r) => r[k]);
-    const mean = xs.reduce((a, v) => a + v, 0) / xs.length;
-    return Math.sqrt(xs.reduce((a, v) => a + (v - mean) ** 2, 0) / (xs.length - 1));
-  });
+function reachOf(fit: RoundSet): number[] {
+  const reach = new Array<number>(WIN_ROUNDS).fill(0);
+  for (let m = 0; m < fit.matches; m++) for (let r = 0; r < Math.min(WIN_ROUNDS, fit.rounds[m]); r++) reach[r]++;
+  return reach;
 }
 
-function cutsOf(scores: number[]): number[] {
-  const each = scores.map((s, k) => s / (WIN_ROUNDS - (k % WIN_ROUNDS))).sort((a, b) => a - b);
+function cutsOf(scores: number[], reach: number[]): number[] {
+  const weight = reach.map((_, from) => reachShares({ reach }, from + 1).reduce((a, v) => a + v, 0));
+  const each = scores.map((s, k) => s / weight[k % WIN_ROUNDS]).sort((a, b) => a - b);
   return SIGN_QUANTILES.map((q) => Math.round(quantile(each, q) * 1e4) / 1e4);
+}
+
+interface Spread {
+  se: { hero: number[][]; enhanced: number[] };
+  facts: WinFacts['se'];
+  runs: number;
+}
+function spreadOf(reach: number[]): Spread {
+  const runs = Array.from({ length: BOOTSTRAPS }, (_, i) => JSON.parse(readFileSync(bootFile(i), 'utf8')) as BootRun);
+  const both = runs.filter((r) => r.long !== null);
+  const short = seOfRuns(
+    runs.map((r) => r.short),
+    reach,
+  );
+  const long = seOfRuns(
+    both.map((r) => r.long as SeTerms),
+    reach,
+  );
+  const mid = (se: { hero: number[][] }): number => median(se.hero.flat());
+  const median60 = mid(
+    seOfRuns(
+      both.map((r) => r.short),
+      reach,
+    ),
+  );
+  const median240 = mid(long);
+  const moved = Math.abs(median240 / median60 - 1) > LONG_MOVE;
+  console.log(
+    `bootstrap spread on ${both.length} seeds: median ${median60.toFixed(5)} at ${BOOT_ITER} iterations, ${median240.toFixed(5)} at ${BOOT_LONG}; ${moved ? `more than ${LONG_MOVE * 100}% apart, the ${BOOT_LONG}-iteration spreads of ${both.length} seeds ship` : `within ${LONG_MOVE * 100}%, the ${BOOT_ITER}-iteration spreads of ${runs.length} seeds ship`}`,
+  );
+  return {
+    se: moved ? long : short,
+    facts: { iterations: moved ? BOOT_LONG : BOOT_ITER, median60, median240, longSeeds: both.length },
+    runs: moved ? both.length : runs.length,
+  };
+}
+
+function writeSe(ax: Axes, spread: Spread, made: string): void {
+  const all = [...spread.se.hero.flat(), ...spread.se.enhanced].filter((v) => v > 0);
+  const base = Math.min(...all);
+  const ratio = (Math.max(...all) / base) ** (1 / (SE_LEVELS - 1));
+  const text = JSON.stringify({ made, facts: { ...spread.facts, bootstraps: spread.runs }, table: packSe(ax.items, ax.heroes, spread.se, base, ratio) }) + '\n';
+  writeFileSync(WIN_SE, text);
+  console.log(`standard errors: ${Buffer.byteLength(text)} bytes in ${WIN_SE}, from ${base.toFixed(5)} in steps of ${((ratio - 1) * 100).toFixed(1)}%`);
 }
 
 function packed(
   terms: ReturnType<typeof termsOf>,
   items: number[],
-  facts: { tie: number; cuts: number[] },
+  facts: { tie: number; cuts: number[]; reach: number[] },
   file: { made: string; facts: object },
 ): { table: PackedWin; text: string } {
   for (const step of STEPS) {
@@ -264,8 +333,10 @@ async function main(): Promise<void> {
   const state = process.argv.includes('--bootstrap-only') ? (JSON.parse(readFileSync(STATE, 'utf8')) as FitState) : fitAll(ax, w);
   const at = layoutOf(ax, w.accounts, state.rank);
   const x = readVector(vectorOf(state));
-  const runs = (await fromWorkers<number[]>(fileURLToPath(import.meta.url), workerCount() || 1, BOOTSTRAPS)).filter((r): r is number[] => r !== null);
-  const tie = Math.round(median(spreadOf(runs)) * 1e4) / 1e4;
+  await fromWorkers<number>(fileURLToPath(import.meta.url), workerCount() || 1, BOOTSTRAPS);
+  const reach = reachOf(fit);
+  const spread = spreadOf(reach);
+  const tie = Math.round(median(spread.se.hero.flat()) * 1e4) / 1e4;
   const facts: WinFacts = {
     fitMatches: fit.matches,
     tuneMatches: tune.matches,
@@ -277,13 +348,16 @@ async function main(): Promise<void> {
     playerTuneLoss: state.playerTune,
     duelWeight: Math.round(x[at.duel] * 1e4) / 1e4,
     rank: { size: RANK, tuneGain: state.gain.mean, se: state.gain.se, kept: state.rank > 0 },
-    bootstraps: runs.length,
+    bootstraps: spread.runs,
     tie,
+    reach,
+    se: spread.facts,
   };
-  const { table, text } = packed(termsOf(ax, at, x), ax.items, { tie, cuts: cutsOf(cardScores(ax, at, x)) }, { made: stamp(), facts });
+  const { table, text } = packed(termsOf(ax, at, x), ax.items, { tie, cuts: cutsOf(cardScores(ax, at, x, reach), reach), reach }, { made: stamp(), facts });
+  writeSe(ax, spread, stamp());
   writeFileSync(WIN_TABLE, text);
   console.log(
-    `win table: L2 ${state.l2}, player L2 ${state.playerL2}, duel weight ${facts.duelWeight}, ${state.rank ? `rank ${state.rank} terms in` : 'no rank terms'}, tie margin ${tie} from ${runs.length} bootstrap fits, step 1/${table.step}, ${Buffer.byteLength(text)} bytes in ${WIN_TABLE}`,
+    `win table: L2 ${state.l2}, player L2 ${state.playerL2}, duel weight ${facts.duelWeight}, ${state.rank ? `rank ${state.rank} terms in` : 'no rank terms'}, tie margin ${tie} from ${spread.runs} bootstrap fits, step 1/${table.step}, ${Buffer.byteLength(text)} bytes in ${WIN_TABLE}`,
   );
 }
 runScript(import.meta.url, work, main);

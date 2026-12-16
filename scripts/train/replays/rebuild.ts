@@ -3,7 +3,7 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { ROOT } from '../../paths.ts';
-import { earlierGames, readMatch, type DemoRow, type DraftMatch, type MetaPlayer, type OutReason } from './read-match.ts';
+import { earlierGames, readMatch, type DemoRow, type DraftMatch, type MetaPlayer, type ShopFacts } from './read-match.ts';
 
 export const DIR = process.env.SBH_DRAFTS_DIR ?? join(ROOT, 'build', 'train', 'drafts');
 const OUT = join(ROOT, 'build', 'train', 'drafts.jsonl.gz');
@@ -35,7 +35,7 @@ interface ReadResult {
   passed: number;
 }
 
-export function readCaches(dir: string, draftable: (id: number) => boolean, wanted = WANT): ReadResult {
+export function readCaches(dir: string, g: ShopFacts, wanted = WANT): ReadResult {
   const need = ['window.json.gz', 'herostats.json.gz', 'ranks.json', 'order.json', 'items.json.gz'].map((f) => join(dir, f));
   const missing = need.filter((f) => !existsSync(f));
   if (missing.length) return { lines: [], missing, passed: 0 };
@@ -83,7 +83,7 @@ export function readCaches(dir: string, draftable: (id: number) => boolean, want
           const s = hs[p.acc];
           return { badge: p.acc in ranks ? ranks[p.acc] : null, games: s?.games ?? 0, wins: s?.wins ?? 0, earlier: earlierFrom(s?.heroes[p.hero], m) };
         },
-        draftable,
+        g,
       ),
     );
   }
@@ -95,34 +95,42 @@ export function writeDrafts(lines: DraftMatch[], file = OUT): void {
   renameSync(file + '.part', file);
 }
 
+function countsOf(lines: DraftMatch[]): { out: Map<string, number>; marks: Map<string, number>; sets: number } {
+  const out = new Map<string, number>();
+  const marks = new Map<string, number>();
+  let sets = 0;
+  const add = (m: Map<string, number>, k: string): void => void m.set(k, (m.get(k) ?? 0) + 1);
+  for (const p of lines.flatMap((d) => d.players).filter((x) => x.qual)) {
+    add(out, p.out ?? 'read');
+    if (p.out) continue;
+    sets += p.sets.length;
+    for (const k of p.sets.flatMap((s) => [s.fix, s.bad])) if (k) add(marks, k);
+  }
+  return { out, marks, sets };
+}
+
 async function main(): Promise<void> {
   const { fullData } = await import('../../build/bundle-data.ts');
   const { gameFactsOf } = await import('../sets.ts');
-  const draftable = gameFactsOf(fullData()).draftable;
+  const g = gameFactsOf(fullData());
   const windows = [
     [DIR, OUT],
     [`${DIR}-fresh`, join(ROOT, 'build', 'train', 'drafts-fresh.jsonl.gz')],
+    [`${DIR}-new`, join(ROOT, 'build', 'train', 'drafts-new.jsonl.gz')],
   ];
   for (const [dir, file] of windows) {
     if (dir !== DIR && !existsSync(join(dir, 'read.json'))) continue;
     const t = Date.now();
-    const r = readCaches(dir, draftable);
+    const r = readCaches(dir, g);
     if (r.missing.length) {
       for (const f of r.missing) console.log(`missing cache file: ${relative(ROOT, f)}`);
       console.log(`nothing written to ${relative(ROOT, file)}: ${r.missing.length} cache files missing; npm run drafts:fetch fetches them`);
       process.exit(1);
     }
     writeDrafts(r.lines, file);
-    const out = new Map<OutReason | 'read', number>();
-    let sets = 0;
-    for (const d of r.lines)
-      for (const p of d.players) {
-        if (!p.qual) continue;
-        out.set(p.out ?? 'read', (out.get(p.out ?? 'read') ?? 0) + 1);
-        if (!p.out) sets += p.sets.length;
-      }
+    const { out, marks, sets } = countsOf(r.lines);
     console.log(
-      `${relative(ROOT, file)} written in ${Math.round((Date.now() - t) / 1000)} s: ${r.lines.length} matches (${r.passed} passed over without items or a demo); qualifying players ${[...out].map(([k, n]) => `${k} ${n}`).join(', ')}; ${sets} sets of the ones read`,
+      `${relative(ROOT, file)} written in ${Math.round((Date.now() - t) / 1000)} s: ${r.lines.length} matches (${r.passed} passed over without items or a demo); qualifying players ${[...out].map(([k, n]) => `${k} ${n}`).join(', ')}; ${sets} sets of the ones read; repaired or dropped: ${[...marks].map(([k, n]) => `${k} ${n}`).join(', ')}`,
     );
   }
 }

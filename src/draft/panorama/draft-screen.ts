@@ -6,7 +6,7 @@ import { nameSlots, type SlotName, type SlotRead, unnamedLine } from '../core/sl
 import type { Call, Reads } from '../core/types.ts';
 import { winLetters } from '../core/win-table.ts';
 import { askBonus, askEnd, bonusRead, tipsOf, watchBonusTip } from './bonus-tooltip.ts';
-import { data, imbueFor, items, nameOf, win } from './bundled-data.ts';
+import { data, imbueFor, items, nameOf, tables, win } from './bundled-data.ts';
 import {
   ATTR,
   cardPanels,
@@ -223,7 +223,7 @@ function adviceFor(hero: number, reads: Reads, named: SlotName[]): Advice {
   if (!hero) return { call: null, line: 'Hero not read' };
   if (!input) return { call: null, line: 'No Street Brawl data for this hero' };
   try {
-    const call = callFor(input, gradesOf(tierData(data), input.items), reads, { model: data.model, win });
+    const call = callFor(input, gradesOf(tierData(data), input.items), reads, { model: data.model, ...tables });
     return { call, line: unnamedLine(named) };
   } catch (e) {
     fail('engine', e);

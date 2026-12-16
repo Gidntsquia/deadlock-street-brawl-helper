@@ -406,7 +406,7 @@ async function demos(dir: string, order: [number, number][], deadline: number, s
 async function write(dir: string, out: string): Promise<void> {
   const { fullData } = await import('../../build/bundle-data.ts');
   const { gameFactsOf } = await import('../sets.ts');
-  const read = readCaches(dir, gameFactsOf(fullData()).draftable, Infinity);
+  const read = readCaches(dir, gameFactsOf(fullData()), Infinity);
   if (read.missing.length) throw new Error(`cache files missing after the fetch: ${read.missing.slice(0, 5).join(', ')}`);
   writeDrafts(read.lines, out);
   log(`done: ${read.lines.length} matches in ${relative(ROOT, out)}`);

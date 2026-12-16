@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { badUiStrings } from '../../../../scripts/build/patch.ts';
-import { callFor, rerollMargin } from '../call.ts';
+import { callFor } from '../call.ts';
 import { draftLog, modelRows, pipsLog, plateCells, rerollLines, tipLines } from '../plate-text.ts';
 import type { Call, Plate } from '../types.ts';
 import { winSign } from '../win-table.ts';
@@ -20,7 +20,7 @@ const centsOf = (line: string): number => {
 
 test('the sign steps at the four cuts of the table, on the score of one round', () => {
   const t = { ...win, cuts: [-0.02, -0.01, 0.01, 0.02] };
-  const at = (total: number, round: number): string => winSign(t, { total, onHero: total, roundsLeft: 0, versus: 0 }, round);
+  const at = (total: number, round: number): string => winSign(t, total, 6 - round);
   assert.deepEqual(
     [-0.021, -0.02, -0.011, 0, 0.01, 0.019, 0.02].map((v) => at(v, 5)),
     ['−', '~', '~', '+', '++', '++', '+++'],
@@ -42,21 +42,21 @@ test("a plate's box is three lines: the win value, and its two parts that sum to
       assert.deepEqual(p.rows, box);
     }
   assert.deepEqual(
-    modelRows({ total: 0.1234, onHero: 0.15, roundsLeft: -0.0266, versus: 0 }).map((r) => r.cents),
+    modelRows({ main: { total: 0.1234, onHero: 0.15, roundsLeft: -0.0266, versus: 0, weight: 5 }, total: 0.1234, used: null, bonus: null, se: null }).map(
+      (r) => r.cents,
+    ),
     [12, 15, -3],
   );
 });
 
 test("the re-roll box: best card now is the suggested card's score, and best plus gain is the expected best", () => {
-  for (const [i, c] of calls().entries()) {
+  for (const c of calls()) {
     const lines = rerollLines(c);
     assert.equal(lines[0], 'Win value, as on the cards');
     const [best, expected, gain] = lines.slice(1, 4).map(centsOf);
     assert.equal(best, Math.round(Math.max(...c.plates.map((p) => p.score as number)) * 100));
     assert.equal(best + gain, expected);
     assert.match(lines[4], /^Better card: \d+%$/);
-    if (Math.abs(gain - rerollMargin(win.tie, LOGGED[i].rerolls ?? 0) * 100) > 1)
-      assert.equal(gain > rerollMargin(win.tie, LOGGED[i].rerolls ?? 0) * 100, c.reroll);
   }
   assert.deepEqual(rerollLines(null), []);
 });

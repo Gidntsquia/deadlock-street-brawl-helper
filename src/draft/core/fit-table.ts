@@ -91,6 +91,7 @@ export interface PackedFit {
   hero: Record<string, number[]>;
   enemy?: Record<string, number[]>;
   owned?: Record<string, number[]>;
+  keep?: number[][];
 }
 export const FIT_STEP = 1e4;
 const FIT_INPUT_STEP = 1e6;
@@ -152,6 +153,7 @@ export function packFit(m: Fitted): PackedFit {
     card: flat(Object.entries(m.card)),
     hero: grouped(m.heroCard, ''),
     ...(m.pair ? { enemy: grouped(m.pair, 'e'), owned: grouped(m.pair, 'o') } : {}),
+    ...(m.keep ? { keep: m.keep.map((row) => ints(row, FIT_STEP)) } : {}),
   };
 }
 export function unpackFit(p: PackedFit): Fitted {
@@ -168,6 +170,7 @@ export function unpackFit(p: PackedFit): Fitted {
   for (const h of Object.keys(p.hero)) read(p.hero[h], heroCard, `${h}|`);
   const floats = (xs: number[], step: number): number[] => xs.map((v) => v / step);
   const out: Fitted = { w: floats(p.w, FIT_STEP), mean: floats(p.mean, FIT_INPUT_STEP), sd: floats(p.sd, FIT_INPUT_STEP), card, heroCard };
+  if (p.keep) out.keep = p.keep.map((row) => floats(row, FIT_STEP));
   if (p.enemy || p.owned) {
     out.pair = {};
     for (const [lead, by] of [
