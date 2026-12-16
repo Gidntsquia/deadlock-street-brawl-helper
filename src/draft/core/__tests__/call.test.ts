@@ -8,7 +8,7 @@ import { rerollLines } from '../plate-text.ts';
 import { ruleCall } from '../rule.ts';
 import type { Call, Reads } from '../types.ts';
 import type { WinSe } from '../win-se.ts';
-import { reachShares, type WinTable } from '../win-table.ts';
+import { GOOD_SIGNS, reachShares, type WinTable } from '../win-table.ts';
 import { LOGGED, sideOf, table, shippedWin } from './fixtures.ts';
 
 const win = shippedWin();
@@ -100,18 +100,22 @@ test('the keep value is the one of the round and set, 0 on the last set and 0 on
   assert.deepEqual([at(1, 1, 2), at(1, 2, 2), at(1, 3, 2), at(2, 2, 2)], [0.3, 0, 0, 0]);
 });
 
-test('with a re-roll left the call is re-roll exactly when the pick gap is above the keep value of the round and set', () => {
+const goodBest = (c: Call): boolean => {
+  const best = c.plates.reduce((a, b) => ((b.score as number) > (a.score as number) ? b : a));
+  return GOOD_SIGNS.includes(best.sign);
+};
+
+test('with a re-roll left the call is re-roll exactly when the pick gap is above the keep value of the round and set and the best card is not a good one', () => {
   for (const keep of [HIGH, LOW, fitted.keep as number[][]])
     for (const r of LOGGED) {
       const c = callFor(side.input, side.grades, r, { win, fitted: withKeep(keep) });
       assert.ok(c.gap !== null && c.keep !== null && c.deals !== null && c.deals > 500);
       assert.equal(c.keep, Math.round(keepValue(keep, r) * 1000) / 1000);
-      assert.equal(c.reroll, c.gap > c.keep, c.call);
+      assert.equal(c.reroll, c.gap > c.keep && !goodBest(c), c.call);
       assert.equal(c.take === 0, c.reroll);
       assert.equal(c.best, Math.max(...c.plates.map((p) => p.score as number)));
       assert.equal(rerollLines(c).length, 7);
     }
-  assert.ok(LOGGED.some((r) => callFor(side.input, side.grades, r, { win, fitted: withKeep(LOW) }).reroll));
   assert.ok(LOGGED.every((r) => !callFor(side.input, side.grades, r, { win, fitted: withKeep(HIGH) }).reroll));
 });
 
@@ -119,7 +123,15 @@ test('with two re-rolls left on set 2 the keep value is 0, so any pick gap above
   const r = { ...LOGGED[1], rerolls: 2 };
   const c = callFor(side.input, side.grades, r, { win, fitted: withKeep(HIGH) });
   assert.equal(c.keep, 0);
-  assert.equal(c.reroll, (c.gap as number) > 0);
+  assert.equal(c.reroll, (c.gap as number) > 0 && !goodBest(c));
+});
+
+test('a set whose best card has the sign ++ or +++ is never re-rolled, whatever the pick gap', () => {
+  const r = { ...LOGGED[1], rerolls: 1 };
+  const call = (best: number): Call => callFor(side.input, side.grades, r, { win: madeTable(r, [best, 0, 0]), fitted: withKeep(LOW) });
+  assert.deepEqual([call(0.011).plates[0].sign, call(0.011).reroll], ['++', false]);
+  assert.deepEqual([call(0.021).plates[0].sign, call(0.021).reroll], ['+++', false]);
+  assert.deepEqual([call(0.009).plates[0].sign, call(0.009).reroll], ['+', true]);
 });
 
 test('with no pick table, or one with no keep values, the call is never re-roll', () => {

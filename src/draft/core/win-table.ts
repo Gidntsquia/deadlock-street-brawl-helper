@@ -2,6 +2,7 @@ export const WIN_ROUNDS = 5;
 const GRADES = ['S', 'A', 'B', 'C', 'D'] as const;
 const GRADE_TENTHS = [1, 3, 7, 9];
 const SIGNS = ['−', '~', '+', '++', '+++'] as const;
+export const GOOD_SIGNS: readonly string[] = ['++', '+++'];
 
 export interface PackedWin {
   step: number;

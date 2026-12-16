@@ -7,7 +7,7 @@ import { fitCardsOf, infoFor, scoreSet } from './fit-table.ts';
 import { type AnyItem, itemByName } from './items.ts';
 import { ruleCall } from './rule.ts';
 import { setAt, type Call, type Extras, type Fitted, type Plate, type Reads, type Ruled } from './types.ts';
-import { winLetters, winScore, winSign } from './win-table.ts';
+import { GOOD_SIGNS, winLetters, winScore, winSign } from './win-table.ts';
 
 const CLOSE_NOTE = 'Close call with ';
 const NO_ODDS = { gain: null, chance: null, best: null, expected: null, deals: null };
@@ -73,8 +73,9 @@ function closeTo(s: WinSet, first: number, second: number | undefined): boolean 
 
 function winCall(s: WinSet, ruled: Ruled, odds: Odds | null, pick: Pick | null): Call {
   const u = s.values.map((x) => x.total);
-  const reroll = pick !== null && pick.gap > pick.keep;
   const [first, second] = u.map((_, i) => i).sort((a, b) => u[b] - u[a] || a - b);
+  const good = GOOD_SIGNS.includes(winSign(s.t.win, u[first], s.values[first].main.weight));
+  const reroll = pick !== null && pick.gap > pick.keep && !good;
   const take = reroll ? 0 : first + 1;
   const tie = take && closeTo(s, first, second) ? second + 1 : 0;
   const letters = winLetters(s.t.win, s.r.hero, s.r.round);
