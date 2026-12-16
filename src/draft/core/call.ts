@@ -103,7 +103,8 @@ function winCall(s: WinSet, ruled: Ruled, odds: Odds | null, at: { pick: Pick | 
   const signs = u.map((v, i) => winSign(s.t.win, v, s.values[i].main.weight));
   const good = GOOD_SIGNS.includes(signs[best]);
   const noneGood = !signs.some((sign) => GOOD_SIGNS.includes(sign));
-  const reroll = pick !== null && ((pick.gap > pick.keep && !good) || (pick.gap > 0 && noneGood));
+  const keep = pick && (noneGood ? Math.min(pick.keep, 0) : pick.keep);
+  const reroll = pick !== null && keep !== null && pick.gap > keep && !good;
   const take = reroll ? 0 : first + 1;
   const tie = take && near && second !== undefined ? second + 1 : 0;
   const letters = winLetters(s.t.win, s.r.hero, s.r.round);
@@ -130,7 +131,7 @@ function winCall(s: WinSet, ruled: Ruled, odds: Odds | null, at: { pick: Pick | 
     };
   });
   const call = reroll ? 're-roll' : `take ${ruled.plates[first].name}`;
-  const picked = { gap: pick ? shown(pick.gap) : null, keep: pick ? shown(pick.keep) : null };
+  const picked = { gap: pick ? shown(pick.gap) : null, keep: keep === null ? null : shown(keep) };
   return { plates, take, tie, reroll, call, ...(odds ? { ...odds, gain: shown(odds.expected - odds.best) } : NO_ODDS), ...picked };
 }
 
