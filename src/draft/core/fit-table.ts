@@ -93,13 +93,14 @@ export interface PackedFit {
   owned?: Record<string, number[]>;
   keep?: number[][];
 }
-export const FIT_STEP = 1e4;
+const FIT_STEP = 1e4;
+export const FIT_TERM_STEP = 100;
 const FIT_INPUT_STEP = 1e6;
 export function roundFit<T extends Fitted>(m: T): T {
   const at = (step: number) => (v: number) => Math.round(v * step) / step;
   const each = (o: Record<string, number>): Record<string, number> => {
     const out: Record<string, number> = {};
-    for (const k of Object.keys(o)) out[k] = at(FIT_STEP)(o[k]);
+    for (const k of Object.keys(o)) out[k] = at(FIT_TERM_STEP)(o[k]);
     return out;
   };
   return {
@@ -119,7 +120,7 @@ export function packFit(m: Fitted): PackedFit {
   const at = new Map(ids.map((id, i) => [id, i]));
   const flat = (rows: [string, number][]): number[] => {
     const list = rows
-      .map(([key, v]) => [2 * (at.get(idOf(key)) as number) + (key.endsWith(':1') ? 1 : 0), Math.round(v * FIT_STEP)])
+      .map(([key, v]) => [2 * (at.get(idOf(key)) as number) + (key.endsWith(':1') ? 1 : 0), Math.round(v * FIT_TERM_STEP)])
       .filter(([, v]) => v !== 0)
       .sort((a, b) => a[0] - b[0]);
     const out: number[] = [];
@@ -161,7 +162,7 @@ export function unpackFit(p: PackedFit): Fitted {
     let n = 0;
     for (let i = 0; i + 1 < flat.length; i += 2) {
       n += flat[i];
-      into[`${lead}${p.ids[n >> 1]}:${n & 1}`] = flat[i + 1] / FIT_STEP;
+      into[`${lead}${p.ids[n >> 1]}:${n & 1}`] = flat[i + 1] / FIT_TERM_STEP;
     }
   };
   const card: Record<string, number> = {};

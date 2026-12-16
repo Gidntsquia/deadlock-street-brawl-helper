@@ -1,4 +1,4 @@
-import { FIT_STEP, roundFit } from '../../src/draft/core/fit-table.ts';
+import { FIT_TERM_STEP, roundFit } from '../../src/draft/core/fit-table.ts';
 import type { Fitted } from '../../src/draft/core/types.ts';
 import { minimize } from './lbfgs.ts';
 import { cardIndexes, HOLD_SHARE, logitLoss, MAX_ITER, spreadOf } from './fit.ts';
@@ -58,7 +58,7 @@ export function fitX(sets: XSet[], o: Options): XModel {
     w: Array.from(r.x.slice(ow)),
     card: Object.fromEntries([...cd].map(([k, i]) => [k, r.x[oc + i]])),
     heroCard: Object.fromEntries([...hc].map(([k, i]) => [k, r.x[i]])),
-    pair: Object.fromEntries(pairNames.map((k, i) => [k, Math.round(r.x[op + i] * FIT_STEP) / FIT_STEP])),
+    pair: Object.fromEntries(pairNames.map((k, i) => [k, Math.round(r.x[op + i] * FIT_TERM_STEP) / FIT_TERM_STEP])),
     sets: sets.length,
     iterations: r.iterations,
     converged: r.converged,
