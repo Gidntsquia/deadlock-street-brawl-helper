@@ -49,5 +49,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const misses = rs.filter((r) => !r.passed).length;
   console.log(`${held ? 'held-out' : 'named'} calls: ${namedScore(rs)}`);
   console.log(`misses: ${misses}`);
-  process.exit(misses ? 1 : 0);
+  process.exit(misses && !process.argv.includes('--score') ? 1 : 0);
 }

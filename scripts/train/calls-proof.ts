@@ -11,7 +11,7 @@ import { replayCall } from '../report/replay.ts';
 import type { WinFacts } from './rounds/fit.ts';
 import { proofText, type Before, type LoggedDraft, type LogReplay, type Proof, type WindowRates } from './proof-text.ts';
 import { calibration, hitOfPacked, rerollAgreement, sampleOf, SLICES, type Packed, type ProofSet } from './proof-stats.ts';
-import { gameFactsOf, readWindows, readsOf, rowsOf, type GameFacts, type SetRow } from './sets.ts';
+import { gameFactsOf, proofKey, readWindows, readsOf, rowsOf, type GameFacts, type SetRow } from './sets.ts';
 import { fromWorkers, runScript, servePart, workerCount } from './workers.ts';
 import { scored } from './yardstick-full.ts';
 import { firstCard } from './yardstick.ts';
@@ -26,9 +26,10 @@ const FIRST_OWN_BUILD = 5;
 interface Rows {
   rows: SetRow[];
   windows: string[];
+  keys: string[];
   hash: string;
 }
-function proofRows(g: GameFacts): Rows {
+export function proofRows(g: GameFacts): Rows {
   const w = readWindows();
   const parts: [string, typeof w.frozen][] = [
     ['Frozen Test', w.frozen],
@@ -36,8 +37,8 @@ function proofRows(g: GameFacts): Rows {
     ['New Test', w.newTest],
   ];
   const all = parts.flatMap(([name, ds]) => ds.flatMap((d) => rowsOf(d, g)).map((row) => ({ name, row })));
-  const keys = all.map(({ row: r }) => `${r.m}:${r.p}:${r.round}:${r.choice}:${r.cards.map((c) => c.id).join(',')}:${r.kept}`);
-  return { rows: all.map((x) => x.row), windows: all.map((x) => x.name), hash: createHash('sha1').update(keys.join('\n')).digest('hex') };
+  const keys = all.map((x) => proofKey(x.row));
+  return { rows: all.map((x) => x.row), windows: all.map((x) => x.name), keys, hash: createHash('sha1').update(keys.join('\n')).digest('hex') };
 }
 
 function packedOf(c: Call | null, r: SetRow): Packed | null {

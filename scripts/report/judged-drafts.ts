@@ -6,7 +6,7 @@ import { rerollLines, tipLines } from '../../src/draft/core/plate-text.ts';
 import type { Call, Reads } from '../../src/draft/core/types.ts';
 import { fullData, type FullData } from '../build/bundle-data.ts';
 import { ROOT } from '../paths.ts';
-import { cardKey, gameFactsOf, type GameFacts, NEW, readDrafts, readsOf, readWindows, rng, rowsOf, type SetRow } from '../train/sets.ts';
+import { cardKey, gameFactsOf, type GameFacts, NEW, proofKey, readDrafts, readsOf, readWindows, rng, rowsOf, type SetRow } from '../train/sets.ts';
 import { savedChoices, type Choice } from './choices.ts';
 import { parseLog } from './log.ts';
 import { replayCall } from './replay.ts';
@@ -16,7 +16,7 @@ const HEROES = { logged: 1, replayed: 12 };
 const SHUFFLE_SEED = 1;
 const TIER_SPREAD_MAX = 1;
 type Game = ReturnType<typeof gameFactsOf>;
-export const FRESH_EACH = 10;
+const FRESH_EACH = 10;
 const PAGE_LOGGED = [
   'console-2026-12-08-1921.log 4',
   'console-2026-12-08-1921.log 7',
@@ -36,6 +36,7 @@ export interface Shown {
   source: string;
   reads: Reads;
   did: string;
+  row?: string;
 }
 interface Share {
   offered: number;
@@ -60,12 +61,14 @@ function ofRow(r: SetRow, g: GameFacts): Shown | null {
       source: `a set dealt to a high-elo player, match ${r.m}`,
       reads,
       did: `the player: ${did}`,
+      row: proofKey(r),
     }
   );
 }
 
 function loggedOf(hero: number): { page: Shown[]; rest: Shown[] } {
-  const mine = savedChoices(LOGS, parseLog).filter((c) => c.reads.hero === hero);
+  const named = (c: Choice): boolean => c.reads.cards.every((card) => (card.bonus ?? []).every((b) => b.name));
+  const mine = savedChoices(LOGS, parseLog).filter((c) => c.reads.hero === hero && named(c));
   const onPage = (c: Choice): boolean => PAGE_LOGGED.includes(`${c.log} ${c.draft}`);
   return { page: mine.filter(onPage).map(ofChoice), rest: mine.filter((c) => !onPage(c)).map(ofChoice) };
 }

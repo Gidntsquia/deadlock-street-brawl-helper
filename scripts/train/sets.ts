@@ -123,6 +123,8 @@ export function rng(seed: number): () => number {
 }
 
 export type Scorer = (reads: Reads) => Ruled | null;
+export const proofKey = (r: SetRow): string => `${r.m}:${r.p}:${r.round}:${r.choice}:${r.cards.map((c) => c.id).join(',')}:${r.kept}`;
+
 export function readsOf(r: SetRow, g: GameFacts): Reads | null {
   const bonusOf = (id: number | undefined): { bonus?: BonusRead[] } => {
     const name = id ? g.name(id) : undefined;

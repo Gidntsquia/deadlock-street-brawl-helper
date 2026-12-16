@@ -376,7 +376,6 @@
    "said": "3 should be firmly juggernaut and not mercurial magnum",
    "source": "match 152256839",
    "firm": true,
-   "held": true,
    "reads": {
     "hero": 12,
     "enemies": [
@@ -557,7 +556,6 @@
    "name": "Fresh 6: Infernus takes Juggernaut",
    "said": "Not faulted on the 0.5.18 fresh page",
    "source": "console-2026-12-08-0254.log draft 13",
-   "held": true,
    "reads": {
     "hero": 1,
     "enemies": [
@@ -689,7 +687,6 @@
    "name": "Fresh 9: Infernus takes Spirit Resilience or takes Toxic Bullets",
    "said": "9 should either be spirit resilience or toxic bullets depending on the items Infernus has",
    "source": "console-2026-12-08-0254.log draft 16",
-   "held": true,
    "reads": {
     "hero": 1,
     "enemies": [
@@ -812,7 +809,6 @@
    "name": "Fresh 12: Infernus takes Spirit Rend or takes Rapid Recharge",
    "said": "12 should be spirit rend or rapid recharge",
    "source": "console-2026-12-08-0254.log draft 20",
-   "held": true,
    "reads": {
     "hero": 1,
     "enemies": [
@@ -996,7 +992,6 @@
    "name": "Fresh 15: Kelvin takes Enduring Speed",
    "said": "Not faulted on the 0.5.18 fresh page",
    "source": "match 153752259",
-   "held": true,
    "reads": {
     "hero": 12,
     "enemies": [
@@ -1146,7 +1141,6 @@
    "name": "Fresh 18: Kelvin takes Torment Pulse",
    "said": "Not faulted on the 0.5.18 fresh page",
    "source": "match 153008346",
-   "held": true,
    "reads": {
     "hero": 12,
     "enemies": [
@@ -1313,6 +1307,1146 @@
    },
    "accept": [
     "take Plated Armor"
+   ]
+  },
+  {
+   "name": "0519 draft 1",
+   "said": "Not faulted on the 0.5.19 fresh page",
+   "source": "console-2026-12-08-0254.log draft 21",
+   "reads": {
+    "hero": 1,
+    "enemies": [
+     80,
+     14,
+     2,
+     19
+    ],
+    "cards": [
+     {
+      "name": "Slowing Bullets",
+      "enhanced": false
+     },
+     {
+      "name": "Swift Striker",
+      "enhanced": true
+     },
+     {
+      "name": "Healbane",
+      "enhanced": false
+     }
+    ],
+    "round": 3,
+    "choice": 1,
+    "rerolls": 1,
+    "owned": [
+     968099481,
+     2356412290,
+     1144549437,
+     2163598980,
+     2739107182,
+     787198704
+    ],
+    "ownedEnhanced": []
+   },
+   "accept": [
+    "take Swift Striker"
+   ]
+  },
+  {
+   "name": "0519 draft 2",
+   "said": "Not faulted on the 0.5.19 fresh page",
+   "source": "console-2026-12-08-0254.log draft 22",
+   "reads": {
+    "hero": 1,
+    "enemies": [
+     80,
+     14,
+     2,
+     19
+    ],
+    "cards": [
+     {
+      "name": "Dispel Magic",
+      "enhanced": false
+     },
+     {
+      "name": "Express Shot",
+      "enhanced": false
+     },
+     {
+      "name": "Spirit Rend",
+      "enhanced": false,
+      "bonus": [
+       {
+        "name": "",
+        "active": false
+       }
+      ]
+     }
+    ],
+    "round": 3,
+    "choice": 2,
+    "rerolls": 1,
+    "owned": [
+     968099481,
+     2356412290,
+     1144549437,
+     4104549924,
+     2163598980,
+     2739107182,
+     787198704
+    ],
+    "ownedEnhanced": [
+     4104549924
+    ]
+   },
+   "accept": [
+    "take Spirit Rend"
+   ]
+  },
+  {
+   "name": "0519 draft 3",
+   "said": "Yes, but 3 takes either",
+   "source": "console-2026-12-08-0254.log draft 23",
+   "held": true,
+   "reads": {
+    "hero": 1,
+    "enemies": [
+     80,
+     14,
+     2,
+     19
+    ],
+    "cards": [
+     {
+      "name": "Diviner's Kevlar",
+      "enhanced": false
+     },
+     {
+      "name": "Cursed Relic",
+      "enhanced": false
+     },
+     {
+      "name": "Leech",
+      "enhanced": false
+     }
+    ],
+    "round": 3,
+    "choice": 3,
+    "rerolls": 1,
+    "owned": [
+     968099481,
+     2356412290,
+     4104549924,
+     2603935618,
+     2163598980,
+     2739107182,
+     787198704,
+     4075861416
+    ],
+    "ownedEnhanced": [
+     4104549924
+    ]
+   },
+   "accept": [
+    "take Leech",
+    "re-roll"
+   ]
+  },
+  {
+   "name": "0519 draft 4",
+   "said": "Not faulted on the 0.5.19 fresh page",
+   "source": "console-2026-12-08-0254.log draft 24",
+   "reads": {
+    "hero": 1,
+    "enemies": [
+     80,
+     14,
+     2,
+     19
+    ],
+    "cards": [
+     {
+      "name": "Inhibitor",
+      "enhanced": false
+     },
+     {
+      "name": "Escalating Exposure",
+      "enhanced": false
+     },
+     {
+      "name": "Plated Armor",
+      "enhanced": false
+     }
+    ],
+    "round": 3,
+    "choice": 3,
+    "rerolls": 0,
+    "owned": [
+     968099481,
+     2356412290,
+     4104549924,
+     2603935618,
+     2163598980,
+     2739107182,
+     787198704,
+     4075861416
+    ],
+    "ownedEnhanced": [
+     4104549924
+    ]
+   },
+   "accept": [
+    "take Escalating Exposure"
+   ]
+  },
+  {
+   "name": "0519 draft 5",
+   "said": "Not faulted on the 0.5.19 fresh page",
+   "source": "console-2026-12-08-0254.log draft 25",
+   "reads": {
+    "hero": 1,
+    "enemies": [
+     80,
+     14,
+     2,
+     19
+    ],
+    "cards": [
+     {
+      "name": "Spellbreaker",
+      "enhanced": false
+     },
+     {
+      "name": "Rescue Beam",
+      "enhanced": false
+     },
+     {
+      "name": "Dispel Magic",
+      "enhanced": false
+     }
+    ],
+    "round": 4,
+    "choice": 1,
+    "rerolls": 1,
+    "owned": [
+     968099481,
+     2356412290,
+     4104549924,
+     2603935618,
+     2163598980,
+     2739107182,
+     787198704,
+     4075861416,
+     3005970438
+    ],
+    "ownedEnhanced": [
+     4104549924
+    ]
+   },
+   "accept": [
+    "take Spellbreaker"
+   ]
+  },
+  {
+   "name": "0519 draft 6",
+   "said": "Not faulted on the 0.5.19 fresh page",
+   "source": "console-2026-12-08-0254.log draft 26",
+   "held": true,
+   "reads": {
+    "hero": 1,
+    "enemies": [
+     80,
+     14,
+     2,
+     19
+    ],
+    "cards": [
+     {
+      "name": "Dispel Magic",
+      "enhanced": false
+     },
+     {
+      "name": "Headhunter",
+      "enhanced": false
+     },
+     {
+      "name": "Toxic Bullets",
+      "enhanced": false
+     }
+    ],
+    "round": 4,
+    "choice": 2,
+    "rerolls": 1,
+    "owned": [
+     968099481,
+     2356412290,
+     4104549924,
+     2603935618,
+     2163598980,
+     2739107182,
+     787198704,
+     4075861416,
+     3005970438,
+     1955841979
+    ],
+    "ownedEnhanced": [
+     4104549924
+    ]
+   },
+   "accept": [
+    "take Toxic Bullets"
+   ]
+  },
+  {
+   "name": "0519 draft 7",
+   "said": "Not faulted on the 0.5.19 fresh page",
+   "source": "console-2026-12-08-0254.log draft 27",
+   "reads": {
+    "hero": 1,
+    "enemies": [
+     80,
+     14,
+     2,
+     19
+    ],
+    "cards": [
+     {
+      "name": "Vampiric Burst",
+      "enhanced": false
+     },
+     {
+      "name": "Mercurial Magnum",
+      "enhanced": false
+     },
+     {
+      "name": "Indomitable",
+      "enhanced": false
+     }
+    ],
+    "round": 4,
+    "choice": 3,
+    "rerolls": 1,
+    "owned": [
+     968099481,
+     2356412290,
+     4104549924,
+     2603935618,
+     2163598980,
+     2739107182,
+     787198704,
+     4075861416,
+     3696726732,
+     3005970438,
+     1955841979
+    ],
+    "ownedEnhanced": [
+     4104549924
+    ]
+   },
+   "accept": [
+    "take Mercurial Magnum"
+   ]
+  },
+  {
+   "name": "0519 draft 8",
+   "said": "8 should be reroll",
+   "source": "console-2026-12-08-0254.log draft 28",
+   "reads": {
+    "hero": 1,
+    "enemies": [
+     80,
+     14,
+     2,
+     19
+    ],
+    "cards": [
+     {
+      "name": "Magic Carpet",
+      "enhanced": false
+     },
+     {
+      "name": "Spellslinger",
+      "enhanced": false
+     },
+     {
+      "name": "Glass Cannon",
+      "enhanced": false
+     }
+    ],
+    "round": 5,
+    "choice": 1,
+    "rerolls": 1,
+    "owned": [
+     968099481,
+     2356412290,
+     4104549924,
+     2603935618,
+     2163598980,
+     2739107182,
+     787198704,
+     4075861416,
+     3696726732,
+     3005970438,
+     1955841979,
+     3919289022
+    ],
+    "ownedEnhanced": [
+     4104549924
+    ]
+   },
+   "accept": [
+    "re-roll"
+   ]
+  },
+  {
+   "name": "0519 draft 9",
+   "said": "9 could be either boundless spirit or spiritual overflow",
+   "source": "console-2026-12-08-0254.log draft 29",
+   "held": true,
+   "reads": {
+    "hero": 1,
+    "enemies": [
+     80,
+     14,
+     2,
+     19
+    ],
+    "cards": [
+     {
+      "name": "Siphon Bullets",
+      "enhanced": false
+     },
+     {
+      "name": "Boundless Spirit",
+      "enhanced": false,
+      "bonus": [
+       {
+        "name": "",
+        "active": true
+       }
+      ]
+     },
+     {
+      "name": "Spiritual Overflow",
+      "enhanced": false
+     }
+    ],
+    "round": 5,
+    "choice": 1,
+    "rerolls": 0,
+    "owned": [
+     968099481,
+     2356412290,
+     4104549924,
+     2603935618,
+     2163598980,
+     2739107182,
+     787198704,
+     4075861416,
+     3696726732,
+     3005970438,
+     1955841979,
+     3919289022
+    ],
+    "ownedEnhanced": [
+     4104549924
+    ]
+   },
+   "accept": [
+    "take Boundless Spirit",
+    "take Spiritual Overflow"
+   ]
+  },
+  {
+   "name": "0519 draft 10",
+   "said": "Not faulted on the 0.5.19 fresh page",
+   "source": "console-2026-12-08-0254.log draft 30",
+   "reads": {
+    "hero": 1,
+    "enemies": [
+     80,
+     14,
+     2,
+     19
+    ],
+    "cards": [
+     {
+      "name": "Ricochet",
+      "enhanced": false
+     },
+     {
+      "name": "Spirit Burn",
+      "enhanced": true
+     },
+     {
+      "name": "Mystic Reverb",
+      "enhanced": false
+     }
+    ],
+    "round": 5,
+    "choice": 2,
+    "rerolls": 0,
+    "owned": [
+     968099481,
+     2356412290,
+     4104549924,
+     2603935618,
+     2163598980,
+     2739107182,
+     787198704,
+     4075861416,
+     3696726732,
+     3005970438,
+     1955841979,
+     3919289022,
+     2226497419
+    ],
+    "ownedEnhanced": [
+     4104549924
+    ]
+   },
+   "accept": [
+    "take Spirit Burn"
+   ]
+  },
+  {
+   "name": "0519 draft 11",
+   "said": "Not faulted on the 0.5.19 fresh page",
+   "source": "match 153008346",
+   "reads": {
+    "hero": 12,
+    "enemies": [
+     1,
+     64,
+     65,
+     67
+    ],
+    "cards": [
+     {
+      "name": "Spirit Rend",
+      "enhanced": false
+     },
+     {
+      "name": "Superior Cooldown",
+      "enhanced": false
+     },
+     {
+      "name": "Tankbuster",
+      "enhanced": false
+     }
+    ],
+    "round": 4,
+    "choice": 2,
+    "rerolls": 1,
+    "owned": [
+     2081037738,
+     3731635960,
+     84321454,
+     395944548,
+     1193964439,
+     1925087134,
+     787198704,
+     4104549924,
+     951866250
+    ],
+    "ownedEnhanced": [
+     84321454
+    ],
+    "seq": [
+     1644605047,
+     2081037738,
+     3731635960,
+     -1,
+     -2,
+     -4,
+     -5,
+     395944548,
+     1193964439,
+     -7,
+     -8,
+     -10,
+     -11,
+     1925087134,
+     787198704,
+     4104549924,
+     951866250,
+     -9
+    ]
+   },
+   "accept": [
+    "take Superior Cooldown"
+   ]
+  },
+  {
+   "name": "0519 draft 12",
+   "said": "Not faulted on the 0.5.19 fresh page",
+   "source": "match 153008346",
+   "held": true,
+   "reads": {
+    "hero": 12,
+    "enemies": [
+     1,
+     64,
+     65,
+     67
+    ],
+    "cards": [
+     {
+      "name": "Healing Tempo",
+      "enhanced": false
+     },
+     {
+      "name": "Vortex Web",
+      "enhanced": false
+     },
+     {
+      "name": "Indomitable",
+      "enhanced": false,
+      "bonus": [
+       {
+        "name": "Swift Striker",
+        "active": false
+       }
+      ]
+     }
+    ],
+    "round": 3,
+    "choice": 3,
+    "rerolls": 1,
+    "owned": [
+     1644605047,
+     2081037738,
+     3731635960,
+     84321454,
+     395944548,
+     1193964439,
+     1925087134,
+     787198704
+    ],
+    "ownedEnhanced": [
+     84321454
+    ],
+    "seq": [
+     1644605047,
+     2081037738,
+     3731635960,
+     -1,
+     -2,
+     -4,
+     -5,
+     395944548,
+     1193964439,
+     -7,
+     -8,
+     -10,
+     -11,
+     1925087134,
+     787198704
+    ]
+   },
+   "accept": [
+    "take Indomitable"
+   ]
+  },
+  {
+   "name": "0519 draft 13",
+   "said": "Not faulted on the 0.5.19 fresh page",
+   "source": "match 152892172",
+   "reads": {
+    "hero": 12,
+    "enemies": [
+     2,
+     31,
+     19,
+     85
+    ],
+    "cards": [
+     {
+      "name": "Radiant Regeneration",
+      "enhanced": false
+     },
+     {
+      "name": "Burst Fire",
+      "enhanced": false
+     },
+     {
+      "name": "Superior Duration",
+      "enhanced": false
+     }
+    ],
+    "round": 3,
+    "choice": 2,
+    "rerolls": 1,
+    "owned": [
+     968099481,
+     1150006784,
+     2121044373,
+     3361075077,
+     1254091416,
+     3261353684,
+     876563814
+    ],
+    "ownedEnhanced": [
+     3361075077
+    ],
+    "seq": [
+     968099481,
+     1150006784,
+     2121044373,
+     -1,
+     -2,
+     -4,
+     -7,
+     1254091416,
+     3261353684,
+     -3,
+     -5,
+     876563814
+    ]
+   },
+   "accept": [
+    "take Superior Duration"
+   ]
+  },
+  {
+   "name": "0519 draft 14",
+   "said": "14 Colossus or greater expansion are good",
+   "source": "match 154659723",
+   "reads": {
+    "hero": 12,
+    "enemies": [
+     66,
+     76,
+     85,
+     79
+    ],
+    "cards": [
+     {
+      "name": "Rapid Recharge",
+      "enhanced": false,
+      "bonus": [
+       {
+        "name": "Extra Spirit",
+        "active": false
+       }
+      ]
+     },
+     {
+      "name": "Colossus",
+      "enhanced": false
+     },
+     {
+      "name": "Greater Expansion",
+      "enhanced": false
+     }
+    ],
+    "round": 2,
+    "choice": 2,
+    "rerolls": 1,
+    "owned": [
+     3776945997,
+     395944548,
+     2678489038,
+     1235347618
+    ],
+    "ownedEnhanced": [],
+    "seq": [
+     3776945997,
+     395944548,
+     2678489038,
+     -1,
+     -2,
+     -10,
+     -11,
+     1235347618
+    ]
+   },
+   "accept": [
+    "take Colossus",
+    "take Greater Expansion"
+   ]
+  },
+  {
+   "name": "0519 draft 15",
+   "said": "Not faulted on the 0.5.19 fresh page",
+   "source": "match 154184716",
+   "held": true,
+   "reads": {
+    "hero": 12,
+    "enemies": [
+     11,
+     20,
+     10,
+     1
+    ],
+    "cards": [
+     {
+      "name": "Blood Tribute",
+      "enhanced": false
+     },
+     {
+      "name": "Superior Duration",
+      "enhanced": false,
+      "bonus": [
+       {
+        "name": "Recharging Rush",
+        "active": false
+       }
+      ]
+     },
+     {
+      "name": "Rapid Recharge",
+      "enhanced": true
+     }
+    ],
+    "round": 3,
+    "choice": 2,
+    "rerolls": 1,
+    "owned": [
+     1925087134,
+     3970837787,
+     343572757,
+     395944548,
+     3261353684,
+     2121044373,
+     2951612397
+    ],
+    "ownedEnhanced": [
+     2121044373
+    ],
+    "seq": [
+     1925087134,
+     3970837787,
+     343572757,
+     -4,
+     -7,
+     -5,
+     -8,
+     395944548,
+     3261353684,
+     -9,
+     -1,
+     2951612397
+    ]
+   },
+   "accept": [
+    "take Rapid Recharge"
+   ]
+  },
+  {
+   "name": "0519 draft 16",
+   "said": "Not faulted on the 0.5.19 fresh page",
+   "source": "match 153410758",
+   "reads": {
+    "hero": 12,
+    "enemies": [
+     6,
+     76,
+     81,
+     4
+    ],
+    "cards": [
+     {
+      "name": "Cursed Relic",
+      "enhanced": false
+     },
+     {
+      "name": "Spirit Burn",
+      "enhanced": false
+     },
+     {
+      "name": "Cheat Death",
+      "enhanced": false
+     }
+    ],
+    "round": 5,
+    "choice": 3,
+    "rerolls": 0,
+    "owned": [
+     968099481,
+     2717651715,
+     1250307611,
+     2971868509,
+     2121044373,
+     395944548,
+     395867183,
+     800008313,
+     2163598980,
+     3005970438,
+     787198704,
+     915014646,
+     1427630806,
+     1797283378
+    ],
+    "ownedEnhanced": [
+     2163598980,
+     915014646
+    ],
+    "seq": [
+     968099481,
+     2717651715,
+     1250307611,
+     -8,
+     -7,
+     -1,
+     -2,
+     2971868509,
+     2121044373,
+     395944548,
+     -3,
+     -4,
+     395867183,
+     3261353684,
+     800008313,
+     -10,
+     -11,
+     -5,
+     3005970438,
+     787198704,
+     -12,
+     1427630806,
+     1797283378
+    ]
+   },
+   "accept": [
+    "take Spirit Burn"
+   ]
+  },
+  {
+   "name": "0519 draft 17",
+   "said": "17 superior cooldown or bullet resilience would be acceptable",
+   "source": "match 154765860",
+   "reads": {
+    "hero": 12,
+    "enemies": [
+     8,
+     19,
+     65,
+     31
+    ],
+    "cards": [
+     {
+      "name": "Superior Cooldown",
+      "enhanced": false
+     },
+     {
+      "name": "Bullet Resilience",
+      "enhanced": false
+     },
+     {
+      "name": "Escalating Resilience",
+      "enhanced": false
+     }
+    ],
+    "round": 3,
+    "choice": 2,
+    "rerolls": 0,
+    "owned": [
+     4053935515,
+     2678489038,
+     3399065363,
+     2121044373,
+     787198704,
+     1193964439,
+     4104549924
+    ],
+    "ownedEnhanced": [
+     2121044373,
+     787198704
+    ],
+    "seq": [
+     1998374645,
+     4053935515,
+     2678489038,
+     -1,
+     -2,
+     -10,
+     -11,
+     3399065363,
+     1193964439,
+     -3,
+     -4,
+     4104549924
+    ]
+   },
+   "accept": [
+    "take Superior Cooldown",
+    "take Bullet Resilience"
+   ]
+  },
+  {
+   "name": "0519 draft 18",
+   "said": "Not faulted on the 0.5.19 fresh page",
+   "source": "match 153470921",
+   "held": true,
+   "reads": {
+    "hero": 12,
+    "enemies": [
+     63,
+     72,
+     15,
+     10
+    ],
+    "cards": [
+     {
+      "name": "Escalating Resilience",
+      "enhanced": false
+     },
+     {
+      "name": "Warp Stone",
+      "enhanced": false
+     },
+     {
+      "name": "Leech",
+      "enhanced": false
+     }
+    ],
+    "round": 2,
+    "choice": 2,
+    "rerolls": 1,
+    "owned": [
+     4204808176,
+     380806748,
+     1193964439,
+     787198704
+    ],
+    "ownedEnhanced": [],
+    "seq": [
+     4204808176,
+     380806748,
+     1193964439,
+     -4,
+     -5,
+     -7,
+     -8,
+     787198704
+    ]
+   },
+   "accept": [
+    "take Leech"
+   ]
+  },
+  {
+   "name": "0519 draft 19",
+   "said": "19 either taking cloak of opportunity or rerolling would be fine",
+   "source": "match 153470921",
+   "reads": {
+    "hero": 12,
+    "enemies": [
+     63,
+     72,
+     15,
+     10
+    ],
+    "cards": [
+     {
+      "name": "Spirit Burn",
+      "enhanced": false
+     },
+     {
+      "name": "Glass Cannon",
+      "enhanced": false
+     },
+     {
+      "name": "Cloak of Opportunity",
+      "enhanced": false
+     }
+    ],
+    "round": 4,
+    "choice": 3,
+    "rerolls": 1,
+    "owned": [
+     4204808176,
+     1193964439,
+     787198704,
+     865846625,
+     2717651715,
+     1925087134,
+     2407033488,
+     3261353684,
+     3005970438,
+     3140772621,
+     395944548
+    ],
+    "ownedEnhanced": [
+     2717651715,
+     395944548
+    ],
+    "seq": [
+     4204808176,
+     380806748,
+     1193964439,
+     -4,
+     -5,
+     -7,
+     -8,
+     787198704,
+     865846625,
+     -6,
+     -1,
+     1925087134,
+     2407033488,
+     3261353684,
+     3005970438,
+     -9,
+     3140772621
+    ]
+   },
+   "accept": [
+    "take Cloak of Opportunity",
+    "re-roll"
+   ]
+  },
+  {
+   "name": "0519 draft 20",
+   "said": "Not faulted on the 0.5.19 fresh page",
+   "source": "match 153752259",
+   "reads": {
+    "hero": 12,
+    "enemies": [
+     85,
+     35,
+     6,
+     7
+    ],
+    "cards": [
+     {
+      "name": "Veil Walker",
+      "enhanced": false
+     },
+     {
+      "name": "Inhibitor",
+      "enhanced": false
+     },
+     {
+      "name": "Superior Cooldown",
+      "enhanced": false
+     }
+    ],
+    "round": 2,
+    "choice": 2,
+    "rerolls": 0,
+    "owned": [
+     968099481,
+     876563814,
+     343572757,
+     1219329868
+    ],
+    "ownedEnhanced": [
+     968099481,
+     1219329868
+    ],
+    "seq": [
+     876563814,
+     343572757,
+     -7,
+     -8,
+     -1
+    ]
+   },
+   "accept": [
+    "take Superior Cooldown"
    ]
   }
  ]
