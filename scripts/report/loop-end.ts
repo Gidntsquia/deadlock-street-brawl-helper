@@ -14,9 +14,6 @@ const PROOF = join(ROOT, 'report', 'calls-proof.md');
 const LOGS = join(ROOT, 'logs');
 const OUT = `loop-end-${VERSION.split('.').join('')}.md`;
 const AGREEMENT = '## Re-roll agreement';
-const INTRO =
-  'Win value: the gain in round-win chance over the rounds left. Pick value: how strongly strong players keep the card, against the most kept card of the set. The take is the card with the highest pick value among those not behind on win value. The call is a re-roll when a fresh set is expected to bring a more kept card by more than the keep value, never when the best card is ++ or +++, and on any gain above 0 when no card is ++ or +++.';
-
 function tableOf(file: string): Record<string, string>[] {
   if (!existsSync(file)) return [];
   const [head, ...rows] = readFileSync(file, 'utf8')
@@ -125,7 +122,7 @@ function main(): void {
   mkdirSync(join(ROOT, 'report'), { recursive: true });
   writeFileSync(join(ROOT, 'report', OUT), reportText(named, passed));
   console.log(`report/${OUT}: visible named calls ${namedScore(named)}${passed ? '' : ', no pass, no page written'}`);
-  if (passed) freshPage(INTRO);
+  if (passed) freshPage([]);
 }
 
 main();

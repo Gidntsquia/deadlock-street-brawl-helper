@@ -1091,6 +1091,246 @@
     "Ethereal Shift",
     "Infuser"
    ]
+  },
+  {
+   "on": "the 0.5.20 Shiv and Solomon page",
+   "source": "match 154729192",
+   "hero": 19,
+   "round": 3,
+   "set": 2,
+   "cards": [
+    "Tesla Bullets",
+    "Burst Fire",
+    "Lifestrike"
+   ]
+  },
+  {
+   "on": "the 0.5.20 Shiv and Solomon page",
+   "source": "match 154493979",
+   "hero": 19,
+   "round": 3,
+   "set": 2,
+   "cards": [
+    "Disarming Hex",
+    "Stamina Mastery",
+    "Glass Cannon"
+   ]
+  },
+  {
+   "on": "the 0.5.20 Shiv and Solomon page",
+   "source": "match 152797550",
+   "hero": 19,
+   "round": 3,
+   "set": 2,
+   "cards": [
+    "Express Shot",
+    "Hollow Point",
+    "Alchemical Fire"
+   ]
+  },
+  {
+   "on": "the 0.5.20 Shiv and Solomon page",
+   "source": "match 154744711",
+   "hero": 19,
+   "round": 2,
+   "set": 3,
+   "cards": [
+    "Weighted Shots",
+    "Spirit Snatch",
+    "Spirit Resilience"
+   ]
+  },
+  {
+   "on": "the 0.5.20 Shiv and Solomon page",
+   "source": "match 152873974",
+   "hero": 19,
+   "round": 4,
+   "set": 2,
+   "cards": [
+    "Headhunter",
+    "Toxic Bullets",
+    "Superior Cooldown"
+   ]
+  },
+  {
+   "on": "the 0.5.20 Shiv and Solomon page",
+   "source": "match 154744711",
+   "hero": 85,
+   "round": 2,
+   "set": 2,
+   "cards": [
+    "Dispel Magic",
+    "Metal Skin",
+    "Superior Duration"
+   ]
+  },
+  {
+   "on": "the 0.5.20 Shiv and Solomon page",
+   "source": "match 154829005",
+   "hero": 85,
+   "round": 3,
+   "set": 2,
+   "cards": [
+    "Spirit Resilience",
+    "Surge of Power",
+    "Warp Stone"
+   ]
+  },
+  {
+   "on": "the 0.5.20 Shiv and Solomon page",
+   "source": "match 154736592",
+   "hero": 85,
+   "round": 3,
+   "set": 2,
+   "cards": [
+    "Ballistic Enchantment",
+    "Warp Stone",
+    "Tankbuster"
+   ]
+  },
+  {
+   "on": "the 0.5.20 Shiv and Solomon page",
+   "source": "match 154659850",
+   "hero": 85,
+   "round": 2,
+   "set": 2,
+   "cards": [
+    "Superior Cooldown",
+    "Superior Duration",
+    "Stamina Mastery"
+   ]
+  },
+  {
+   "on": "the 0.5.20 Shiv and Solomon page",
+   "source": "match 154659723",
+   "hero": 85,
+   "round": 1,
+   "set": 3,
+   "cards": [
+    "Spellbreaker",
+    "Warp Stone",
+    "Mystic Reverb"
+   ]
+  },
+  {
+   "on": "the 0.5.20 Shiv and Solomon page",
+   "source": "match 153587768",
+   "hero": 19,
+   "round": 3,
+   "set": 2,
+   "cards": [
+    "Burst Fire",
+    "Toxic Bullets",
+    "Tesla Bullets"
+   ]
+  },
+  {
+   "on": "the 0.5.20 Shiv and Solomon page",
+   "source": "match 152274775",
+   "hero": 19,
+   "round": 4,
+   "set": 2,
+   "cards": [
+    "Knockdown",
+    "Weighted Shots",
+    "Tesla Bullets"
+   ]
+  },
+  {
+   "on": "the 0.5.20 Shiv and Solomon page",
+   "source": "match 153431471",
+   "hero": 19,
+   "round": 4,
+   "set": 3,
+   "cards": [
+    "Phantom Strike",
+    "Cursed Relic",
+    "Spellslinger"
+   ]
+  },
+  {
+   "on": "the 0.5.20 Shiv and Solomon page",
+   "source": "match 154133206",
+   "hero": 19,
+   "round": 3,
+   "set": 2,
+   "cards": [
+    "Point Blank",
+    "Express Shot",
+    "Shadow Weave"
+   ]
+  },
+  {
+   "on": "the 0.5.20 Shiv and Solomon page",
+   "source": "match 154589210",
+   "hero": 19,
+   "round": 2,
+   "set": 2,
+   "cards": [
+    "Spirit Snatch",
+    "Headhunter",
+    "Alchemical Fire"
+   ]
+  },
+  {
+   "on": "the 0.5.20 Shiv and Solomon page",
+   "source": "match 152825518",
+   "hero": 85,
+   "round": 2,
+   "set": 2,
+   "cards": [
+    "Warp Stone",
+    "Rescue Beam",
+    "Burst Fire"
+   ]
+  },
+  {
+   "on": "the 0.5.20 Shiv and Solomon page",
+   "source": "match 152721238",
+   "hero": 85,
+   "round": 4,
+   "set": 2,
+   "cards": [
+    "Majestic Leap",
+    "Lifestrike",
+    "Dispel Magic"
+   ]
+  },
+  {
+   "on": "the 0.5.20 Shiv and Solomon page",
+   "source": "match 153019076",
+   "hero": 85,
+   "round": 4,
+   "set": 1,
+   "cards": [
+    "Radiant Regeneration",
+    "Hollow Point",
+    "Silencer"
+   ]
+  },
+  {
+   "on": "the 0.5.20 Shiv and Solomon page",
+   "source": "match 153764663",
+   "hero": 85,
+   "round": 4,
+   "set": 2,
+   "cards": [
+    "Silencer",
+    "Ethereal Shift",
+    "Torment Pulse"
+   ]
+  },
+  {
+   "on": "the 0.5.20 Shiv and Solomon page",
+   "source": "match 154289067",
+   "hero": 85,
+   "round": 4,
+   "set": 1,
+   "cards": [
+    "Headhunter",
+    "Warp Stone",
+    "Knockdown"
+   ]
   }
  ]
 }

@@ -73,7 +73,7 @@ function loggedOf(hero: number): { page: Shown[]; rest: Shown[] } {
   return { page: mine.filter(onPage).map(ofChoice), rest: mine.filter((c) => !onPage(c)).map(ofChoice) };
 }
 
-function replayedOf(hero: number, g: Game): { page: Shown[]; rest: Shown[] } {
+export function replayedOf(hero: number, g: Game): { page: Shown[]; rest: Shown[] } {
   const drafts = readDrafts(NEW);
   const rows = drafts.flatMap((d) => rowsOf(d, g)).filter((r) => r.hero === hero);
   const dropped = drafts
