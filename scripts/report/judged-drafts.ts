@@ -111,12 +111,13 @@ function replayedOf(hero: number, g: Game): { page: Shown[]; rest: Shown[] } {
   return { page, rest: shown(rest) };
 }
 
-export function draftLists(g: Game): { page: Shown[]; fresh: (from: number) => Shown[] } {
+export function draftLists(g: Game): { page: Shown[]; fresh: (from: number) => Shown[]; rest: { logged: Shown[]; replayed: Shown[] } } {
   const logged = loggedOf(HEROES.logged);
   const replayed = replayedOf(HEROES.replayed, g);
   return {
     page: [...logged.page, ...replayed.page],
     fresh: (from) => [...logged.rest.slice(from, from + FRESH_EACH), ...replayed.rest.slice(from, from + FRESH_EACH)],
+    rest: { logged: logged.rest, replayed: replayed.rest },
   };
 }
 
@@ -144,11 +145,11 @@ export function factsOf(): Facts {
 const shareText = (s: Share | undefined, where: string): string =>
   s ? `${where} in ${s.kept} of ${s.offered} sets that offered it (${Math.round((100 * s.kept) / s.offered)}%)` : `${where} in 0 of 0 sets that offered it`;
 
-export function marginOf(call: Call): string {
+function marginOf(call: Call): string {
   const scored = call.plates.filter((p) => p.score !== null).sort((a, b) => (b.score as number) - (a.score as number));
   if (scored.length < 2) return 'not known, a card is unread';
   const gap = Math.round(((scored[0].score as number) - (scored[1].score as number)) * 100);
-  return `${scored[0].name} over ${scored[1].name} by ${formatSigned(gap)} win value${call.tie ? ', within the standard error of the pair' : ''}`;
+  return `${scored[0].name} over ${scored[1].name} by ${formatSigned(gap)} win value`;
 }
 
 const UNREAD = 'A card is not read: the mod marks it ? and the call is the best of the cards it read; no re-roll is called on a set it cannot read in full';
@@ -156,7 +157,7 @@ function callLines(call: Call | null, allRead: boolean): string[] {
   const reroll = call ? rerollLines(call) : [];
   return [
     `Call: ${call ? call.call : 'none'}${call?.tie ? ` (close call with ${call.plates[call.tie - 1].name})` : ''}`,
-    `Margin over the runner-up: ${call ? marginOf(call) : 'none'}`,
+    `Highest win value: ${call ? marginOf(call) : 'none'}`,
     allRead ? `Re-roll numbers: ${reroll.length ? reroll.slice(1).join('; ') : 'none, no re-roll is left'}` : UNREAD,
   ];
 }

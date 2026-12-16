@@ -69,7 +69,7 @@ function fitLines(p: Proof): string[] {
     '',
     `- Fit: ${x.fitMatches} matches of public Street Brawl from Nov 30 10:23 AM ET on. Tune: ${x.tuneMatches} matches up to Dec 10. Held-out: ${x.heldMatches} matches after Dec 10. ${x.leftOut} replay-draft matches are left out of Fit.`,
     `- L2 ${x.l2}, the lowest Tune log-loss of ${x.tuneLoss.map((t) => `${t.l2}: ${t.loss.toFixed(5)}`).join(', ')}. Duel weight ${x.duelWeight}.`,
-    `- Median bootstrap SE of the card scores over ${x.bootstraps} refits of Fit: ${x.tie}. A runner-up within the standard error of its pair is marked close. Re-roll is called when the pick model's gain is above the keep value of the round and set.`,
+    `- Median bootstrap SE of the card scores over ${x.bootstraps} refits of Fit: ${x.tie}. The take is the card strong players keep most among those within 0.074 a round left of the best win value; the next such card is marked close when its pick utility is within the round's set-1 keep value of the take's. Re-roll is called when the pick model's gain is above the keep value of the round and set.`,
     '',
   ];
 }
@@ -79,7 +79,7 @@ function tieLines(p: Proof, failed: string[]): string[] {
   if (r.closeNotTied.length) failed.push(`${r.closeNotTied.length} logged sets with a close runner-up replay without the mark (${r.closeNotTied[0]})`);
   if (!r.example) failed.push('no logged set with a close runner-up to replay');
   return [
-    `Logged sets whose runner-up is within the standard error of the pair, with no re-roll call: ${r.close}.`,
+    `Logged sets with a close mark and no re-roll call: ${r.close}.`,
     ...(r.example ? [`Example: ${r.example.at} (${r.example.cards}) replays as "${r.example.call}".`] : []),
     '',
   ];
@@ -107,7 +107,7 @@ function testLines(p: Proof, failed: string[]): string[] {
   return [
     '## Test sets, before and after',
     '',
-    `Before is the call of ${p.beforeCode}, fitted to what players kept; after is this build's call, fitted to round wins. Y1 is how often the first card is the one the high-elo player kept; either card counts the tie card too. SE is over matches.`,
+    `Before is the call of ${p.beforeCode}; after is this build's call. Y1 is how often the first card is the one the high-elo player kept; either card counts the tie card too. SE is over matches.`,
     '',
     ...table(['Window', ...head], p.windows.filter((w) => w.slice === ALL).map(row)),
     ...windows.flatMap((name) => {
