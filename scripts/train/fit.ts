@@ -9,7 +9,7 @@ export function infoOf(items: { id: number; item_tier: number; item_slot_type: s
 
 interface Spread {
   hero: number;
-  cards: { key: string; x: number[] }[];
+  cards: { key: string; inputs: number[] }[];
 }
 export function spreadOf(sets: Spread[], nx: number): { mean: number[]; sd: number[] } {
   const mean = new Array<number>(nx).fill(0);
@@ -18,10 +18,10 @@ export function spreadOf(sets: Spread[], nx: number): { mean: number[]; sd: numb
   for (const s of sets)
     for (const c of s.cards) {
       n++;
-      for (let j = 0; j < nx; j++) mean[j] += c.x[j];
+      for (let j = 0; j < nx; j++) mean[j] += c.inputs[j];
     }
   for (let j = 0; j < nx; j++) mean[j] /= Math.max(1, n);
-  for (const s of sets) for (const c of s.cards) for (let j = 0; j < nx; j++) sd[j] += (c.x[j] - mean[j]) ** 2;
+  for (const s of sets) for (const c of s.cards) for (let j = 0; j < nx; j++) sd[j] += (c.inputs[j] - mean[j]) ** 2;
   for (let j = 0; j < nx; j++) sd[j] = Math.sqrt(sd[j] / Math.max(1, n));
   return { mean, sd };
 }

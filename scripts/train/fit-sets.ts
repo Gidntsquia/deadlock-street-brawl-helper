@@ -1,4 +1,4 @@
-import { type ItemInfo, PAIRED_FIT_INPUTS, pairedCardsOf } from '../../src/draft/core/fit-table.ts';
+import { type ItemInfo, PAIRED_FIT_INPUTS, fitCardsOf } from '../../src/draft/core/fit-table.ts';
 import type { Reads, Ruled } from '../../src/draft/core/types.ts';
 import { replayRule } from '../report/replay.ts';
 import { readsOf, type GameFacts, type Scorer, type SetRow } from './sets.ts';
@@ -6,7 +6,7 @@ import { readsOf, type GameFacts, type Scorer, type SetRow } from './sets.ts';
 export const MOD_INPUTS = PAIRED_FIT_INPUTS;
 interface XCard {
   key: string;
-  x: number[];
+  inputs: number[];
   pairs: string[];
 }
 export interface XSet {
@@ -17,8 +17,8 @@ export interface XSet {
 }
 
 function xCards(reads: Reads, c: Ruled, info: ItemInfo, min = 0, rare: boolean[] = []): XCard[] | null {
-  const base = pairedCardsOf(reads, c, info);
-  return base ? base.map((card, i) => ({ key: card.key, x: [...card.x, min, rare[i] ? 1 : 0], pairs: card.pairs as string[] })) : null;
+  const base = fitCardsOf(reads, c, info);
+  return base ? base.map((card, i) => ({ key: card.key, inputs: [...card.inputs, min, rare[i] ? 1 : 0], pairs: card.pairs as string[] })) : null;
 }
 
 export function xSetOf(r: SetRow, g: GameFacts, ruled: Scorer, info: ItemInfo): XSet | null {

@@ -2,7 +2,7 @@ import type { ClassRow } from './hero-input.ts';
 import { norm } from './items.ts';
 
 export interface SlotRead {
-  i: number;
+  index: number;
   cls: string;
   type: string;
   tier: number;

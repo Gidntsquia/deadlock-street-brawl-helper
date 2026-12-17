@@ -107,14 +107,14 @@ function logCard(i: number, cls: string, name: string): void {
   say('card', { slot: i + 1, cls, name, ms: Date.now() - seen.keyAt, plates: !!state.draft.shown, cursor: hover ? (cursor() ?? undefined) : undefined });
 }
 function logSlots(named: SlotName[]): void {
-  const line = named.map((s) => `${s.i}:${s.cls || 'item_passive'}:${s.route}:${s.name}`).join(',');
+  const line = named.map((s) => `${s.index}:${s.cls || 'item_passive'}:${s.route}:${s.name}`).join(',');
   if (line === seen.slotsLogged) return;
   seen.slotsLogged = line;
   for (const s of named) {
-    const { i, type, tier, active, enhanced, route, name } = s;
+    const { index, type, tier, active, enhanced, route, name } = s;
     say('slot', {
       draft: state.draft.n,
-      slot: i,
+      slot: index,
       cls: s.cls || 'item_passive',
       type,
       tier,
@@ -138,7 +138,7 @@ function logDraft(reads: Reads, advice: Advice, isNew: boolean, startedAt: numbe
     call: call ? call.call : `none (${line})`,
     note: call && line ? line : undefined,
     scores: call ? call.plates.map((p) => (p.score === null ? null : Math.round(p.score * 100) / 100)) : [],
-    grades: call ? call.plates.map((p) => p.general ?? p.grade) : [],
+    grades: call ? call.plates.map((p) => p.ruleGrade) : [],
     ...draftLog(call),
     bonus: call && call.plates.some((p) => p.bonus !== null) ? call.plates.map(bonus) : undefined,
     ms: now - seen.keyAt,
@@ -304,7 +304,7 @@ function screenSig({ cards, key, rt, hero }: SetRead): string {
     rerollsGone(),
     rt,
     hero,
-    seen.slots.map((s) => `${s.i}${s.cls}${s.type}${s.tier}${s.active}${s.enhanced}${s.localized}`).join(','),
+    seen.slots.map((s) => `${s.index}${s.cls}${s.type}${s.tier}${s.active}${s.enhanced}${s.localized}`).join(','),
     storedNames(ATTR.names).join(','),
     storedNames(ATTR.picks).join(','),
   ].join('~');

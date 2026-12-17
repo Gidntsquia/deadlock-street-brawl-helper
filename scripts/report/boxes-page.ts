@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { draftLog, plateCells, REROLL_HEADING, rerollLines, tipLines } from '../../src/draft/core/plate-text.ts';
+import { draftLog, plateCells, REROLL_HEADING, rerollLines } from '../../src/draft/core/plate-text.ts';
 import { AP_SUMS, orderPlan, PILL_COST, type PipState } from '../../src/draft/core/pip-plan.ts';
 import type { Call } from '../../src/draft/core/types.ts';
 import { ROOT, VERSION } from '../paths.ts';
@@ -76,14 +76,14 @@ function drawOne(d: Drawing, dir: string, t: Totals): void {
   const call = replayCall(ch.reads);
   const ms = performance.now() - t0;
   if (!call) throw new Error(`draft ${ch.draft}: no call`);
-  const boxes = call.plates.map((p) => tipLines(p));
+  const boxes = call.plates.map((p) => p.hover);
   const bad = boxes.findIndex((b, k) => call.plates[k].itemId !== null && (b.length < 3 || b.length > 5));
   if (bad >= 0) throw new Error(`draft ${ch.draft}: card ${bad + 1} has ${boxes[bad].length} lines`);
   const box = rerollLines(call);
   if (call.reroll && box.length !== 7) throw new Error(`draft ${ch.draft}: a re-roll with ${box.length} box lines`);
   if (call.reroll) t.rerolls++;
   const top = call.plates.reduce((a, p) => ((p.score ?? -Infinity) > (a.score ?? -Infinity) ? p : a));
-  const total = top.model[0]?.cents ?? 0;
+  const total = top.values[0]?.cents ?? 0;
   const dl = draftLog(call);
   if (dl.best !== undefined && dl.expected !== undefined) t.logged++;
   writeFileSync(join(dir, `draft-${String(d.n + 1).padStart(2, '0')}.html`), drawingHtml(d, call, boxes, box));

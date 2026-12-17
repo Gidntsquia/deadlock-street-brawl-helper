@@ -18,7 +18,7 @@ const TABLE = [
 ];
 const nameOf = (i: number): string => full.items.find((x) => x.id === i)?.name ?? '';
 const slot = (i: number, cls: string, type: string, tier: number, localized = ''): SlotRead => ({
-  i,
+  index: i,
   cls,
   type,
   tier,
@@ -57,9 +57,9 @@ test("among several items of a class, the icon's own name decides, and only a na
 test('a name seen in a tooltip names the slot when it settles the whole group; a picked card goes before it', () => {
   let out = named([SHIELD], ['Monster Rounds', 'battle vest']);
   assert.deepEqual([out[0].name, out[0].route, unnamedLine(out)], ['Battle Vest', 'tooltip', '']);
-  out = named([SHIELD, { ...SHIELD, i: 2 }], ['Battle Vest', 'Weapon Shielding']);
+  out = named([SHIELD, { ...SHIELD, index: 2 }], ['Battle Vest', 'Weapon Shielding']);
   assert.deepEqual(out.map((s) => s.name).sort(), ['Battle Vest', 'Weapon Shielding']);
-  assert.ok(named([SHIELD, { ...SHIELD, i: 2 }], ['Battle Vest']).every((s) => s.route === 'none'));
+  assert.ok(named([SHIELD, { ...SHIELD, index: 2 }], ['Battle Vest']).every((s) => s.route === 'none'));
   out = named([SHIELD], ['Battle Vest'], ['Weapon Shielding']);
   assert.deepEqual([out[0].name, out[0].route], ['Weapon Shielding', 'pick']);
 });

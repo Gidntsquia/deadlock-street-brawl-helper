@@ -89,7 +89,7 @@ export function scaledPairs<T extends Fitted>(m: T, scale: number): T {
   return roundFit({ ...m, pair: Object.fromEntries(Object.entries(m.pair ?? {}).map(([k, v]) => [k, v * scale])) });
 }
 
-const utilitiesOf = (m: Fitted, s: XSet): number[] => scoreSet(m, s.hero, s.cards as FitCard[]).u;
+const utilitiesOf = (m: Fitted, s: XSet): number[] => scoreSet(m, s.hero, s.cards as FitCard[]).utility;
 const hitOf = (m: Fitted, s: XSet): number => (tiedTop(utilitiesOf(m, s)).includes(s.kept) ? 1 : 0);
 export const y1Of = (m: Fitted, sets: XSet[]): number => (sets.length ? (100 * sets.reduce((a, s) => a + hitOf(m, s), 0)) / sets.length : 0);
 
@@ -184,7 +184,7 @@ async function main(): Promise<void> {
   log(`L2 ${L2}, pair scale ${PAIR_SCALE}, tie margin ${tie}`);
   const refit = converged(fitSets, log);
   const fit = clusterRate(fresh.map((s) => ({ m: s.m, v: hitOf(refit, s) })));
-  const { mean, sd, w: weights, card, heroCard, pair } = refit;
+  const { mean, sd, weights, card, heroCard, pair } = refit;
   const facts: FitFacts = {
     fitMatches: w.fit.length,
     fitSets: fitSets.length,
@@ -202,7 +202,7 @@ async function main(): Promise<void> {
   const write = (keep?: number[][]): void =>
     writeFileSync(
       FIT_TABLE,
-      JSON.stringify({ made: `${etStamp(new Date())} ET`, facts, table: packFit({ mean, sd, w: weights, card, heroCard, pair, keep }) }) + '\n',
+      JSON.stringify({ made: `${etStamp(new Date())} ET`, facts, table: packFit({ mean, sd, weights, card, heroCard, pair, keep }) }) + '\n',
     );
   write();
   const rows = keepRows(gameFactsOf(full));

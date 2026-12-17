@@ -1,7 +1,7 @@
 {
   "call.ts:BAND_PER_ROUND:0.074": { "kind": "derivation", "from": "twice the Tune residual of the round-win model, 0.037 a round (the spread of the win gap the model leaves unexplained on Tune matches); a card within that of the best win value over the rounds left is not told apart by win value" },
-  "call.ts:LAST_SET:3": { "kind": "game rule", "from": "a round deals three sets; the last one has no later set to keep a re-roll for" },
-  "call.ts:PAIR:2": { "kind": "derivation", "from": "a take and its runner-up need two read cards; with fewer the rule call stands" },
+  "call.ts:keepValue:3": { "kind": "game rule", "from": "a round deals three sets; the last one has no later set to keep a re-roll for" },
+  "call.ts:callFor:2": { "kind": "derivation", "from": "a take and its runner-up need two read cards; with fewer the rule call stands" },
   "call.ts:REROLL_DEALS:600": { "kind": "computing limit", "from": "dealt sets per re-roll estimate; the draft tick has to stay short" },
   "call.ts:SEED_PER_CHOICE:17": { "kind": "computing limit", "from": "spreads the deal seed over the sets of a round; any odd number gives the same estimate within its noise" },
   "call.ts:SEED_PER_ROUND:131": { "kind": "computing limit", "from": "spreads the deal seed over rounds; any odd number gives the same estimate within its noise" },

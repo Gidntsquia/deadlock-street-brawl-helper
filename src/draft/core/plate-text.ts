@@ -1,11 +1,14 @@
-import { formatSigned } from '@app/src/brawl/breakdown';
 import type { PipPlan } from './pip-plan.ts';
 import type { Call, ModelRow, Plate } from './types.ts';
 import type { CardValue } from './card-value.ts';
 
 const BOX = ['Win value', 'On this hero', 'Rounds left'] as const;
-export const shown = (x: number): number => (Math.round(x * 1000) + 0) / 1000;
-const cents = (x: number): number => Math.round(shown(x) * 100) + 0;
+// Math.round gives -0 for a small negative number, and -0 is logged and printed with its sign.
+// Adding 0 turns it into 0.
+const noMinusZero = (x: number): number => x + 0;
+export const shown = (x: number): number => noMinusZero(Math.round(x * 1000)) / 1000;
+const cents = (x: number): number => noMinusZero(Math.round(shown(x) * 100));
+const amount = (centsOf: number, plus: boolean): string => `${centsOf > 0 && plus ? '+' : centsOf < 0 ? '−' : ''}${(Math.abs(centsOf) / 100).toFixed(2)}`;
 const PICK_ROW = 'Pick value';
 export function modelRows(v: CardValue, pick: number | null = null): ModelRow[] {
   const total = cents(v.total);
@@ -14,23 +17,21 @@ export function modelRows(v: CardValue, pick: number | null = null): ModelRow[] 
   return [
     { label: BOX[0], cents: total },
     { label: BOX[1], cents: onHero },
-    { label: BOX[2], cents: total - onHero - extra.reduce((a, row) => a + row.cents, 0) + 0 },
+    { label: BOX[2], cents: noMinusZero(total - onHero - extra.reduce((a, row) => a + row.cents, 0)) },
     ...extra,
     ...(pick === null ? [] : [{ label: PICK_ROW, cents: cents(pick) }]),
   ];
 }
-export const boxLines = (rows: ModelRow[]): string[] => rows.map((row) => `${row.label} ${formatSigned(row.cents)}`);
+export const boxLines = (rows: ModelRow[]): string[] => rows.map((row) => `${row.label} ${amount(row.cents, true)}`);
 export function plateCells(p: Plate): { score: string; enh: string } {
   const scored = p.score !== null;
   return { score: scored ? p.sign : '?', enh: p.enhanced && scored ? 'Enhanced' : '' };
 }
-const LEAD_NOTE = /^(Close call with |Better card on a re-roll: )/;
-export function tipLines(p: Plate): string[] {
+export const closeNote = (other: string): string => `Close call with ${other}`;
+export function ruleHover(p: Pick<Plate, 'name' | 'score' | 'rows' | 'lead' | 'notes'>): string[] {
   if (p.score === null) return ['Name not matched to an item'];
-  if (p.box) return p.box;
-  return [`${p.name}  ${p.sign}`, ...p.notes.filter((n) => LEAD_NOTE.test(n)), ...p.rows, ...p.notes.filter((n) => !LEAD_NOTE.test(n))];
+  return [`${p.name}  ?`, ...p.lead, ...p.rows, ...p.notes];
 }
-const points = (cents: number): string => `${cents < 0 ? '−' : ''}${(Math.abs(cents) / 100).toFixed(2)}`;
 export const REROLL_HEADING = 'Win value, as on the cards';
 export function rerollLines(call: Call | null): string[] {
   if (!call || call.best === null || call.expected === null || call.chance === null) return [];
@@ -38,13 +39,13 @@ export function rerollLines(call: Call | null): string[] {
   const e = Math.round(call.expected * 100);
   return [
     REROLL_HEADING,
-    `Best card now ${points(b)}`,
-    `Expected best after a re-roll ${points(e)}`,
-    `Gain ${formatSigned(e - b)}`,
+    `Best card now ${amount(b, false)}`,
+    `Expected best after a re-roll ${amount(e, false)}`,
+    `Gain ${amount(e - b, true)}`,
     `Better card: ${Math.round(call.chance * 100)}%`,
     ...(call.gap === null || call.keep === null
       ? []
-      : [`Strong players' pick gain ${formatSigned(Math.round(call.gap * 100) + 0)}`, `Re-roll when that is above ${points(Math.round(call.keep * 100) + 0)}`]),
+      : [`Strong players' pick gain ${amount(cents(call.gap), true)}`, `Re-roll when that is above ${amount(cents(call.keep), false)}`]),
   ];
 }
 
@@ -67,10 +68,10 @@ export function draftLog(call: Call | null): DraftLog | Record<string, never> {
   if (!call) return {};
   return {
     heroGrades: call.plates.map((p) => p.grade),
-    heroTier: call.plates.map((p) => p.heroTier),
-    rows: call.plates.map((p) => [...p.rows, ...p.notes]),
+    heroTier: call.plates.map((p) => p.onHero),
+    rows: call.plates.map((p) => [...p.rows, ...p.lead, ...p.notes]),
     signs: call.plates.map((p) => (p.score === null ? '?' : p.sign)),
-    model: call.plates.map((p) => Object.fromEntries(p.model.map((row) => [row.label, row.cents / 100]))),
+    model: call.plates.map((p) => Object.fromEntries(p.values.map((row) => [row.label, row.cents / 100]))),
     tie: call.tie ? call.plates[call.tie - 1].name : undefined,
     gain: call.gain ?? undefined,
     chance: call.chance ?? undefined,

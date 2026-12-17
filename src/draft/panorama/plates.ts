@@ -1,5 +1,5 @@
 import type { Call } from '../core/types.ts';
-import { plateCells, rerollLines, tipLines } from '../core/plate-text.ts';
+import { plateCells, rerollLines } from '../core/plate-text.ts';
 import { cardPanels, TYPE_CLASS } from './hud.ts';
 import { say } from './log.ts';
 import { absPos, type Box, ctx, cursor, find, has, hoverStyle, onEvent, place, relPos, round1, setClass, setText, uiScale } from './panels.ts';
@@ -80,7 +80,7 @@ function layCard(b: Box, i: number, o: { x: number; y: number }, pitch: number, 
   place(ui.veil[i], { x: Math.round(cx), y: Math.round(cy), w: d, h: d });
   place(ui.glow[i], { x: Math.round(cx), y: Math.round(cy), w: d, h: d });
   if (state.tip.hovered === i + 1) {
-    const h = tipHeight(call ? tipLines(call.plates[i]).length : 1);
+    const h = tipHeight(call ? call.plates[i].hover.length : 1);
     place(ui.tip, { x: b.x - o.x + Math.round((b.w - state.tip.width) / 2), y: Math.round(cy), w: state.tip.width, h });
   }
   return b.y + b.h - o.y;
@@ -153,7 +153,7 @@ function showTip(slot: number, via = 'event'): void {
   if (!shown || !ui.tip) return;
   const re = slot === REROLL_SLOT;
   const p = shown.call && !re ? shown.call.plates[slot - 1] : null;
-  const lines = re ? (has(ui.rerollSlot, 'SbhOn') ? rerollLines(shown.call) : []) : p ? tipLines(p) : [];
+  const lines = re ? (has(ui.rerollSlot, 'SbhOn') ? rerollLines(shown.call) : []) : p ? p.hover : [];
   if (!lines.length) return;
   state.tip.hovered = slot;
   state.tip.via = via;

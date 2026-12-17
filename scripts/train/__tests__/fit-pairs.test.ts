@@ -12,7 +12,7 @@ const made = (n: number): XSet[] =>
       m: m + 1,
       hero: 1,
       kept: e === 7 ? 1 : 0,
-      cards: ['10:0', '20:0'].map((key) => ({ key, x: [0], pairs: [`e${e}|${key}`] })),
+      cards: ['10:0', '20:0'].map((key) => ({ key, inputs: [0], pairs: [`e${e}|${key}`] })),
     };
   });
 
@@ -23,9 +23,9 @@ test('a pair term needs its sets, and carries what the card alone cannot', () =>
   const m = fitX(sets, { l2: 0.5, inputs: 1, pairs: true });
   assert.ok(m.converged);
   assert.equal(y1Of(m, sets), 100);
-  const { u } = scoreSet(m, sets[1].hero, sets[1].cards);
+  const u = scoreSet(m, sets[1].hero, sets[1].cards).utility;
   assert.ok(u[1] > u[0]);
-  const alone = scoreSet(fitX(sets, { l2: 0.5, inputs: 1, pairs: false }), sets[1].hero, sets[1].cards).u;
+  const alone = scoreSet(fitX(sets, { l2: 0.5, inputs: 1, pairs: false }), sets[1].hero, sets[1].cards).utility;
   assert.ok(Math.abs(alone[0] - alone[1]) < 0.01);
 });
 

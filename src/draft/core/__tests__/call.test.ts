@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { callFor, keepValue } from '../call.ts';
+import { callFor, estimates, keepValue } from '../call.ts';
 import { componentsOf, draftable } from '../items.ts';
 import { fitCardsOf, infoFor, scoreSet } from '../fit-table.ts';
 import { itemByName } from '../items.ts';
@@ -40,9 +40,9 @@ test('a win table that favours a card the old fit did not makes that card the ca
   const r = { ...LOGGED[1], rerolls: 0 };
   const old = table();
   const ruled = ruleCall(side.input, side.grades, r);
-  const cards = fitCardsOf(old, r, ruled, infoFor(side.input));
+  const cards = fitCardsOf(r, ruled, infoFor(side.input));
   assert.ok(cards);
-  const { u } = scoreSet(old, r.hero, cards);
+  const u = scoreSet(old, r.hero, cards).utility;
   const oldTop = u.indexOf(Math.max(...u));
   const oldLast = u.indexOf(Math.min(...u));
   assert.notEqual(oldTop, oldLast);
@@ -56,7 +56,7 @@ test('a win table that favours a card the old fit did not makes that card the ca
   assert.equal(c.call, `take ${r.cards[oldLast].name}`);
   assert.equal(c.tie, 0);
   assert.equal(c.plates[oldLast].score, 0.25);
-  assert.deepEqual(c.plates[oldLast].box, ['Win value +0.25', 'On this hero +0.25', 'Rounds left 0.00']);
+  assert.deepEqual(c.plates[oldLast].hover, ['Win value +0.25', 'On this hero +0.25', 'Rounds left 0.00']);
 });
 
 test("a card's score is its term summed over the current and later rounds", () => {
@@ -78,7 +78,7 @@ test('two cards closer than the tie margin are a tie: both look taken and each n
   assert.equal(c.take, 2);
   assert.equal(c.tie, 1);
   assert.equal(top.length, 2);
-  for (const p of top) assert.ok(p.notes.some((n) => n.startsWith('Close call with ')));
+  for (const p of top) assert.ok(p.lead.some((n) => n.startsWith('Close call with ')));
 });
 
 test('a logged set is a tie exactly when its two best scores are closer than the margin of the table', () => {
@@ -111,7 +111,7 @@ test('with a re-roll left the call is re-roll exactly when the pick gap is above
     for (const r of LOGGED) {
       const c = callFor(side.input, side.grades, r, { win, fitted: withKeep(keep) });
       assert.ok(c.gap !== null && c.keep !== null && c.deals !== null && c.deals > 500);
-      const fittedKeep = Math.round(keepValue(keep, r) * 1000) / 1000;
+      const fittedKeep = Math.round(keepValue(keep, { ...r, rerolls: r.rerolls ?? 1 }) * 1000) / 1000;
       assert.equal(c.keep, noneGood(c) ? Math.min(fittedKeep, 0) : fittedKeep);
       assert.equal(c.reroll, c.gap > c.keep && !goodBest(c), c.call);
       assert.equal(c.take === 0, c.reroll);
@@ -168,7 +168,7 @@ test('a second card is close when the gap is under the standard error of the pai
   assert.deepEqual([wide.take, wide.tie], [2, 0]);
   const near = callFor(side.input, side.grades, r, { win: t, se: seOf([0.003, 0.0041, 0]) });
   assert.deepEqual([near.take, near.tie], [2, 1]);
-  for (const p of near.plates.filter((x) => x.look === 'take')) assert.ok(p.notes.some((n) => n.startsWith('Close call with ')));
+  for (const p of near.plates.filter((x) => x.look === 'take')) assert.ok(p.lead.some((n) => n.startsWith('Close call with ')));
 });
 
 test('a later round counts by the share of matches that reach it', () => {
@@ -202,12 +202,12 @@ test('a card that uses up an owned part is worth the main item less the part plu
   const owned: Reads = { ...base, owned: [part.id], cards: [{ name: main.name, enhanced: false, bonus: [{ name: bonus.name, active: false }] }, ...others] };
   const net = callFor(side.input, side.grades, owned, { win: t }).plates[0];
   assert.equal(net.score, 0.23);
-  assert.deepEqual(net.box, ['Win value +0.23', 'On this hero +0.30', 'Rounds left 0.00', `Uses up ${part.name} −0.12`, `Bonus ${bonus.name} +0.05`]);
+  assert.deepEqual(net.hover, ['Win value +0.23', 'On this hero +0.30', 'Rounds left 0.00', `Uses up ${part.name} −0.12`, `Bonus ${bonus.name} +0.05`]);
   const none = callFor(side.input, side.grades, { ...owned, cards: [{ name: main.name, enhanced: false, bonus: [] }, ...others] }, { win: t }).plates[0];
   assert.equal(none.score, 0.18);
   const unread = callFor(side.input, side.grades, { ...owned, cards: [{ name: main.name, enhanced: false }, ...others] }, { win: t }).plates[0];
   assert.ok((unread.score as number) > 0.18 && (unread.score as number) <= 0.23);
-  assert.match((unread.box as string[])[4], /^Bonus, average of \d+ tier 2 items \+0\.\d\d$/);
+  assert.match(unread.hover[4], /^Bonus, average of \d+ tier 2 items \+0\.\d\d$/);
 });
 
 test('with no re-roll left a card is always taken and the re-roll box is empty', () => {
@@ -228,7 +228,7 @@ test('without a win table the rule call stands and the plates carry no model row
   const c = callFor(side.input, side.grades, LOGGED[1]);
   assert.equal(c.reroll, false);
   assert.equal(c.best, null);
-  for (const p of c.plates) assert.deepEqual([p.sign, p.grade, p.model, p.box], ['?', '?', [], null]);
+  for (const p of c.plates) assert.deepEqual([p.sign, p.grade, p.values], ['?', '?', []]);
 });
 
 test('with one card unread the call is the better of the two read cards by win value, the unread plate stays unscored and no re-roll is called', () => {
@@ -251,15 +251,15 @@ test('a card the win table has no row for keeps its rule plate and the call is t
   t.itemAt.delete(idsOf(r)[2]);
   const c = callFor(side.input, side.grades, r, { win: t });
   assert.equal(c.take, 2);
-  assert.deepEqual([c.plates[2].box, c.plates[2].sign], [null, '?']);
-  assert.ok(c.plates[1].box);
+  assert.deepEqual([c.plates[2].values, c.plates[2].sign], [[], '?']);
+  assert.ok(c.plates[1].values.length);
 });
 
 test('with two cards unread the rule call stands', () => {
   const cards = [{ name: 'No Such Card', enhanced: false }, { name: 'Nor This', enhanced: false }, LOGGED[1].cards[2]];
   const c = callFor(side.input, side.grades, { ...LOGGED[1], cards }, { win });
   assert.equal(c.best, null);
-  for (const p of c.plates) assert.equal(p.box, null);
+  for (const p of c.plates) assert.deepEqual(p.values, []);
 });
 
 test('an enemy hero moves a card by its vector against the item, over the rounds left', () => {
@@ -272,13 +272,13 @@ test('an enemy hero moves a card by its vector against the item, over the rounds
     [0.2, -0.8, 0.7],
   );
   assert.equal(call.take, 3);
-  assert.deepEqual(call.plates[1].box, ['Win value −0.80', 'On this hero +0.20', 'Rounds left −1.00']);
+  assert.deepEqual(call.plates[1].hover, ['Win value −0.80', 'On this hero +0.20', 'Rounds left −1.00']);
 });
 
 const pickOrder = (r: Reads): number[] => {
-  const cards = fitCardsOf(fitted, r, ruleCall(side.input, side.grades, r), infoFor(side.input));
+  const cards = fitCardsOf(r, ruleCall(side.input, side.grades, r), infoFor(side.input));
   assert.ok(cards);
-  const { u } = scoreSet(fitted, r.hero, cards);
+  const u = scoreSet(fitted, r.hero, cards).utility;
   return u.map((_, i) => i).sort((a, b) => u[b] - u[a]);
 };
 
@@ -291,9 +291,9 @@ test('among cards inside the win-value band the take is the one with the highest
   assert.equal(c.plates[last].score, 0.35);
   assert.deepEqual([c.take, c.tie], [top + 1, 0]);
   assert.equal(c.call, `take ${r.cards[top].name}`);
-  assert.equal((c.plates[top].box as string[])[3], 'Pick value 0.00');
-  assert.match((c.plates[last].box as string[])[3], /^Pick value −\d+\.\d\d$/);
-  for (const p of c.plates) assert.ok(!(p.box as string[]).includes('Behind on win value'));
+  assert.equal(c.plates[top].hover[3], 'Pick value 0.00');
+  assert.match(c.plates[last].hover[3], /^Pick value −\d+\.\d\d$/);
+  for (const p of c.plates) assert.ok(!p.hover.includes('Behind on win value'));
 });
 
 test('a card outside the band is not taken whatever its pick utility, and its box says it is behind on win value', () => {
@@ -305,13 +305,13 @@ test('a card outside the band is not taken whatever its pick utility, and its bo
   const c = callFor(side.input, side.grades, r, { win: madeTable(r, values), fitted: withKeep(LOW) });
   assert.notEqual(c.take, top + 1);
   assert.deepEqual(
-    c.plates.map((p) => (p.box as string[]).includes('Behind on win value')),
+    c.plates.map((p) => p.hover.includes('Behind on win value')),
     [0, 1, 2].map((i) => i === top),
   );
   const late = callFor(side.input, side.grades, { ...r, round: 5 }, { win: madeTable(r, [0.08, 0, 0]), fitted: withKeep(LOW) });
-  assert.deepEqual([late.take, (late.plates[1].box as string[]).includes('Behind on win value')], [1, true]);
+  assert.deepEqual([late.take, late.plates[1].hover.includes('Behind on win value')], [1, true]);
   const inside = callFor(side.input, side.grades, { ...r, round: 5 }, { win: madeTable(r, [0.07, 0, 0]), fitted: withKeep(LOW) });
-  assert.ok(inside.plates.every((p) => !(p.box as string[]).includes('Behind on win value')));
+  assert.ok(inside.plates.every((p) => !p.hover.includes('Behind on win value')));
 });
 
 test("a second card is close when it is inside the band and its pick utility is within the round's set-1 keep value of the take's", () => {
@@ -320,11 +320,29 @@ test("a second card is close when it is inside the band and its pick utility is 
   const flat = madeTable(r, [0, 0, 0]);
   const near = callFor(side.input, side.grades, r, { win: flat, fitted: withKeep(HIGH) });
   assert.deepEqual([near.take, near.tie], [top + 1, second + 1]);
-  for (const p of near.plates.filter((x) => x.look === 'take')) assert.ok(p.notes.some((n) => n.startsWith('Close call with ')));
+  for (const p of near.plates.filter((x) => x.look === 'take')) assert.ok(p.lead.some((n) => n.startsWith('Close call with ')));
   assert.equal(callFor(side.input, side.grades, r, { win: flat, fitted: withKeep(LOW) }).tie, 0);
   const values = [0.08, 0.08, 0.08];
   values[second] = 0;
   const far = callFor(side.input, side.grades, r, { win: madeTable(r, values), fitted: withKeep(HIGH) });
   assert.deepEqual([far.take, far.tie], [top + 1, last + 1]);
   assert.equal(callFor(side.input, side.grades, r, { win: flat, fitted: { ...fitted, keep: undefined } }).tie, 0);
+});
+
+test('the deal estimate of a set is computed once and a redraw with a bonus name read uses it again', () => {
+  const extras = { win, fitted };
+  const r = { ...LOGGED[1], rerolls: 1 };
+  const named = { ...r, cards: r.cards.map((c, i) => (i === 0 ? { ...c, bonus: [{ name: LOGGED[0].cards[0].name, active: false }] } : c)) };
+  callFor(side.input, side.grades, LOGGED[0], extras);
+  const before = estimates.made;
+  const first = callFor(side.input, side.grades, r, extras);
+  assert.equal(estimates.made, before + 1);
+  assert.deepEqual(callFor(side.input, side.grades, r, extras), first);
+  const redrawn = callFor(side.input, side.grades, named, extras);
+  assert.equal(estimates.made, before + 1);
+  assert.ok(first.deals !== null && first.deals > 500);
+  callFor(side.input, side.grades, LOGGED[0], extras);
+  assert.equal(estimates.made, before + 2);
+  assert.deepEqual(callFor(side.input, side.grades, named, extras), redrawn);
+  assert.equal(estimates.made, before + 3);
 });

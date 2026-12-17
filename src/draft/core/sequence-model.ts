@@ -2,8 +2,8 @@ export type Token = number;
 export const abilityToken = (ability: number, tier: number): Token => -(ability * 3 + tier);
 
 interface HeroModel {
-  q: string;
-  s: number[];
+  weights: string;
+  scales: number[];
   abilities: boolean;
 }
 export interface ModelFile {
@@ -57,13 +57,13 @@ function netOf(file: ModelFile, hero: number): Net | null {
     const V = file.tokens.length;
     const E = file.embed;
     const H = file.hidden;
-    const q = int8Of(m.q);
+    const q = int8Of(m.weights);
     const sizes = [(V + 1) * E, 3 * H * E, 3 * H * H, 3 * H, 3 * H, V * H, V];
     const parts: Float32Array[] = [];
     let at = 0;
     sizes.forEach((n, t) => {
       const f = new Float32Array(n);
-      for (let i = 0; i < n; i++) f[i] = q[at + i] * m.s[t];
+      for (let i = 0; i < n; i++) f[i] = q[at + i] * m.scales[t];
       at += n;
       parts.push(f);
     });

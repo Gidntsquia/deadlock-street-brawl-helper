@@ -54,6 +54,7 @@ interface Card {
   bonus: number | null;
   bonusCounted: boolean;
   rows: string[];
+  lead: string[];
   notes: string[];
 }
 export interface RuledPlate extends Card {
@@ -69,7 +70,7 @@ export interface Ruled {
 export interface Fitted {
   mean: number[];
   sd: number[];
-  w: number[];
+  weights: number[];
   card: Record<string, number>;
   heroCard: Record<string, number>;
   pair?: Record<string, number>;
@@ -82,12 +83,12 @@ export interface ModelRow {
 
 export interface Plate extends Card {
   grade: string;
-  general: string;
-  heroTier: number | null;
+  ruleGrade: string;
+  onHero: number | null;
   sign: string;
   look: 'take' | 'other' | 'plain';
-  model: ModelRow[];
-  box: string[] | null;
+  values: ModelRow[];
+  hover: string[];
 }
 export interface Call {
   plates: Plate[];

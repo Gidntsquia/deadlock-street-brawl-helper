@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { callFor, dealtSets, pickGap } from '../../src/draft/core/call.ts';
+import { callFor, pickGap } from '../../src/draft/core/call.ts';
 import { unpackFit } from '../../src/draft/core/fit-table.ts';
 import { unpackSe } from '../../src/draft/core/win-se.ts';
 import { unpackWin, type WinTable } from '../../src/draft/core/win-table.ts';
@@ -51,9 +51,7 @@ export function replayCall(reads: Reads, over: Extras = {}): Call | null {
 export function replayGap(reads: Reads, m: Fitted, seed = 0): number | null {
   const s = sideOf(reads);
   if (!s) return null;
-  const extras = { ...s.extras, seed };
-  const sets = dealtSets(s.input, reads, extras);
-  return sets && pickGap({ input: s.input, grades: s.grades, extras }, m, reads, { ruled: ruleCall(s.input, s.grades, reads, extras), sets });
+  return pickGap({ input: s.input, grades: s.grades, extras: { ...s.extras, seed } }, m, reads);
 }
 export function replayRule(reads: Reads): Ruled | null {
   const s = sideOf(reads);

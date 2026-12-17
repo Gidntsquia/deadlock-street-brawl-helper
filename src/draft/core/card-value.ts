@@ -13,6 +13,7 @@ interface Part {
   value: number;
 }
 export interface CardValue {
+  id: number;
   main: WinScore;
   total: number;
   used: Part | null;
@@ -44,11 +45,13 @@ function bonusPart(input: BrawlInput, t: WinTable, r: Reads, card: { item: AnyIt
   const { item, used } = card;
   if (read && !read.length) return null;
   const value = (i: AnyItem): number | null => winScore(t, r.hero, { id: i.id, enhanced: false }, r.round, r.enemies)?.total ?? null;
-  const named = (read ?? [])
-    .map((b) => (b.name ? itemByName(input.items, b.name) : null))
-    .find((i) => !!i && i.item_tier === used.item_tier && i.id !== item.id && value(i) !== null);
-  if (named) return { label: `Bonus ${named.name}`, value: value(named) as number };
-  const free = input.items.filter((i) => draftable(i) && i.item_tier === used.item_tier && i.id !== item.id && r.owned.indexOf(i.id) < 0);
+  const fits = (i: AnyItem): boolean => i.item_tier === used.item_tier && i.id !== item.id;
+  for (const b of read ?? []) {
+    const named = itemByName(input.items, b.name);
+    const worth = named && fits(named) ? value(named) : null;
+    if (named && worth !== null) return { label: `Bonus ${named.name}`, value: worth };
+  }
+  const free = input.items.filter((i) => draftable(i) && fits(i) && r.owned.indexOf(i.id) < 0);
   const active = read?.[0]?.active ? free.filter((i) => i.is_active_item) : [];
   const values = (active.length ? active : free).map(value).filter((v): v is number => v !== null);
   if (!values.length) return null;
@@ -64,10 +67,11 @@ export function cardValue(input: BrawlInput, t: ValueTables, r: Reads, card: { i
   const part = usedPart(input, r, item);
   const partCard = part && { id: part.id, enhanced: (r.ownedEnhanced ?? []).indexOf(part.id) >= 0 };
   const lost = partCard && winScore(t.win, r.hero, partCard, r.round, r.enemies);
-  if (!part || !partCard || !lost) return { main, total: main.total, used: null, bonus: null, se: mainSe };
+  if (!part || !partCard || !lost) return { id: item.id, main, total: main.total, used: null, bonus: null, se: mainSe };
   const bonus = bonusPart(input, t.win, r, { item, used: part }, read);
   const partSe = t.se ? winSe(t.se, r.hero, partCard, r.round) : null;
   return {
+    id: item.id,
     main,
     total: main.total - lost.total + (bonus ? bonus.value : 0),
     used: { label: `Uses up ${part.name}${partCard.enhanced ? ' (enhanced)' : ''}`, value: -lost.total },

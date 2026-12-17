@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { badUiStrings } from '../../../../scripts/build/patch.ts';
 import { callFor } from '../call.ts';
-import { draftLog, modelRows, pipsLog, plateCells, rerollLines, tipLines } from '../plate-text.ts';
+import { draftLog, modelRows, pipsLog, plateCells, rerollLines, ruleHover } from '../plate-text.ts';
 import type { Call, Plate } from '../types.ts';
 import { winSign } from '../win-table.ts';
 import { LOGGED, sideOf, shippedWin } from './fixtures.ts';
@@ -31,7 +31,7 @@ test('the sign steps at the four cuts of the table, on the score of one round', 
 test("a plate's box is three lines: the win value, and its two parts that sum to it", () => {
   for (const c of calls())
     for (const p of c.plates) {
-      const box = tipLines(p);
+      const box = p.hover;
       assert.deepEqual(
         box.map((l) => l.replace(/ [+−]?\d+\.\d\d$/, '')),
         ['Win value', 'On this hero', 'Rounds left'],
@@ -42,9 +42,14 @@ test("a plate's box is three lines: the win value, and its two parts that sum to
       assert.deepEqual(p.rows, box);
     }
   assert.deepEqual(
-    modelRows({ main: { total: 0.1234, onHero: 0.15, roundsLeft: -0.0266, versus: 0, weight: 5 }, total: 0.1234, used: null, bonus: null, se: null }).map(
-      (r) => r.cents,
-    ),
+    modelRows({
+      id: 1,
+      main: { total: 0.1234, onHero: 0.15, roundsLeft: -0.0266, versus: 0, weight: 5 },
+      total: 0.1234,
+      used: null,
+      bonus: null,
+      se: null,
+    }).map((r) => r.cents),
     [12, 15, -3],
   );
 });
@@ -65,9 +70,9 @@ test('the plate cells show the sign and Enhanced, and nothing for an unread card
   const [c] = calls();
   const p = c.plates[1];
   assert.deepEqual(plateCells(p), { score: p.sign, enh: 'Enhanced' });
-  const blank: Plate = { ...p, score: null, box: null };
+  const blank: Plate = { ...p, score: null, values: [] };
   assert.deepEqual(plateCells(blank), { score: '?', enh: '' });
-  assert.deepEqual(tipLines(blank), ['Name not matched to an item']);
+  assert.deepEqual(ruleHover(blank), ['Name not matched to an item']);
 });
 
 test('the log line of a draft carries every plate row, the model rows in points and the re-roll numbers', () => {
@@ -79,12 +84,12 @@ test('the log line of a draft carries every plate row, the model rows in points 
   );
   assert.deepEqual(Object.keys(log.model[0]), ['Win value', 'On this hero', 'Rounds left']);
   assert.deepEqual([log.best, log.expected, log.chance, log.deals], [c.best, c.expected, c.chance, c.deals]);
-  assert.equal(log.rows[0].length, c.plates[0].rows.length + c.plates[0].notes.length);
+  assert.equal(log.rows[0].length, c.plates[0].rows.length + c.plates[0].lead.length + c.plates[0].notes.length);
   assert.deepEqual(draftLog(null), {});
 });
 
 test('no text a user reads has an exclamation mark, a dash, an arrow or a middle dot', () => {
-  const texts = calls().flatMap((c) => [...c.plates.flatMap((p) => [...tipLines(p), ...p.rows, ...p.notes]), ...rerollLines(c)]);
+  const texts = calls().flatMap((c) => [...c.plates.flatMap((p) => [...ruleHover(p), ...p.rows, ...p.notes]), ...rerollLines(c)]);
   assert.deepEqual(badUiStrings(texts.map((t) => JSON.stringify(t)).join('\n')), []);
 });
 

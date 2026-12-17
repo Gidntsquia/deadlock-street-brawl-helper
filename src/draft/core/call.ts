@@ -1,6 +1,6 @@
 import { adviseDraft } from '@app/src/brawl/engine';
 import type { BrawlInput, Offer } from '@app/src/brawl/types';
-import { boxLines, modelRows, shown } from './plate-text.ts';
+import { boxLines, closeNote, modelRows, ruleHover, shown } from './plate-text.ts';
 import { type Dealt, drawCtx, redraws, seeded } from './card-deal.ts';
 import { cardValue, type CardValue, type ValueTables } from './card-value.ts';
 import { fitCardsOf, infoFor, scoreSet } from './fit-table.ts';
@@ -9,19 +9,18 @@ import { ruleCall } from './rule.ts';
 import { setAt, type Call, type Extras, type Fitted, type Plate, type Reads, type Ruled } from './types.ts';
 import { GOOD_SIGNS, WIN_ROUNDS, winLetters, winScore, winSign } from './win-table.ts';
 
-const CLOSE_NOTE = 'Close call with ';
 const BEHIND_NOTE = 'Behind on win value';
+// The band is twice what the win model leaves unexplained a round (0.037 logit on Tune). The seed
+// factors are any two odd numbers: they keep the sets of one match from sharing their deals.
 const BAND_PER_ROUND = 0.074;
-const NO_ODDS = { gain: null, chance: null, best: null, expected: null, deals: null };
-const REROLL_DEALS = 600;
 const SEED_PER_ROUND = 131;
 const SEED_PER_CHOICE = 17;
-const LAST_SET = 3;
-const PAIR = 2;
+const REROLL_DEALS = 600;
+const NO_ODDS = { gain: null, chance: null, best: null, expected: null, deals: null };
 
 interface WinSet {
-  t: ValueTables;
-  r: Reads;
+  tables: ValueTables;
+  reads: Reads;
   values: CardValue[];
 }
 interface Odds {
@@ -35,7 +34,7 @@ interface Pick {
   keep: number;
 }
 interface Held {
-  u: number[];
+  utility: number[];
   near: number;
 }
 interface Order {
@@ -50,84 +49,88 @@ interface Side {
   grades: Map<number, string>;
   extras: Extras;
 }
+interface Estimate {
+  winTops: number[];
+  pickMean: number | null;
+}
 
 function ruleStands(ruled: Ruled): Call {
   const { take, tie } = ruled;
   const plates = ruled.plates.map((pl): Plate => {
-    const { nums, ...card } = pl;
-    return {
-      ...card,
-      grade: '?',
-      general: pl.grade,
-      heroTier: null,
-      sign: '?',
-      rows: pl.score === null ? pl.rows : [`Rule score: ${pl.score.toFixed(2)}, from the rows below`, ...pl.rows],
-      look: take ? (pl.slot === take || pl.slot === tie ? 'take' : 'other') : 'plain',
-      model: [],
-      box: null,
-    };
+    const { nums, grade, ...card } = pl;
+    const rows = pl.score === null ? pl.rows : [`Rule score: ${pl.score.toFixed(2)}, from the rows below`, ...pl.rows];
+    const look = take ? (pl.slot === take || pl.slot === tie ? 'take' : 'other') : 'plain';
+    return { ...card, grade: '?', ruleGrade: grade, onHero: null, sign: '?', rows, look, values: [], hover: ruleHover({ ...card, rows }) };
   });
   return { plates, take, tie, reroll: false, call: take ? `take ${plates[take - 1].name}` : 'none', ...NO_ODDS, gap: null, keep: null };
 }
 
-export function keepValue(keep: number[][], r: { round: number; choice: number; rerolls?: number | null }): number {
-  const set = setAt(r.choice) + 1;
-  if (set >= LAST_SET || ((r.rerolls ?? 0) > 1 && set > 1)) return 0;
-  const row = keep[Math.min(keep.length, Math.max(1, r.round)) - 1] ?? [];
-  return row[set - 1] ?? 0;
+export function keepValue(keep: number[][], at: { round: number; choice: number; rerolls: number }): number {
+  const set = setAt(at.choice) + 1;
+  if (set >= 3 || (at.rerolls > 1 && set > 1)) return 0;
+  return keep[Math.min(keep.length, Math.max(1, at.round)) - 1][set - 1];
 }
 
-function closeTo(s: WinSet, first: number, second: number | undefined): boolean {
+function closeTo(set: WinSet, first: number, second: number | undefined): boolean {
   if (second === undefined) return false;
-  const a = s.values[first];
-  const b = s.values[second];
-  const margin = a.se !== null && b.se !== null ? Math.hypot(a.se, b.se) : s.t.win.tie;
+  const a = set.values[first];
+  const b = set.values[second];
+  const margin = a.se !== null && b.se !== null ? Math.hypot(a.se, b.se) : set.tables.win.tie;
   return a.total - b.total < margin;
 }
 
-function orderOf(s: WinSet, held: Held | null): Order {
-  const w = s.values.map((x) => x.total);
-  const byWin = w.map((_, i) => i).sort((a, b) => w[b] - w[a] || a - b);
+function orderOf(set: WinSet, held: Held | null): Order {
+  const win = set.values.map((value) => value.total);
+  const byWin = win.map((_, i) => i).sort((a, b) => win[b] - win[a] || a - b);
   const best = byWin[0];
-  if (!held) return { best, first: best, second: byWin[1], close: closeTo(s, best, byWin[1]), behind: w.map(() => false) };
-  const band = BAND_PER_ROUND * (WIN_ROUNDS + 1 - Math.min(WIN_ROUNDS, Math.max(1, s.r.round)));
-  const behind = w.map((v) => v < w[best] - band);
-  const [first, second] = byWin.filter((i) => !behind[i]).sort((a, b) => held.u[b] - held.u[a]);
-  return { best, first, second, close: second !== undefined && held.u[first] - held.u[second] < held.near, behind };
+  if (!held) return { best, first: best, second: byWin[1], close: closeTo(set, best, byWin[1]), behind: win.map(() => false) };
+  const band = BAND_PER_ROUND * (WIN_ROUNDS + 1 - Math.min(WIN_ROUNDS, Math.max(1, set.reads.round)));
+  const behind = win.map((v) => v < win[best] - band);
+  const inBand = byWin.filter((i) => !behind[i]).sort((a, b) => held.utility[b] - held.utility[a]);
+  const first = inBand[0];
+  const second: number | undefined = inBand[1];
+  return { best, first, second, close: second !== undefined && held.utility[first] - held.utility[second] < held.near, behind };
 }
 
-function winCall(s: WinSet, ruled: Ruled, odds: Odds | null, at: { pick: Pick | null; held: Held | null }): Call {
-  const { pick, held } = at;
-  const u = s.values.map((x) => x.total);
-  const { best, first, second, close: near, behind } = orderOf(s, held);
-  const signs = u.map((v, i) => winSign(s.t.win, v, s.values[i].main.weight));
-  const good = GOOD_SIGNS.includes(signs[best]);
+function rerollOf(signs: string[], best: number, pick: Pick | null): { keep: number | null; reroll: boolean } {
+  if (!pick) return { keep: null, reroll: false };
   const noneGood = !signs.some((sign) => GOOD_SIGNS.includes(sign));
-  const keep = pick && (noneGood ? Math.min(pick.keep, 0) : pick.keep);
-  const reroll = pick !== null && keep !== null && pick.gap > keep && !good;
+  const keep = noneGood ? Math.min(pick.keep, 0) : pick.keep;
+  return { keep, reroll: pick.gap > keep && !GOOD_SIGNS.includes(signs[best]) };
+}
+
+function winCall(set: WinSet, ruled: Ruled, odds: Odds | null, pick: Pick | null, held: Held | null): Call {
+  const { tables, reads, values } = set;
+  const win = values.map((value) => value.total);
+  const { best, first, second, close, behind } = orderOf(set, held);
+  const signs = win.map((v, i) => winSign(tables.win, v, values[i].main.weight));
+  const { keep, reroll } = rerollOf(signs, best, pick);
+  const closeWith = !reroll && close ? second : undefined;
   const take = reroll ? 0 : first + 1;
-  const tie = take && near && second !== undefined ? second + 1 : 0;
-  const letters = winLetters(s.t.win, s.r.hero, s.r.round);
-  const top = held ? Math.max(...held.u) : 0;
+  const tie = closeWith === undefined ? 0 : closeWith + 1;
+  const letters = winLetters(tables.win, reads.hero, reads.round);
+  const topUtility = held ? Math.max(...held.utility) : 0;
+  const oddsNote = odds ? [`Better card on a re-roll: ${Math.round(odds.chance * 100)}%`] : [];
   const plates = ruled.plates.map((pl, i): Plate => {
-    const { nums, ...card } = pl;
-    const id = pl.itemId as number;
-    const model = modelRows(s.values[i], held ? held.u[i] - top : null);
-    const box = [...boxLines(model), ...(behind[i] ? [BEHIND_NOTE] : [])];
-    const close = tie && (i === first || i === second) ? [CLOSE_NOTE + ruled.plates[i === first ? (second as number) : first].name] : [];
+    const { nums, grade, ...card } = pl;
+    const id = values[i].id;
+    const rowValues = modelRows(values[i], held ? held.utility[i] - topUtility : null);
+    const hover = [...boxLines(rowValues), ...(behind[i] ? [BEHIND_NOTE] : [])];
+    const other = closeWith === undefined ? null : i === first ? closeWith : i === closeWith ? first : null;
     return {
       ...card,
       grade: letters.get(id) ?? '-',
-      general: pl.grade,
-      heroTier: shown(winScore(s.t.win, s.r.hero, { id, enhanced: false }, s.r.round)?.total ?? 0),
-      score: shown(u[i]),
+      ruleGrade: grade,
+      onHero: shown(winScore(tables.win, reads.hero, { id, enhanced: false }, reads.round)?.total ?? 0),
+      score: shown(win[i]),
       sign: signs[i],
-      rows: box,
-      notes: [...(odds ? [`Better card on a re-roll: ${Math.round(odds.chance * 100)}%`] : []), ...close],
-      look: !reroll && (i === first || i + 1 === tie) ? 'take' : 'other',
-      model,
-      box,
-      bonus: s.values[i].used ? shown(u[i] - s.values[i].main.total) : null,
+      rows: hover,
+      lead: [...oddsNote, ...(other === null ? [] : [closeNote(ruled.plates[other].name)])],
+      notes: [],
+      look: !reroll && (i === first || i === closeWith) ? 'take' : 'other',
+      values: rowValues,
+      hover,
+      bonus: values[i].used ? shown(win[i] - values[i].main.total) : null,
     };
   });
   const call = reroll ? 're-roll' : `take ${ruled.plates[first].name}`;
@@ -135,9 +138,9 @@ function winCall(s: WinSet, ruled: Ruled, odds: Odds | null, at: { pick: Pick | 
   return { plates, take, tie, reroll, call, ...(odds ? { ...odds, gain: shown(odds.expected - odds.best) } : NO_ODDS), ...picked };
 }
 
-function readCall(s: WinSet, ruled: Ruled, read: (CardValue | null)[]): Call {
+function readCall(set: WinSet, ruled: Ruled, read: (CardValue | null)[]): Call {
   const known = ruled.plates.filter((_, i) => read[i]);
-  const c = winCall(s, { ...ruled, plates: known }, null, { pick: null, held: null });
+  const c = winCall(set, { ...ruled, plates: known }, null, null, null);
   const slot = (k: number): number => (k ? known[k - 1].slot : 0);
   const rest = ruleStands({ ...ruled, take: 0, tie: 0 }).plates;
   const plates = rest.map((pl) => c.plates[known.findIndex((k) => k.slot === pl.slot)] ?? pl);
@@ -146,83 +149,127 @@ function readCall(s: WinSet, ruled: Ruled, read: (CardValue | null)[]): Call {
   return { ...c, plates: plates.map((pl) => (pl.slot === take || pl.slot === tie ? pl : { ...pl, look: 'other' })), take, tie };
 }
 
-function heldOf(input: BrawlInput, r: Reads, ruled: Ruled, m: Fitted | null | undefined): Held | null {
-  const cards = m ? fitCardsOf(m, r, ruled, infoFor(input)) : null;
-  if (!m || !cards) return null;
-  return { u: scoreSet(m, r.hero, cards).u, near: m.keep ? keepValue(m.keep, { round: r.round, choice: 1 }) : 0 };
+function heldOf(input: BrawlInput, reads: Reads, ruled: Ruled, fitted: Fitted | null | undefined): Held | null {
+  const cards = fitted ? fitCardsOf(reads, ruled, infoFor(input)) : null;
+  if (!fitted || !cards) return null;
+  const near = fitted.keep ? keepValue(fitted.keep, { round: reads.round, choice: 1, rerolls: 0 }) : 0;
+  return { utility: scoreSet(fitted, reads.hero, cards).utility, near };
 }
 
-export function callFor(input: BrawlInput, grades: Map<number, string>, r: Reads, extras: Extras = {}): Call {
-  const ruled = ruleCall(input, grades, r, extras);
-  if (!extras.win) return ruleStands(ruled);
-  const t: ValueTables = { win: extras.win, se: extras.se ?? null };
-  const read = ruled.plates.map((pl, i) => {
-    const item = pl.itemId === null ? null : input.items.find((it) => it.id === pl.itemId);
-    return item ? cardValue(input, t, r, { item, enhanced: pl.enhanced }, r.cards[i]?.bonus) : null;
-  });
-  const values = read.filter((v): v is CardValue => !!v);
-  const s: WinSet = { t, r, values };
-  if (values.length < read.length) return values.length < PAIR ? ruleStands(ruled) : readCall(s, ruled, read);
-  const sets = (r.rerolls ?? 0) > 0 ? dealtSets(input, r, extras) : null;
-  const side: Side = { input, grades, extras };
-  const keep = extras.fitted?.keep;
-  const gap = sets && extras.fitted && keep ? pickGap(side, extras.fitted, r, { ruled, sets }) : null;
-  const held = heldOf(input, r, ruled, extras.fitted);
-  return winCall(s, ruled, sets && winOdds(s, input, sets), { pick: gap === null || !keep ? null : { gap, keep: keepValue(keep, r) }, held });
-}
-
-export function dealtSets(input: BrawlInput, r: Reads, extras: Extras): Dealt[][] | null {
-  const ctx = drawCtx(input, r.enemies, extras.draw ?? undefined);
+function dealtSets(input: BrawlInput, reads: Reads, extras: Extras): Dealt[][] | null {
+  const ctx = drawCtx(input, reads.enemies, extras.draw ?? undefined);
   const tier = new Map(ctx.items.map((i) => [i.id, i.tier]));
-  const held = r.cards.map((c) => itemByName(input.items, c.name)?.id ?? 0);
-  if (held.some((id) => !tier.has(id))) return null;
-  const cards = held.map((id, i) => ({ id, tier: tier.get(id) as number, enhanced: r.cards[i].enhanced }));
-  const seed = (extras.seed ?? 0) + r.round * SEED_PER_ROUND + r.choice * SEED_PER_CHOICE + held.reduce((a, id) => a + id, 0);
-  return redraws(ctx, cards, r.owned, REROLL_DEALS, seeded(seed));
-}
-
-function winOdds(s: WinSet, input: BrawlInput, sets: Dealt[][]): Odds | null {
-  const byId = new Map<number, AnyItem>(input.items.map((i) => [i.id, i]));
-  const now = Math.max(...s.values.map((x) => x.total));
-  let sum = 0;
-  let better = 0;
-  let n = 0;
-  for (const set of sets) {
-    const dealt = set.map((d) => {
-      const item = byId.get(d.id);
-      return item ? cardValue(input, s.t, s.r, { item, enhanced: d.enhanced }) : null;
-    });
-    if (dealt.some((x) => !x)) continue;
-    const top = Math.max(...dealt.map((x) => (x as CardValue).total));
-    sum += top;
-    if (top > now) better++;
-    n++;
+  const cards: Dealt[] = [];
+  for (const card of reads.cards) {
+    const id = itemByName(input.items, card.name)?.id;
+    const cardTier = id === undefined ? undefined : tier.get(id);
+    if (id === undefined || cardTier === undefined) return null;
+    cards.push({ id, tier: cardTier, enhanced: card.enhanced });
   }
-  return n ? { best: shown(now), expected: shown(sum / n), chance: shown(better / n), deals: n } : null;
+  const idSum = cards.reduce((a, card) => a + card.id, 0);
+  const seed = (extras.seed ?? 0) + reads.round * SEED_PER_ROUND + reads.choice * SEED_PER_CHOICE + idSum;
+  return redraws(ctx, cards, reads.owned, REROLL_DEALS, seeded(seed));
 }
 
-export function pickGap(side: Side, m: Fitted, r: Reads, at: { ruled: Ruled; sets: Dealt[][] }): number | null {
+function dealtWinTops(set: WinSet, input: BrawlInput, sets: Dealt[][]): number[] {
+  const byId = new Map<number, AnyItem>(input.items.map((i) => [i.id, i]));
+  const tops: number[] = [];
+  for (const dealt of sets) {
+    const totals: number[] = [];
+    for (const d of dealt) {
+      const item = byId.get(d.id);
+      const value = item ? cardValue(input, set.tables, set.reads, { item, enhanced: d.enhanced }) : null;
+      if (value) totals.push(value.total);
+    }
+    if (totals.length === dealt.length) tops.push(Math.max(...totals));
+  }
+  return tops;
+}
+
+function oddsOf(set: WinSet, tops: number[]): Odds | null {
+  if (!tops.length) return null;
+  const now = Math.max(...set.values.map((value) => value.total));
+  const sum = tops.reduce((a, top) => a + top, 0);
+  const better = tops.filter((top) => top > now).length;
+  return { best: shown(now), expected: shown(sum / tops.length), chance: shown(better / tops.length), deals: tops.length };
+}
+
+function dealtPickMean(side: Side, fitted: Fitted, after: Reads, sets: Dealt[][]): number | null {
   const { input, grades, extras } = side;
   const info = infoFor(input);
-  const held = fitCardsOf(m, r, at.ruled, info);
-  if (!held) return null;
-  const now = Math.max(...scoreSet(m, r.hero, held).u);
-  const after: Reads = { ...r, rerolls: Math.max(0, (r.rerolls ?? 1) - 1) };
   const offers = new Map<string, Offer>();
-  for (const set of at.sets) for (const d of set) offers.set(`${d.id}:${d.enhanced}`, { itemId: d.id, enhanced: d.enhanced });
+  for (const dealt of sets) for (const d of dealt) offers.set(`${d.id}:${d.enhanced}`, { itemId: d.id, enhanced: d.enhanced });
   const all: Offer[][] = [[], [], []];
-  all[setAt(r.choice)] = [...offers.values()];
-  const ranked = adviseDraft(input, { round: r.round, owned: r.owned, enemies: r.enemies, sets: all, rerollsLeft: 0 }).sets[setAt(r.choice)];
+  all[setAt(after.choice)] = [...offers.values()];
+  const state = { round: after.round, owned: after.owned, enemies: after.enemies, sets: all, rerollsLeft: 0 };
+  const ranked = adviseDraft(input, state).sets[setAt(after.choice)];
   const names = new Map(input.items.map((i) => [i.id, i.name]));
   let sum = 0;
   let n = 0;
-  for (const set of at.sets) {
-    const reads: Reads = { ...after, cards: set.map((d) => ({ name: names.get(d.id) ?? '', enhanced: d.enhanced })) };
-    const ruled = ruleCall(input, grades, reads, extras, ranked);
-    const dealt = ruled.plates.some((p, i) => p.itemId !== set[i].id) ? null : fitCardsOf(m, reads, ruled, info);
-    if (!dealt) continue;
-    sum += Math.max(...scoreSet(m, r.hero, dealt).u);
+  for (const dealt of sets) {
+    const dealtReads: Reads = { ...after, cards: dealt.map((d) => ({ name: names.get(d.id) ?? '', enhanced: d.enhanced })) };
+    const ruled = ruleCall(input, grades, dealtReads, extras, ranked);
+    const cards = ruled.plates.some((p, i) => p.itemId !== dealt[i].id) ? null : fitCardsOf(dealtReads, ruled, info);
+    if (!cards) continue;
+    sum += Math.max(...scoreSet(fitted, after.hero, cards).utility);
     n++;
   }
-  return n ? sum / n - now : null;
+  return n ? sum / n : null;
+}
+
+export function pickGap(side: Side, fitted: Fitted, reads: Reads): number | null {
+  const sets = dealtSets(side.input, reads, side.extras);
+  const held = heldOf(side.input, reads, ruleCall(side.input, side.grades, reads, side.extras), fitted);
+  const after = { ...reads, rerolls: Math.max(0, (reads.rerolls ?? 1) - 1) };
+  const mean = sets && held ? dealtPickMean(side, fitted, after, sets) : null;
+  return mean === null || !held ? null : mean - Math.max(...held.utility);
+}
+
+export const estimates = { made: 0 };
+const last: { key: string; side: Side | null; estimate: Estimate | null } = { key: '', side: null, estimate: null };
+
+function estimateOf(side: Side, set: WinSet, rerolls: number): Estimate | null {
+  const { reads } = set;
+  const { extras } = side;
+  const cards = reads.cards.map((card) => [card.name, card.enhanced]);
+  const key = JSON.stringify([{ ...reads, cards }, extras.seed]);
+  const was = last.side;
+  const sameTables =
+    !!was &&
+    was.input === side.input &&
+    was.grades === side.grades &&
+    was.extras.win === extras.win &&
+    was.extras.fitted === extras.fitted &&
+    was.extras.model === extras.model &&
+    was.extras.draw === extras.draw;
+  if (sameTables && last.key === key) return last.estimate;
+  estimates.made++;
+  const sets = dealtSets(side.input, reads, extras);
+  const pickMean = sets && extras.fitted?.keep ? dealtPickMean(side, extras.fitted, { ...reads, rerolls: rerolls - 1 }, sets) : null;
+  last.key = key;
+  last.side = { ...side, extras: { ...extras } };
+  last.estimate = sets && { winTops: dealtWinTops(set, side.input, sets), pickMean };
+  return last.estimate;
+}
+
+export function callFor(input: BrawlInput, grades: Map<number, string>, reads: Reads, extras: Extras = {}): Call {
+  const ruled = ruleCall(input, grades, reads, extras);
+  if (!extras.win) return ruleStands(ruled);
+  const tables: ValueTables = { win: extras.win, se: extras.se ?? null };
+  const read = ruled.plates.map((pl, i) => {
+    const item = pl.itemId === null ? null : input.items.find((it) => it.id === pl.itemId);
+    return item ? cardValue(input, tables, reads, { item, enhanced: pl.enhanced }, reads.cards[i]?.bonus) : null;
+  });
+  const values = read.filter((v): v is CardValue => !!v);
+  const set: WinSet = { tables, reads, values };
+  if (values.length < read.length) return values.length < 2 ? ruleStands(ruled) : readCall(set, ruled, read);
+  const rerolls = reads.rerolls ?? 0;
+  const estimate = rerolls > 0 ? estimateOf({ input, grades, extras }, set, rerolls) : null;
+  const held = heldOf(input, reads, ruled, extras.fitted);
+  const keep = extras.fitted?.keep;
+  const pick =
+    estimate && estimate.pickMean !== null && held && keep
+      ? { gap: estimate.pickMean - Math.max(...held.utility), keep: keepValue(keep, { round: reads.round, choice: reads.choice, rerolls }) }
+      : null;
+  return winCall(set, ruled, estimate && oddsOf(set, estimate.winTops), pick, held);
 }

@@ -7,79 +7,69 @@ const FIT_REROLLS = 3;
 export const FIT_INPUTS = ROW_KEYS.length + FIT_TIERS.length * FIT_ROUNDS.length + FIT_TIERS.length * FIT_REROLLS + 1;
 
 const CHOICES = [2, 3];
-export const PAIRED_FIT_INPUTS = FIT_INPUTS + 2 + CHOICES.length + 2;
+const ABOVE_THE_OTHERS = ['tier', 'rule score'];
+const ENHANCED_OWNED = ['times the tier', 'on an enhanced card'];
+export const PAIRED_FIT_INPUTS = FIT_INPUTS + ABOVE_THE_OTHERS.length + CHOICES.length + ENHANCED_OWNED.length;
 
 export type ItemInfo = (id: number) => { tier: number; slot: string } | null;
 export interface FitCard {
   key: string;
-  x: number[];
+  inputs: number[];
   pairs?: string[];
 }
 
-export function cardsOf(r: Reads, ruled: Ruled, info: ItemInfo): FitCard[] | null {
-  return readCards(r, ruled, info)?.cards ?? null;
+function baseInputs(r: Reads, nums: Record<string, number>, item: { tier: number; slot: string }, info: ItemInfo): number[] {
+  const inputs = new Array<number>(FIT_INPUTS).fill(0);
+  ROW_KEYS.forEach((k, i) => (inputs[i] = nums[k] ?? 0));
+  const tier = FIT_TIERS.indexOf(item.tier);
+  const round = FIT_ROUNDS.indexOf(r.round);
+  const byRound = ROW_KEYS.length;
+  const byRerolls = byRound + FIT_TIERS.length * FIT_ROUNDS.length;
+  const ownedInSlot = byRerolls + FIT_TIERS.length * FIT_REROLLS;
+  if (tier >= 0 && round >= 0) inputs[byRound + tier * FIT_ROUNDS.length + round] = 1;
+  if (tier >= 0) inputs[byRerolls + tier * FIT_REROLLS + Math.min(2, Math.max(0, r.rerolls ?? 0))] = 1;
+  inputs[ownedInSlot] = r.owned.filter((id) => info(id)?.slot === item.slot).length;
+  return inputs;
 }
 
-function readCards(r: Reads, ruled: Ruled, info: ItemInfo): { cards: FitCard[]; tiers: number[] } | null {
-  const out: FitCard[] = [];
-  const tiers: number[] = [];
+export function fitCardsOf(r: Reads, ruled: Ruled, info: ItemInfo): FitCard[] | null {
+  if (ruled.plates.length !== r.cards.length) return null;
+  const read: { key: string; base: number[]; tier: number; score: number; enhanced: boolean }[] = [];
   for (const p of ruled.plates) {
-    const it = p.itemId === null ? null : info(p.itemId);
-    const nums = p.nums;
-    if (p.itemId === null || !it || !nums) return null;
-    const x = new Array<number>(FIT_INPUTS).fill(0);
-    ROW_KEYS.forEach((k, i) => (x[i] = nums[k] ?? 0));
-    let at = ROW_KEYS.length;
-    const ti = FIT_TIERS.indexOf(it.tier);
-    const ri = FIT_ROUNDS.indexOf(r.round);
-    if (ti >= 0 && ri >= 0) x[at + ti * FIT_ROUNDS.length + ri] = 1;
-    at += FIT_TIERS.length * FIT_ROUNDS.length;
-    if (ti >= 0) x[at + ti * FIT_REROLLS + Math.min(2, Math.max(0, r.rerolls ?? 0))] = 1;
-    at += FIT_TIERS.length * FIT_REROLLS;
-    x[at] = r.owned.filter((id) => info(id)?.slot === it.slot).length;
-    out.push({ key: `${p.itemId}:${p.enhanced ? 1 : 0}`, x });
-    tiers.push(it.tier);
+    const item = p.itemId === null ? null : info(p.itemId);
+    if (p.itemId === null || !item || !p.nums || p.score === null) return null;
+    read.push({ key: `${p.itemId}:${p.enhanced ? 1 : 0}`, base: baseInputs(r, p.nums, item, info), tier: item.tier, score: p.score, enhanced: p.enhanced });
   }
-  return out.length ? { cards: out, tiers } : null;
-}
-
-export function pairedCardsOf(r: Reads, ruled: Ruled, info: ItemInfo): FitCard[] | null {
-  const read = readCards(r, ruled, info);
-  if (!read || read.cards.length !== r.cards.length) return null;
-  const { cards: base, tiers: tier } = read;
-  const score = ruled.plates.map((p) => p.score);
-  if (score.some((v) => v === null)) return null;
   const above = (v: number[], i: number): number => (v.length < 2 ? 0 : v[i] - Math.max(...v.filter((_, j) => j !== i)));
+  const tiers = read.map((card) => card.tier);
+  const scores = read.map((card) => card.score);
   const enhancedOwned = r.ownedEnhanced?.length ?? 0;
-  return base.map((card, i) => ({
+  return read.map((card, i) => ({
     key: card.key,
-    x: [
-      ...card.x,
-      above(tier, i),
-      above(score as number[], i),
-      ...CHOICES.map((c) => (r.choice === c ? tier[i] : 0)),
-      enhancedOwned * tier[i],
-      ruled.plates[i].enhanced ? enhancedOwned : 0,
+    inputs: [
+      ...card.base,
+      above(tiers, i),
+      above(scores, i),
+      ...CHOICES.map((c) => (r.choice === c ? card.tier : 0)),
+      enhancedOwned * card.tier,
+      card.enhanced ? enhancedOwned : 0,
     ],
     pairs: [...r.enemies.map((h) => `e${h}|${card.key}`), ...r.owned.map((id) => `o${id}|${card.key}`)],
   }));
 }
 
-export function fitCardsOf(m: Fitted, r: Reads, ruled: Ruled, info: ItemInfo): FitCard[] | null {
-  return m.pair ? pairedCardsOf(r, ruled, info) : cardsOf(r, ruled, info);
-}
 export function utility(m: Fitted, hero: number, c: FitCard): number {
   let u = (m.heroCard[`${hero}|${c.key}`] ?? 0) + (m.card[c.key] ?? 0);
   if (m.pair && c.pairs) for (const k of c.pairs) u += m.pair[k] ?? 0;
-  for (let j = 0; j < m.w.length; j++) if (m.sd[j] > 0) u += (m.w[j] * (c.x[j] - m.mean[j])) / m.sd[j];
+  for (let j = 0; j < m.weights.length; j++) if (m.sd[j] > 0) u += (m.weights[j] * (c.inputs[j] - m.mean[j])) / m.sd[j];
   return u;
 }
-export function scoreSet(m: Fitted, hero: number, cards: FitCard[]): { u: number[]; p: number[] } {
-  const u = cards.map((c) => utility(m, hero, c));
-  const top = Math.max(...u);
-  const e = u.map((v) => Math.exp(v - top));
-  const z = e.reduce((a, b) => a + b, 0);
-  return { u, p: e.map((v) => v / z) };
+export function scoreSet(m: Fitted, hero: number, cards: FitCard[]): { utility: number[]; share: number[] } {
+  const utilities = cards.map((c) => utility(m, hero, c));
+  const top = Math.max(...utilities);
+  const odds = utilities.map((v) => Math.exp(v - top));
+  const sum = odds.reduce((a, b) => a + b, 0);
+  return { utility: utilities, share: odds.map((v) => v / sum) };
 }
 
 export interface PackedFit {
@@ -94,6 +84,7 @@ export interface PackedFit {
   keep?: number[][];
 }
 const FIT_STEP = 1e4;
+const KEEP_SETS = 2;
 export const FIT_TERM_STEP = 100;
 const FIT_INPUT_STEP = 1e6;
 export function roundFit<T extends Fitted>(m: T): T {
@@ -105,7 +96,7 @@ export function roundFit<T extends Fitted>(m: T): T {
   };
   return {
     ...m,
-    w: m.w.map(at(FIT_STEP)),
+    weights: m.weights.map(at(FIT_STEP)),
     mean: m.mean.map(at(FIT_INPUT_STEP)),
     sd: m.sd.map(at(FIT_INPUT_STEP)),
     card: each(m.card),
@@ -120,7 +111,7 @@ export function packFit(m: Fitted): PackedFit {
   const at = new Map(ids.map((id, i) => [id, i]));
   const flat = (rows: [string, number][]): number[] => {
     const list = rows
-      .map(([key, v]) => [2 * (at.get(idOf(key)) as number) + (key.endsWith(':1') ? 1 : 0), Math.round(v * FIT_TERM_STEP)])
+      .map(([key, v]) => [2 * (at.get(idOf(key)) ?? ids.length) + (key.endsWith(':1') ? 1 : 0), Math.round(v * FIT_TERM_STEP)])
       .filter(([, v]) => v !== 0)
       .sort((a, b) => a[0] - b[0]);
     const out: number[] = [];
@@ -139,8 +130,8 @@ export function packFit(m: Fitted): PackedFit {
       by.set(id, [...(by.get(id) ?? []), [key, o[k]]]);
     }
     const out: Record<string, number[]> = {};
-    for (const id of [...by.keys()].sort((a, b) => Number(a) - Number(b))) {
-      const list = flat(by.get(id) as [string, number][]);
+    for (const [id, rows] of [...by.entries()].sort((a, b) => Number(a[0]) - Number(b[0]))) {
+      const list = flat(rows);
       if (list.length) out[id] = list;
     }
     return out;
@@ -148,7 +139,7 @@ export function packFit(m: Fitted): PackedFit {
   const ints = (xs: number[], step: number): number[] => xs.map((v) => Math.round(v * step));
   return {
     ids,
-    w: ints(m.w, FIT_STEP),
+    w: ints(m.weights, FIT_STEP),
     mean: ints(m.mean, FIT_INPUT_STEP),
     sd: ints(m.sd, FIT_INPUT_STEP),
     card: flat(Object.entries(m.card)),
@@ -170,8 +161,12 @@ export function unpackFit(p: PackedFit): Fitted {
   read(p.card, card, '');
   for (const h of Object.keys(p.hero)) read(p.hero[h], heroCard, `${h}|`);
   const floats = (xs: number[], step: number): number[] => xs.map((v) => v / step);
-  const out: Fitted = { w: floats(p.w, FIT_STEP), mean: floats(p.mean, FIT_INPUT_STEP), sd: floats(p.sd, FIT_INPUT_STEP), card, heroCard };
-  if (p.keep) out.keep = p.keep.map((row) => floats(row, FIT_STEP));
+  const out: Fitted = { weights: floats(p.w, FIT_STEP), mean: floats(p.mean, FIT_INPUT_STEP), sd: floats(p.sd, FIT_INPUT_STEP), card, heroCard };
+  if (p.keep) {
+    if (!p.keep.length || p.keep.some((row) => row.length < KEEP_SETS || row.some((v) => !Number.isFinite(v))))
+      throw new Error('the pick table has a keep row without a value for each of sets 1 and 2');
+    out.keep = p.keep.map((row) => floats(row, FIT_STEP));
+  }
   if (p.enemy || p.owned) {
     out.pair = {};
     for (const [lead, by] of [

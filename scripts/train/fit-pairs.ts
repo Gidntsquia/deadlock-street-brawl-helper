@@ -47,7 +47,7 @@ export function fitX(sets: XSet[], o: Options): XModel {
         ...c.pairs.map((k) => pid.get(k)).filter((i): i is number => i !== undefined),
       ]),
     ),
-    z: s.cards.map((c) => Float64Array.from({ length: nx }, (_, j) => (sd[j] > 0 ? (c.x[j] - mean[j]) / sd[j] : 0))),
+    z: s.cards.map((c) => Float64Array.from({ length: nx }, (_, j) => (sd[j] > 0 ? (c.inputs[j] - mean[j]) / sd[j] : 0))),
   }));
   const fg = (x: Float64Array, g: Float64Array): number => logitLoss(x, g, { flat, nx, ow, l2: o.l2 });
   const r = minimize(fg, new Float64Array(ow + nx), { maxIter: o.maxIter ?? MAX_ITER, gradTol: 1e-4, relTol: 1e-9 });
@@ -55,7 +55,7 @@ export function fitX(sets: XSet[], o: Options): XModel {
     l2: o.l2,
     mean,
     sd,
-    w: Array.from(r.x.slice(ow)),
+    weights: Array.from(r.x.slice(ow)),
     card: Object.fromEntries([...cd].map(([k, i]) => [k, r.x[oc + i]])),
     heroCard: Object.fromEntries([...hc].map(([k, i]) => [k, r.x[i]])),
     pair: Object.fromEntries(pairNames.map((k, i) => [k, Math.round(r.x[op + i] * FIT_TERM_STEP) / FIT_TERM_STEP])),

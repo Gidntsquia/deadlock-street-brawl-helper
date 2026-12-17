@@ -53,7 +53,7 @@ test('on a made-up hero the card that wins most is taken, and two that win alike
   const close = madeUp((k, mean) => mean + [0.03, 0.03, -0.06][k]);
   const b = ruleCall(close.input, gradesOf(full.tiers, close.input.items), draftOf(close.names));
   assert.deepEqual([b.take, b.tie].sort(), [1, 2]);
-  for (const p of b.plates.slice(0, 2)) assert.match(p.notes[0], /^Close call with /);
+  for (const p of b.plates.slice(0, 2)) assert.match(p.lead[0], /^Close call with /);
 });
 
 test('a card with no matching item is left unscored, and no card is taken unless the best beats anything it could be', () => {

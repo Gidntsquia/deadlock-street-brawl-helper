@@ -3,6 +3,7 @@ import { adviseDraft, unknownCeiling } from '@app/src/brawl/engine';
 import type { BrawlInput, DraftAdvice, DraftState, Offer } from '@app/src/brawl/types';
 import { bonusAdjust } from './bonus-value.ts';
 import { type AnyItem, itemByName } from './items.ts';
+import { closeNote } from './plate-text.ts';
 import { nextChances } from './sequence-model.ts';
 import { BUILD_FIT, ENHANCED_PRIOR_MATCHES, movesOf, UNBACKED_LABEL, WIN_PRIOR_MATCHES, winTable } from './scoring.ts';
 import { setAt, type Extras, type Reads, type Ruled, type RuledPlate } from './types.ts';
@@ -165,7 +166,7 @@ export function ruleCall(input: BrawlInput, grades: Map<number, string>, r: Read
   const read = r.cards.map((c, i): RuledPlate => {
     const item = d.items[i];
     const base = { slot: i + 1, name: c.name, itemId: item?.id ?? null, enhanced: c.enhanced, grade: item ? (grades.get(item.id) ?? '-') : '?' };
-    const blank: RuledPlate = { ...base, score: null, bonus: null, bonusCounted: false, rows: [], notes: [], nums: null };
+    const blank: RuledPlate = { ...base, score: null, bonus: null, bonusCounted: false, rows: [], lead: [], notes: [], nums: null };
     const ro = item ? d.ranked[rankOf(d, item.id, c.enhanced)] : undefined;
     return ro ? scoredPlate(d, blank, ro, fit ? fit[i] : null) : blank;
   });
@@ -176,6 +177,6 @@ export function ruleCall(input: BrawlInput, grades: Map<number, string>, r: Read
   if (!best || !sure) return { plates, take: 0, tie: 0 };
   const second = unsure ? null : closeTo(plates, best);
   if (!second) return { plates, take: best.slot, tie: 0 };
-  const noted = plates.map((p) => (p === best || p === second ? { ...p, notes: [`Close call with ${(p === best ? second : best).name}`, ...p.notes] } : p));
+  const noted = plates.map((p) => (p === best || p === second ? { ...p, lead: [closeNote((p === best ? second : best).name)] } : p));
   return { plates: noted, take: best.slot, tie: second.slot };
 }

@@ -64,7 +64,7 @@ function offersOf(): { byMatch: MatchSum[]; sets: number } {
     for (const row of rowsOf(d, g)) {
       const reads = readsOf(row, g);
       const call = reads && row.cards.length >= 2 ? replayCall({ ...reads, rerolls: 0 }) : null;
-      if (!call || call.plates.some((p) => p.box === null)) continue;
+      if (!call || call.plates.some((p) => !p.values.length)) continue;
       const u = call.plates.map((p) => p.score as number);
       let sum = byMatch.get(row.m);
       if (!sum) byMatch.set(row.m, (sum = { sets: 0, wins: 0, items: new Map() }));

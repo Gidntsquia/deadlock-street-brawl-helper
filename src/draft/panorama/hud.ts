@@ -124,7 +124,7 @@ export function ownedSlots(): SlotRead[] {
     for (const label of kids(find(icon, 'TierContainer') || box)) for (let t = 1; t <= 5; t++) if (has(label, `ModTierLevel${t}`)) tier = t;
     const loc = localized('{s:mod_name}', icon);
     out.push({
-      i,
+      index: i,
       cls,
       type,
       tier,

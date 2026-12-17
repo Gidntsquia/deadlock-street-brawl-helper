@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { draftLog, pipsLog, plateCells, rerollLines, tipLines } from '../../src/draft/core/plate-text.ts';
+import { draftLog, pipsLog, plateCells, rerollLines } from '../../src/draft/core/plate-text.ts';
 import { orderPlan, type PipState } from '../../src/draft/core/pip-plan.ts';
 import { readsOf } from './choices.ts';
 import { ROOT } from '../paths.ts';
@@ -24,7 +24,7 @@ function replay(file: string, orders: Record<string, { rounds: number[] }>): unk
         draft: l.value.draft,
         call: call && JSON.parse(JSON.stringify(call)),
         cells: call?.plates.map(plateCells),
-        hover: call?.plates.map(tipLines),
+        hover: call?.plates.map((p) => p.hover),
         reroll: rerollLines(call),
         log: call && JSON.parse(JSON.stringify(draftLog(call))),
       });
