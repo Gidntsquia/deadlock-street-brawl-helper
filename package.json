@@ -8,7 +8,7 @@
     "setup": "tsx scripts/build/setup.ts",
     "extract": "tsx scripts/build/extract.ts",
     "build": "tsx scripts/build/main.ts",
-    "fetch-imbue": "tsx scripts/build/imbue-fetch.ts",
+    "imbue:fetch": "tsx scripts/build/imbue-fetch.ts",
     "report": "tsx scripts/report/main.ts",
     "pictures": "tsx scripts/report/pictures.ts",
     "log:watch": "tsx scripts/report/log-watch.ts",
