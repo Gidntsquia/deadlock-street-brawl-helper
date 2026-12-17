@@ -1,5 +1,6 @@
 import { readsOf } from './choices.ts';
 import { appEngine, imbueLookup, type AppCall, type ImbueLookup, type ImbueRow } from './replay.ts';
+import { lagMatches, type LagMatch } from './lag.ts';
 import type { Line, LogValue } from './log.ts';
 import { markExtras, type MarkExtras } from './marks.ts';
 
@@ -37,6 +38,7 @@ export interface Analysis {
   diag: { kind: string; at: string; text: string }[];
   version: string;
   extra: MarkExtras;
+  lag: LagMatch[];
 }
 export const DIAG_KINDS = [
   'start',
@@ -53,6 +55,7 @@ export const DIAG_KINDS = [
   'picker',
   'resume',
   'perf',
+  'event',
   'ability',
   'bonusprobe',
   'bonuswide',
@@ -167,6 +170,7 @@ export function analyse(lines: Line[], engine: AppCall = appEngine, lookup: Imbu
     diag: [],
     version: '',
     extra: { bonus: [], marked: 0, buyable: 0, buyableBy: 'none marked', bought: 0, boughtMarked: 0, idle: null },
+    lag: lagMatches(lines),
   };
   const w: Walk = { hero: 0, load: 0, firstOfLoad: true, slots: new Map() };
   for (const l of lines) {

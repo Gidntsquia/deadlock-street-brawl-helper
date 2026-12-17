@@ -4,6 +4,7 @@ import { type Analysis, DIAG_KINDS } from './analyse.ts';
 import { savedChoices, type Replay } from './choices.ts';
 import { MAX_HIGH_ELO_SCREENS, highEloScreens, screensMd, type AbilityOrdersFile, type Screen } from './high-elo.ts';
 import { fullDataOnce, replayCall } from './replay.ts';
+import { lagMd } from './lag.ts';
 import { parseLog } from './log.ts';
 import { gapMd, markExtraLines, modelLines } from './marks.ts';
 import { ROOT, VERSION, etStamp } from '../paths.ts';
@@ -273,6 +274,6 @@ export function reportMd(a: Analysis, source: string, when: string, logsDir = lo
   const sc = screens(a);
   out.push(...sc[0].map((l) => `- ${l}`), ...sc[sc.length - 2].map((l) => `- ${l}`), ...sc[sc.length - 1].map((l) => `- ${l}`), '');
   out.push(...draftsMd(a), '', '## Picks that differed from the advice', '', ...differedMd(a), '');
-  out.push(...replayMd(replayCall, logsDir), ...marksMd(a), ...tablesMd(a), ...diagnosticsMd(a));
+  out.push(...replayMd(replayCall, logsDir), ...marksMd(a), ...lagMd(a.lag), ...tablesMd(a), ...diagnosticsMd(a));
   return out.join('\n');
 }
