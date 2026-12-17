@@ -33,6 +33,7 @@
     "tells": "tsx scripts/check/tells.ts",
     "constants": "tsx scripts/check/constants.ts",
     "golden": "tsx scripts/report/golden.ts",
+    "call:time": "tsx scripts/report/call-time.ts",
     "unused": "knip",
     "duplicates": "jscpd src scripts --min-tokens 70 --reporters console --silent --threshold 0 --ignore \"**/__tests__/**\""
   },

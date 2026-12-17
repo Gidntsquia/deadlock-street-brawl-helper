@@ -84,6 +84,14 @@ export function inputFor(data: SlimData, heroId: number): BrawlInput | null {
   return input;
 }
 
-export function tierData(data: SlimData): { hero_games: number; items: { item_id: number; wins: number; matches: number }[] } {
-  return { hero_games: data.tierGames, items: unpack(data.ids, data.tierItems) };
+interface TierData {
+  hero_games: number;
+  items: { item_id: number; wins: number; matches: number }[];
+}
+const tiers = new WeakMap<SlimData, TierData>();
+
+export function tierData(data: SlimData): TierData {
+  let made = tiers.get(data);
+  if (!made) tiers.set(data, (made = { hero_games: data.tierGames, items: unpack(data.ids, data.tierItems) }));
+  return made;
 }
