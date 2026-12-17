@@ -27,7 +27,9 @@ interface Panel {
 declare const $: {
   GetContextPanel(): Panel;
   Msg(line: string): void;
-  Schedule(seconds: number, fn: () => void): void;
+  Schedule(seconds: number, fn: () => void): number;
+  CancelScheduled(handle: number): void;
+  RegisterForUnhandledEvent(name: string, fn: (...args: unknown[]) => void): unknown;
   Localize(token: string, panel: Panel): unknown;
   DispatchEvent(event: string, panel: Panel, name: string): void;
   MousePosition(): unknown;

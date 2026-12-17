@@ -1,14 +1,15 @@
-import { callFor } from '../core/call.ts';
+import { callSteps } from '../core/call.ts';
 import { inputFor, tierData } from '../core/hero-input.ts';
 import { gradesOf, itemByName } from '../core/items.ts';
-import { draftLog } from '../core/plate-text.ts';
-import { nameSlots, type SlotName, type SlotRead, unnamedLine } from '../core/slot-names.ts';
-import type { Call, Reads } from '../core/types.ts';
+import { nameSlots, type SlotName, unnamedLine } from '../core/slot-names.ts';
+import type { Reads } from '../core/types.ts';
 import { winLetters } from '../core/win-table.ts';
 import { askBonus, askEnd, bonusRead, tipsOf, watchBonusTip } from './bonus-tooltip.ts';
 import { data, imbueFor, items, nameOf, tables, win } from './bundled-data.ts';
+import { type Advice, countText, logCard, logDraft, logRound, logSet, logSlots, rerollsGone, rerollText, seen } from './draft-log.ts';
 import {
   ATTR,
+  cardNames,
   cardPanels,
   choiceOf,
   enemyHeroes,
@@ -23,10 +24,11 @@ import {
   storedNames,
 } from './hud.ts';
 import { fail, say } from './log.ts';
-import { ctx, cursor, find, has, hoverStyle, text, visible } from './panels.ts';
+import { ctx, forgetPanels, has, hoverStyle, visible } from './panels.ts';
 import { watchPips } from './pip-marks.ts';
 import { newMatchWalk } from './pip-read.ts';
-import { drawPlates, hideCall, layout, logPlates, pollHover, ui } from './plates.ts';
+import { drawPlates, hideCall, logPlates, pollHover, ui } from './plates.ts';
+import { cancelJob, jobRunning, type Ran, runJob } from './sliced.ts';
 import { state } from './state.ts';
 
 const REVEAL_MS = 400;
@@ -40,114 +42,6 @@ interface SetRead {
   roundLabel: string;
   hero: number;
 }
-const seen = {
-  key: '',
-  keyAt: 0,
-  keyTicks: 0,
-  revealOn: [0, 0, 0],
-  revealAt: 0,
-  sawAway: false,
-  spentKey: '',
-  stale: [false, false, false],
-  pickLogged: '',
-  slotsLogged: '',
-  resumeChecked: false,
-  warmHero: 0,
-  slots: [] as SlotRead[],
-  slotsAt: 0,
-  cardState: ['', '', ''],
-  cardLines: 0,
-  unreadBonus: null as { draft: number; slot: number; picked: number; owned: number[] } | null,
-};
-
-const countText = (): string => text(find(ctx, 'CountLabel'));
-const rerollText = (): string => text(find(ctx, 'ReRollCount'));
-const rerollsGone = (): boolean => has(find(ctx, 'ReRollPanel'), 'depleted');
-
-function logRound(roundLabel: string, hero: number): void {
-  const { perf } = state.tick;
-  if (state.tick.perfRound !== null)
-    say('perf', {
-      round: state.tick.perfRound,
-      steps: perf.steps,
-      avgMs: perf.steps ? Math.round((perf.sum / perf.steps) * 100) / 100 : 0,
-      maxMs: perf.max,
-      over8ms: perf.slow,
-      hiddenTicks: perf.hidden,
-      hiddenMs: Math.round(perf.hiddenMs * 100) / 100,
-      hiddenS: Math.round(perf.hiddenWall / 100) / 10,
-    });
-  perf.steps = perf.sum = perf.max = perf.slow = perf.hidden = perf.hiddenMs = perf.hiddenWall = 0;
-  state.tick.perfRound = roundLabel;
-  say('state', {
-    round: roundLabel,
-    hero,
-    enemies: enemyHeroes(),
-    count: countText(),
-    rerolls: rerollText(),
-    visible: visible(ctx),
-    noDrafts: has(ctx, 'NoDraftsAvailable'),
-  });
-}
-function logSet(names: string[], roundLabel: string, open: boolean): void {
-  say('set', {
-    from: seen.key ? seen.key.split('|') : [],
-    to: names,
-    open,
-    platesUp: !!state.draft.shown,
-    picked: !!seen.key && seen.key === seen.spentKey,
-    count: countText(),
-    rerolls: rerollText(),
-    round: roundLabel,
-  });
-}
-function logCard(i: number, cls: string, name: string): void {
-  if (seen.cardLines++ >= 60) return;
-  const hover = cls.indexOf(':hover') >= 0;
-  say('card', { slot: i + 1, cls, name, ms: Date.now() - seen.keyAt, plates: !!state.draft.shown, cursor: hover ? (cursor() ?? undefined) : undefined });
-}
-function logSlots(named: SlotName[]): void {
-  const line = named.map((s) => `${s.index}:${s.cls || 'item_passive'}:${s.route}:${s.name}`).join(',');
-  if (line === seen.slotsLogged) return;
-  seen.slotsLogged = line;
-  for (const s of named) {
-    const { index, type, tier, active, enhanced, route, name } = s;
-    say('slot', {
-      draft: state.draft.n,
-      slot: index,
-      cls: s.cls || 'item_passive',
-      type,
-      tier,
-      active,
-      enhanced,
-      route,
-      name,
-      candidates: route === 'none' ? s.candidates : undefined,
-    });
-  }
-}
-function logDraft(reads: Reads, advice: Advice, isNew: boolean, startedAt: number): void {
-  const { call, line } = advice;
-  const now = Date.now();
-  const bonus = (p: Call['plates'][number]): { net: number; rows: string[] } | null =>
-    p.bonus === null ? null : { net: p.bonus, rows: p.rows.filter((x) => /^(Bonus|Uses up|Second bonus|Build fit)/.test(x)) };
-  say('draft', {
-    draft: state.draft.n,
-    redraw: isNew ? undefined : true,
-    ...reads,
-    call: call ? call.call : `none (${line})`,
-    note: call && line ? line : undefined,
-    scores: call ? call.plates.map((p) => (p.score === null ? null : Math.round(p.score * 100) / 100)) : [],
-    grades: call ? call.plates.map((p) => p.ruleGrade) : [],
-    ...draftLog(call),
-    bonus: call && call.plates.some((p) => p.bonus !== null) ? call.plates.map(bonus) : undefined,
-    ms: now - seen.keyAt,
-    revealMs: seen.revealAt ? now - seen.revealAt : null,
-    landed: seen.revealOn.map((r) => (r ? now - r : null)),
-    engineMs: now - startedAt,
-  });
-}
-
 function warm(hero: number): void {
   seen.warmHero = hero;
   const input = inputFor(data, hero);
@@ -167,6 +61,8 @@ function newSet(cards: Panel[], key: string): void {
   seen.keyTicks = 0;
   seen.revealOn = [0, 0, 0];
   seen.sawAway = false;
+  forgetPanels();
+  endJob();
   hideCall();
   cards.forEach((c, i) => (seen.stale[i] = has(c, 'selected') || has(c, 'dismiss')));
 }
@@ -218,22 +114,10 @@ function watchPicks({ cards, names, key, roundLabel }: SetRead): void {
   if (gone && key) seen.spentKey = key;
 }
 
-interface Advice {
-  call: Call | null;
-  line: string;
-}
 type OwnedSlot = SlotName & { id: number };
-function adviceFor(hero: number, reads: Reads, named: SlotName[]): Advice {
-  if (!hero) return { call: null, line: 'Hero not read' };
-  const input = inputFor(data, hero);
-  if (!input) return { call: null, line: 'No Street Brawl data for this hero' };
-  try {
-    const call = callFor(input, gradesOf(tierData(data), input.items), reads, { model: data.model, ...tables });
-    return { call, line: unnamedLine(named) };
-  } catch (e) {
-    fail('engine', e);
-    return { call: null, line: 'Advice failed. See console.log' };
-  }
+function endJob(): void {
+  cancelJob();
+  seen.pending = null;
 }
 function readsOf({ cards, names, key, roundLabel, hero }: SetRead, owned: OwnedSlot[]): Reads {
   return {
@@ -267,32 +151,62 @@ function logBonusOwned(owned: number[], isNew: boolean): void {
   seen.unreadBonus = null;
   say('bonusowned', { draft: was.draft, slot: was.slot, name: gained.join(', ') });
 }
+interface Asked {
+  set: SetRead;
+  sig: string;
+  revealed: boolean[];
+  reads: Reads;
+  isNew: boolean;
+  startedAt: number;
+  jobAt: number;
+}
+function showAdvice(asked: Asked, advice: Advice, ran: Ran): void {
+  const d = state.draft;
+  const { set, reads, isNew } = asked;
+  const { cards, names, key, hero } = set;
+  const { call } = advice;
+  const backAt = Date.now();
+  seen.pending = null;
+  const imbue = cards.map((_, i) => (call && call.plates[i] ? imbueFor(hero, names[i]) : null));
+  d.shown = { key, sig: asked.sig, call, line: advice.line, n: d.n, revealed: asked.revealed, owned: reads.owned };
+  drawPlates(cards);
+  if (isNew) d.plateLogAt = Date.now() + 300;
+  logDraft(reads, advice, isNew, { ...ran, startedAt: asked.startedAt, idleMs: backAt - asked.jobAt - ran.workMs });
+  if (call && call.reroll) say('reroll', { draft: d.n, plate: has(ui.rerollSlot, 'SbhOn') });
+  if (!isNew) return;
+  imbue.forEach((im, i) => im && say('imbue', { draft: d.n, slot: i + 1, item: im.item, bar: im.bar, ability: im.ability, picker: false }));
+  if (hero) state.pips.due = { hero, round: reads.round, n: d.n, at: Date.now() + 120 };
+}
 function advise(set: SetRead, sig: string, revealed: boolean[]): void {
   const d = state.draft;
-  const { cards, names, key, hero } = set;
+  const { key, hero } = set;
   const isNew = !d.shown || d.shown.key !== key;
+  const first = isNew && seen.pending?.key !== key;
   const startedAt = Date.now();
   const round = roundOf(set.roundLabel);
   const fresh = isNew && round === 1 && choiceOf(countText()) === 1;
-  if (isNew) d.n++;
-  if (fresh) matchStart();
+  if (first) d.n++;
+  if (fresh && first) matchStart();
+  forgetPanels();
+  seen.pending = { key, sig };
   const named = nameSlots(data.classes, nameOf, seen.slots, fresh ? [] : storedNames(ATTR.names), fresh ? [] : storedNames(ATTR.picks));
   logSlots(named);
   const owned = named.filter((s): s is OwnedSlot => s.id !== null);
   const reads = readsOf(set, owned);
   logBonusOwned(reads.owned, isNew);
-  const advice = adviceFor(hero, reads, named);
-  const { call } = advice;
-  if (isNew) logResume(round, owned.length, named.length);
-  const imbue = cards.map((_, i) => (call && call.plates[i] ? imbueFor(hero, names[i]) : null));
-  d.shown = { key, sig, call, line: advice.line, n: d.n, revealed, owned: reads.owned };
-  drawPlates(cards);
-  if (isNew) d.plateLogAt = Date.now() + 300;
-  logDraft(reads, advice, isNew, startedAt);
-  if (call && call.reroll) say('reroll', { draft: d.n, plate: has(ui.rerollSlot, 'SbhOn') });
-  if (!isNew) return;
-  imbue.forEach((im, i) => im && say('imbue', { draft: d.n, slot: i + 1, item: im.item, bar: im.bar, ability: im.ability, picker: false }));
-  if (hero) state.pips.due = { hero, round, n: d.n, at: Date.now() + 120 };
+  if (first) logResume(round, owned.length, named.length);
+  const asked: Asked = { set, sig, revealed, reads, isNew, startedAt, jobAt: Date.now() };
+  const none = (line: string): void => showAdvice(asked, { call: null, line }, { slices: 0, workMs: 0 });
+  const input = hero ? inputFor(data, hero) : null;
+  if (!input) return none(hero ? 'No Street Brawl data for this hero' : 'Hero not read');
+  runJob(
+    callSteps(input, gradesOf(tierData(data), input.items), reads, { model: data.model, ...tables }),
+    (call, ran) => showAdvice(asked, { call, line: unnamedLine(named) }, ran),
+    (e) => {
+      fail('engine', e);
+      none('Advice failed. See console.log');
+    },
+  );
 }
 function screenSig({ cards, key, roundLabel, hero }: SetRead): string {
   const enh = cards.map((c) => (has(c, 'isEnhanced') ? '+' : '-') + (has(c, 'hasBonus1') ? 'b' : '') + (has(c, 'hasBonus2') ? 'B' : '')).join('');
@@ -350,12 +264,12 @@ function showSet(set: SetRead): void {
   const sig = screenSig(set);
   askNext(set, revealed);
   const shown = d.shown;
+  if (seen.pending?.sig === sig && jobRunning()) return;
   if (!shown || shown.sig !== sig) return advise(set, sig, revealed);
   if (revealed.some((r, i) => r !== shown.revealed[i])) {
     shown.revealed = revealed;
     drawPlates(set.cards);
   }
-  layout(set.cards);
   pollHover();
   if (d.plateLogAt && Date.now() >= d.plateLogAt) logPlates(set.cards);
 }
@@ -366,7 +280,7 @@ export function step(): void {
   if (roundLabel !== state.tick.perfRound) logRound(roundLabel, hero);
   if (hero && hero !== seen.warmHero) warm(hero);
   const cards = cardPanels();
-  const names = cards.map((c) => text(find(c, 'ItemName')).trim());
+  const names = cardNames(cards);
   const key = cards.length === 3 && names.every(Boolean) ? names.join('|') : '';
   const open = visible(ctx) !== false && !has(ctx, 'NoDraftsAvailable');
   const set: SetRead = { cards, names, key, roundLabel, hero };
@@ -379,5 +293,6 @@ export function step(): void {
   watchPicks(set);
   if (open && key && key !== seen.spentKey) return showSet(set);
   if (state.ask.now) askEnd('closed');
+  endJob();
   hideCall();
 }

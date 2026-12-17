@@ -1,4 +1,4 @@
-import { attrOf, ctx, find, has, heroIdAttr, kids, localized, parentOf, setAttr, text } from './panels.ts';
+import { attrOf, ctx, ctxPanel, find, forgetPanels, has, heroIdAttr, keep, kids, localized, parentOf, setAttr, text } from './panels.ts';
 import type { Token } from '../core/sequence-model.ts';
 import { CLASS_NAMES } from './bundled-data.ts';
 import type { SlotRead } from '../core/slot-names.ts';
@@ -38,20 +38,26 @@ function hudPanel(id: string): Panel | null {
 export const hudAttr = (name: string): string => attrOf(hud(), name);
 export const setHudAttr = (name: string, value: string): void => setAttr(hud(), name, value);
 
-function heroIdOf(entry: Panel): number {
-  const badge = find(entry, 'HeroBadge');
+function badgeHero(badge: Panel | null): number {
   if (!badge) return 0;
   const v = heroIdAttr(badge);
   const n = typeof v === 'number' || typeof v === 'string' ? Number(v) : 0;
   return n > 0 ? n : 0;
 }
+const heroIdOf = (entry: Panel): number => badgeHero(find(entry, 'HeroBadge'));
 function players(teamId: string): Panel[] {
   const team = find(hudPanel('TopBar') || hud(), teamId);
   return team ? kids(find(team, 'PlayersContainer') || team) : [];
 }
+function localPlayer(): Panel | null {
+  for (const team of ['TeamFriendly', 'TeamEnemy']) for (const p of players(team)) if (has(p, 'LocalPlayer')) return p;
+  return null;
+}
 export function localHero(): number {
-  for (const team of ['TeamFriendly', 'TeamEnemy']) for (const p of players(team)) if (has(p, 'LocalPlayer')) return heroIdOf(p);
-  return 0;
+  const entry = keep('LocalPlayer', localPlayer);
+  const hero = entry ? badgeHero(keep('LocalBadge', () => find(entry, 'HeroBadge'))) : 0;
+  if (!hero) forgetPanels();
+  return hero;
 }
 export function enemyHeroes(): number[] {
   const friendly = players('TeamFriendly');
@@ -93,14 +99,14 @@ export const rerollsOf = (label: string, depleted: boolean): number | null => {
 };
 
 export function cardPanels(): Panel[] {
-  const box = find(ctx, 'OptionsContainer') || ctx;
   const out: Panel[] = [];
   for (let i = 1; i <= 3; i++) {
-    const c = find(box, `DraftOption${i}`);
+    const c = keep(`DraftOption${i}`, () => find(ctxPanel('OptionsContainer') || ctx, `DraftOption${i}`));
     if (c) out.push(c);
   }
   return out;
 }
+export const cardNames = (cards: Panel[]): string[] => cards.map((c, i) => text(keep(`ItemName${i}`, () => find(c, 'ItemName'))).trim());
 
 const slotCls: string[] = [];
 function classOf(i: number, box: Panel | null): string {

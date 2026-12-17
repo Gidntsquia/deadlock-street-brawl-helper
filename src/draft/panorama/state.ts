@@ -61,7 +61,7 @@ export const state = {
     round: '',
     slots: [] as (Panel | null)[],
     walked: false,
-    walk: { walked: 0, roots: 0, slots: 0, outside: 0, ms: 0 },
+    walk: { walked: 0, roots: 0, slots: 0, outside: 0, ms: 0, slices: 0 },
     last: null as PipState[] | null,
     sig: '',
     job: null as PipDraft | null,
@@ -72,7 +72,8 @@ export const state = {
   tick: {
     busy: false,
     wasHidden: false,
-    perf: { steps: 0, sum: 0, max: 0, slow: 0, hidden: 0, hiddenMs: 0, hiddenFrom: 0, hiddenWall: 0 },
+    openedBy: '',
+    perf: { steps: 0, sum: 0, max: 0, slow: 0, hidden: 0, hiddenMs: 0, hiddenFrom: 0, hiddenWall: 0, wait: 0 },
     perfRound: null as string | null,
   },
 };

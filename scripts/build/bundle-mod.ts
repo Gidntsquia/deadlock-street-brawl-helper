@@ -2,12 +2,13 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { build } from 'esbuild';
 import { APP, BUILD, ROOT, STAMP, VERSION } from '../paths.ts';
+import type { SlimData } from '../../src/draft/core/hero-input.ts';
 import { slimData } from './bundle-data.ts';
 
-export async function draftScript(minify: boolean): Promise<string> {
+export async function draftScript(minify: boolean, data: SlimData = slimData(), file = 'slim.json'): Promise<string> {
   mkdirSync(BUILD, { recursive: true });
-  const slim = join(BUILD, 'slim.json');
-  writeFileSync(slim, JSON.stringify(slimData()));
+  const slim = join(BUILD, file);
+  writeFileSync(slim, JSON.stringify(data));
   const out = await build({
     entryPoints: [join(ROOT, 'src', 'draft', 'main.ts')],
     bundle: true,

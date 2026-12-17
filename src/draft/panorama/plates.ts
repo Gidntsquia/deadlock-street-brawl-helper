@@ -98,7 +98,7 @@ function layReroll(btn: Box, o: { x: number; y: number }, call: Call | null): nu
   return btn.y + btn.h - o.y;
 }
 
-export function layout(cards: Panel[]): void {
+function layout(cards: Panel[]): void {
   const shown = state.draft.shown;
   if (!shown) return;
   const o = relPos(ui.root) ?? { x: 0, y: 0 };
@@ -210,6 +210,7 @@ export function logPlates(cards: Panel[]): void {
   state.draft.plateLogAt = 0;
   const shown = state.draft.shown;
   if (!shown) return;
+  layout(cards);
   say('plate', {
     draft: shown.n,
     cursor: cursor(),

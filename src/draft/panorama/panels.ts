@@ -45,6 +45,17 @@ export function visible(p: Panel | null | undefined): boolean | null {
 }
 export const idOf = (p: Panel): string => String(tryGet(() => p.id) ?? '');
 export const isValid = (p: Panel): boolean => tryGet(() => p.IsValid()) !== false;
+const keptPanels = new Map<string, Panel>();
+export function keep(name: string, look: () => Panel | null): Panel | null {
+  const was = keptPanels.get(name);
+  if (was && isValid(was)) return was;
+  const found = look();
+  if (found) keptPanels.set(name, found);
+  else keptPanels.delete(name);
+  return found;
+}
+export const forgetPanels = (): void => keptPanels.clear();
+export const ctxPanel = (id: string): Panel | null => keep(id, () => find(ctx, id));
 export const heroIdAttr = (p: Panel): unknown => tryGet(() => p.heroid);
 export const localized = (token: string, p: Panel): unknown => tryGet(() => $.Localize(token, p));
 export const attrOf = (p: Panel, name: string): string => String(tryGet(() => p.GetAttributeString(name, '')) ?? '');

@@ -3,15 +3,27 @@ import { say } from './log.ts';
 import { abilityToken } from '../core/sequence-model.ts';
 import { ctx, find, has, idOf, isValid, kids, parentOf } from './panels.ts';
 import type { PipState } from '../core/pip-plan.ts';
+import { type Job, jobOf, slice, type Steps } from '../core/slices.ts';
 import { state } from './state.ts';
+
+const WALK_STEP = 40;
 
 export function pipBought(box: Panel | null): boolean {
   if (!box) return false;
   if (has(box, 'hasAbilityUpgrade')) return true;
   return kids(box).some((k) => has(k, 'hasAbilityUpgrade'));
 }
+interface Found {
+  out: (Panel | null)[];
+  roots: number;
+  under: number;
+  outside: number;
+  walked: number;
+}
+let walk: Job<Found> | null = null;
 export function newMatchWalk(): void {
   state.pips.walked = false;
+  walk = null;
 }
 const hasPips = (p: Panel | null): boolean => !!find(p, 'AbilityUpgradePips');
 const isLive = (p: Panel | null): boolean => !!p && isValid(p) && hasPips(p);
@@ -20,7 +32,19 @@ function pushKids(stack: Panel[], p: Panel): void {
   const ks = kids(p);
   for (let k = ks.length - 1; k >= 0; k--) stack.push(ks[k]);
 }
-function walkHud(): { roots: Panel[]; stray: Panel[]; walked: number } {
+function* slotsUnder(root: Panel, out: (Panel | null)[]): Steps<number> {
+  const stack: Panel[] = [root];
+  let seen = 0;
+  while (stack.length && seen++ < 20000) {
+    const p = stack.pop() as Panel;
+    const m = /^slot_signature_([1-4])$/.exec(idOf(p));
+    if (!m) pushKids(stack, p);
+    else if (!out[Number(m[1]) - 1] && hasPips(p)) out[Number(m[1]) - 1] = p;
+    if (seen % WALK_STEP === 0) yield;
+  }
+  return seen;
+}
+function* walkSteps(): Steps<Found> {
   const roots: Panel[] = [];
   const stray: Panel[] = [];
   const all: Panel[] = [hud()];
@@ -33,46 +57,48 @@ function walkHud(): { roots: Panel[]; stray: Panel[]; walked: number } {
     else if (/^slot_signature_[1-4]$/.test(id)) {
       if (hasPips(p)) stray.push(p);
     } else pushKids(all, p);
+    if (walked % WALK_STEP === 0) yield;
   }
-  return { roots, stray, walked };
+  const out: (Panel | null)[] = [null, null, null, null];
+  for (const root of roots) walked += yield* slotsUnder(root, out);
+  const under = out.filter(Boolean).length;
+  if (!under) for (const s of stray) out[Number(idOf(s).slice(-1)) - 1] ??= s;
+  return { out, roots: roots.length, under, outside: stray.length, walked };
 }
-function slotsUnder(root: Panel, out: (Panel | null)[]): number {
-  const stack: Panel[] = [root];
-  let seen = 0;
-  while (stack.length && seen++ < 20000) {
-    const p = stack.pop() as Panel;
-    const m = /^slot_signature_([1-4])$/.exec(idOf(p));
-    if (!m) pushKids(stack, p);
-    else if (!out[Number(m[1]) - 1] && hasPips(p)) out[Number(m[1]) - 1] = p;
-  }
-  return seen;
+const slotsLive = (): boolean => state.pips.slots.length === 4 && state.pips.slots.every(isLive);
+function walkSlice(): (Panel | null)[] | null {
+  const p = state.pips;
+  walk ??= jobOf(walkSteps(), Date.now());
+  const result = slice(walk, Date.now);
+  if (!result.done) return null;
+  const { out, roots, under, outside, walked } = result.value;
+  p.walk = { walked, roots, slots: under, outside, ms: walk.workMs, slices: walk.slices };
+  p.walked = true;
+  walk = null;
+  if (out.every(Boolean)) p.slots = out;
+  return out;
 }
+export const walkPending = (): boolean => !state.pips.walked && !slotsLive() && !walkSlice();
 export function pipSlots(): (Panel | null)[] {
   const t0 = Date.now();
   const p = state.pips;
-  if (p.slots.length === 4 && p.slots.every(isLive)) {
-    p.walk = { walked: 0, roots: 0, slots: 4, outside: 0, ms: Date.now() - t0 };
+  if (slotsLive()) {
+    p.walk = { walked: 0, roots: 0, slots: 4, outside: 0, ms: Date.now() - t0, slices: 0 };
     return p.slots;
   }
-  const out: (Panel | null)[] = [null, null, null, null];
   if (p.walked) {
-    p.walk = { walked: 0, roots: 0, slots: 0, outside: 0, ms: Date.now() - t0 };
+    p.walk = { walked: 0, roots: 0, slots: 0, outside: 0, ms: Date.now() - t0, slices: 0 };
     const again = p.slots.map((s, i) => {
       const up = s ? parentOf(s) : null;
       return up ? find(up, `slot_signature_${i + 1}`) : null;
     });
     if (again.length === 4 && again.every(hasPips)) p.slots = again;
-    return p.slots.length === 4 ? p.slots : out;
+    return p.slots.length === 4 ? p.slots : [null, null, null, null];
   }
-  p.walked = true;
-  const { roots, stray, walked } = walkHud();
-  let seen = walked;
-  for (const root of roots) seen += slotsUnder(root, out);
-  const under = out.filter(Boolean).length;
-  if (!under) for (const s of stray) out[Number(idOf(s).slice(-1)) - 1] ??= s;
-  p.walk = { walked: seen, roots: roots.length, slots: under, outside: stray.length, ms: Date.now() - t0 };
-  if (out.every(Boolean)) p.slots = out;
-  return out;
+  for (;;) {
+    const out = walkSlice();
+    if (out) return out;
+  }
 }
 export function pipStates(slots: (Panel | null)[]): PipState[] | null {
   const out: PipState[] = [];

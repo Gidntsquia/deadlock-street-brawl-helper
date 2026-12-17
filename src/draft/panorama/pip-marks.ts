@@ -3,7 +3,7 @@ import { seqOf } from './hud.ts';
 import { abilityToken, modelHasAbilities, nextChances, type Token } from '../core/sequence-model.ts';
 import { fail, say } from './log.ts';
 import { absPos, find, has, kids, place, round1, setClass, setStyle, setText, styleOf, uiScale, visible } from './panels.ts';
-import { costLabel, pipBought, pipSlots, pipSig, pipStates, readPips } from './pip-read.ts';
+import { costLabel, pipBought, pipSlots, pipSig, pipStates, readPips, walkPending } from './pip-read.ts';
 import { orderPlan, PILL_COST, type PipPlan, pipPlan, type PipState } from '../core/pip-plan.ts';
 import { lostPanels, ui } from './plates.ts';
 import { data } from './bundled-data.ts';
@@ -200,7 +200,8 @@ function markPips(job: PipDraft, cause: MarkCause): void {
     outlined: done.flatMap((x) => (x.mark ? [{ pip: x.pip, how: x.mark.how }] : [])),
     bought: done.filter((x) => x.bought).map((x) => x.pip),
     missing: missing.map((x) => ({ pip: x.pip, why: x.missing })),
-    walk: p.walk,
+    walk: { walked: p.walk.walked, roots: p.walk.roots, slots: p.walk.slots, outside: p.walk.outside, ms: p.walk.ms },
+    slices: p.walk.slices,
     where: p.marks.map(whereOf),
     refused: refused.length ? refused.filter((k, i) => refused.indexOf(k) === i) : undefined,
     diag: missing.length ? missing.map((x) => x.diag) : undefined,
@@ -248,7 +249,7 @@ export function watchPips(roundLabel: string): void {
     p.due = null;
     p.job = null;
   }
-  if (p.due && Date.now() >= p.due.at) {
+  if (p.due && Date.now() >= p.due.at && !walkPending()) {
     const d = p.due;
     p.due = null;
     markPips(d, { kind: 'draft' });
