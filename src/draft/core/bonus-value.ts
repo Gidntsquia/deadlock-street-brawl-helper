@@ -77,13 +77,58 @@ export function bonusFromTip(items: AnyItem[], cards: string[], owned: number[],
   return it.name;
 }
 
-export function bonusTarget(cards: { bonus: number[]; got: string[]; tries: number[] }[], maxTries: number): { slot: number; n: number; idx: number } | null {
+export const ASK = { waitMs: 400, gapMs: 60, tries: 6 };
+
+export interface AskCard {
+  bonus: number[];
+  got: string[];
+  tries: number[];
+  refunds: number[];
+  revealed: boolean;
+}
+export interface AskTarget {
+  slot: number;
+  n: number;
+  idx: number;
+}
+export interface AskSet {
+  names: string[];
+  owned: number[];
+  cards: AskCard[];
+  restMs: number;
+}
+export interface Asking {
+  sent: boolean;
+  tipBefore: string;
+  ms: number;
+}
+export type AskMove =
+  { do: 'wait' } | { do: 'start'; target: AskTarget } | { do: 'send' } | { do: 'read'; name: string } | { do: 'fail'; why: string; refund: boolean };
+
+export function bonusTarget(cards: AskCard[]): AskTarget | null {
   for (let i = 0; i < cards.length; i++) {
     const c = cards[i];
+    if (!c.revealed) continue;
     for (let idx = 0; idx < c.bonus.length; idx++) {
       const n = c.bonus[idx];
-      if (!c.got[idx] && (c.tries[n - 1] ?? 0) < maxTries) return { slot: i + 1, n, idx };
+      if (!c.got[idx] && c.tries[n - 1] < ASK.tries && c.refunds[n - 1] < ASK.tries) return { slot: i + 1, n, idx };
     }
   }
   return null;
+}
+
+// The whole rule of an ask. The player's own tooltip never blocks one: a name counts only when it
+// arrives after the mouseover and is not the name that was already showing.
+export function bonusAsk(items: AnyItem[], set: AskSet, asking: Asking | null, tip: string): AskMove {
+  if (!asking) {
+    const target = set.restMs > 0 ? null : bonusTarget(set.cards);
+    return target ? { do: 'start', target } : { do: 'wait' };
+  }
+  if (!asking.sent) return { do: 'send' };
+  const changed = tip !== asking.tipBefore;
+  const name = changed ? bonusFromTip(items, set.names, set.owned, tip) : '';
+  if (name) return { do: 'read', name };
+  const ofSet = set.names.indexOf(tip) >= 0;
+  if (asking.ms < ASK.waitMs && !(changed && ofSet)) return { do: 'wait' };
+  return { do: 'fail', why: tip ? `tooltip named ${tip}` : 'no tooltip', refund: ofSet };
 }

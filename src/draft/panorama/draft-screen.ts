@@ -57,6 +57,7 @@ const seen = {
   slotsAt: 0,
   cardState: ['', '', ''],
   cardLines: 0,
+  unreadBonus: null as { draft: number; slot: number; picked: number; owned: number[] } | null,
 };
 
 const countText = (): string => text(find(ctx, 'CountLabel'));
@@ -189,6 +190,9 @@ function keepPick(card: Panel, slot: number, name: string, key: string, rt: stri
   if (name && picks.indexOf(name) < 0) setHudAttr(ATTR.picks, [...picks, name].slice(-60).join('|'));
   const it = name ? itemByName(items, name) : null;
   if (it) pushSeq(it.id);
+  const bonus = bonusRead(card, key, slot)?.map((b) => b.name);
+  const shown = state.draft.shown;
+  if (it && shown && bonus && bonus.some((b) => !b)) seen.unreadBonus = { draft: state.draft.n, slot, picked: it.id, owned: shown.owned };
   say('pick', {
     draft: state.draft.n,
     name,
@@ -196,7 +200,7 @@ function keepPick(card: Panel, slot: number, name: string, key: string, rt: stri
     enhanced: has(card, 'isEnhanced'),
     round: roundOf(rt),
     choice: choiceOf(countText()),
-    bonus: bonusRead(card, key, slot)?.map((b) => b.name),
+    bonus,
   });
 }
 function watchPicks({ cards, names, key, rt }: SetRead): void {
@@ -254,6 +258,14 @@ function logResume(round: number, named: number, slots: number): void {
   seen.resumeChecked = true;
   if (round > 1) say('resume', { round, named, slots, saved: storedNames(ATTR.names).length });
 }
+function logBonusOwned(owned: number[], isNew: boolean): void {
+  const was = seen.unreadBonus;
+  if (!was || was.draft >= state.draft.n) return;
+  const gained = owned.filter((id) => id !== was.picked && was.owned.indexOf(id) < 0).map(nameOf);
+  if (!gained.length && !(isNew && state.draft.n > was.draft + 1)) return;
+  seen.unreadBonus = null;
+  say('bonusowned', { draft: was.draft, slot: was.slot, name: gained.join(', ') });
+}
 function advise(set: SetRead, sig: string, revealed: boolean[]): void {
   const d = state.draft;
   const { cards, names, key, hero } = set;
@@ -267,6 +279,7 @@ function advise(set: SetRead, sig: string, revealed: boolean[]): void {
   logSlots(named);
   const owned = named.filter((s) => s.id !== null);
   const reads = readsOf(set, owned);
+  logBonusOwned(reads.owned, isNew);
   const advice = adviceFor(hero, reads, named);
   const { call } = advice;
   if (isNew) logResume(round, owned.length, named.length);

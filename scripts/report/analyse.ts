@@ -61,6 +61,7 @@ export const DIAG_KINDS = [
   'bonussweepstart',
   'bonusask',
   'bonusaskstart',
+  'bonusowned',
 ];
 
 const sameScores = (a: (number | null)[], b: (number | null)[]): boolean =>

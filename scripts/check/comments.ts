@@ -45,9 +45,26 @@ function pythonComments(text: string): Span[] {
   return out;
 }
 
-export function commentsOf(text: string, file: string): Span[] {
+function commentsOf(text: string, file: string): Span[] {
   if (/\.(ts|js)$/.test(file)) return scriptComments(text, file);
   if (file.endsWith('.css')) return cssComments(text);
   if (file.endsWith('.py')) return pythonComments(text);
   return [];
+}
+
+const MAX_BLOCKS = 1;
+const MAX_LINES = 2;
+export const LIMIT = `${MAX_BLOCKS} comment a file, ${MAX_LINES} lines`;
+
+export function overLimit(text: string, file: string): string[] {
+  const lineOf = (pos: number): number => text.slice(0, pos).split('\n').length;
+  const blocks: { line: number; last: number }[] = [];
+  for (const c of commentsOf(text, file)) {
+    const first = lineOf(c.pos);
+    const open = blocks[blocks.length - 1];
+    if (open && first <= open.last + 1) open.last = lineOf(c.end);
+    else blocks.push({ line: first, last: lineOf(c.end) });
+  }
+  const long = blocks.filter((b) => b.last - b.line >= MAX_LINES).map((b) => `${file}:${b.line} a comment of ${b.last - b.line + 1} lines`);
+  return blocks.length > MAX_BLOCKS ? [...long, `${file}: ${blocks.length} comments`] : long;
 }

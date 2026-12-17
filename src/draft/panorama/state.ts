@@ -33,6 +33,7 @@ interface Ask {
   img: Panel;
   at: number;
   sent: boolean;
+  tipBefore: string;
 }
 export interface PipDraft {
   hero: number;

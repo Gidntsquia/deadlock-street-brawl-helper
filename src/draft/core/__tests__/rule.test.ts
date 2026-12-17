@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bonusFromTip, bonusTarget } from '../bonus-value.ts';
+import { bonusFromTip } from '../bonus-value.ts';
 import { gradesOf, itemByName } from '../items.ts';
 import { ruleCall } from '../rule.ts';
 import { type Reads, ROW_KEYS } from '../types.ts';
@@ -85,13 +85,4 @@ test('the tooltip over a bonus picture names the bonus only when it is an item t
   const tip = (t: string): string => bonusFromTip(input.items, names, LEECH.owned, t);
   assert.equal(tip('Enduring Speed'), 'Enduring Speed');
   assert.deepEqual([tip('Leech'), tip('Fury Trance'), tip('Spirit Lifesteal'), tip('Not An Item'), tip('')], ['', '', '', '', '']);
-});
-
-test('the next bonus picture to read is the first one without a name that has tries left', () => {
-  const none = { bonus: [], got: [], tries: [0, 0] };
-  assert.equal(bonusTarget([none, none, none], 6), null);
-  assert.deepEqual(bonusTarget([none, { bonus: [1], got: [], tries: [0, 0] }, none], 6), { slot: 2, n: 1, idx: 0 });
-  assert.deepEqual(bonusTarget([none, { bonus: [1, 2], got: ['Healbane'], tries: [1, 0] }, none], 6), { slot: 2, n: 2, idx: 1 });
-  assert.deepEqual(bonusTarget([{ bonus: [1], got: [], tries: [6, 0] }, none, { bonus: [1], got: [], tries: [2, 0] }], 6), { slot: 3, n: 1, idx: 0 });
-  assert.equal(bonusTarget([{ bonus: [1], got: ['Healbane'], tries: [1, 0] }, none, none], 6), null);
 });

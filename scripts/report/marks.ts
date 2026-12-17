@@ -36,7 +36,7 @@ const clock = (at: string): number | null => {
 };
 
 export interface MarkExtras {
-  bonus: { draft: number; slot: number; n: number; name: string }[];
+  bonus: { draft: number; slot: number; n: number; name: string; ownedAfter?: string }[];
   marked: number;
   buyable: number;
   buyableBy: string;
@@ -123,7 +123,9 @@ export function markExtras(lines: Line[]): MarkExtras {
     }
     if (!v) continue;
     if (l.kind === 'draft' && Array.isArray(v.cards)) readBonus(out, v);
-    else if (l.kind === 'pips' && Array.isArray(v.where) && Array.isArray(v.want) && !v.retry && !t.counted.has(v.draft)) readPips(out, v, v.where, t);
+    else if (l.kind === 'bonusowned') {
+      for (const row of out.bonus) if (row.draft === v.draft && row.slot === v.slot && row.name === 'not read') row.ownedAfter = v.name;
+    } else if (l.kind === 'pips' && Array.isArray(v.where) && Array.isArray(v.want) && !v.retry && !t.counted.has(v.draft)) readPips(out, v, v.where, t);
     else if (l.kind === 'ability') {
       out.bought++;
       if (v.marked) out.boughtMarked++;

@@ -222,8 +222,8 @@ function replayMd(as: Replay, logsDir: string): string[] {
 function marksMd(a: Analysis): string[] {
   const out = ['## Marks and bonus reads', '', `Log written by: ${a.version || 'unknown'}`, '', ...markExtraLines(a.extra).map((l) => `- ${l}`), ''];
   if (a.extra.bonus.length) {
-    out.push('| draft | card | bonus | item read |', '| --- | --- | --- | --- |');
-    for (const b of a.extra.bonus) out.push(`| ${b.draft} | ${b.slot} | ${b.n} | ${cell(b.name)} |`);
+    out.push('| draft | card | bonus | item read | owned after the pick |', '| --- | --- | --- | --- | --- |');
+    for (const b of a.extra.bonus) out.push(`| ${b.draft} | ${b.slot} | ${b.n} | ${cell(b.name)} | ${cell(b.ownedAfter ?? '')} |`);
     out.push('');
   }
   out.push(...modelLines().map((l) => `- ${l}`), '');
