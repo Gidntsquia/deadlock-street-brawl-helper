@@ -182,8 +182,8 @@ function abilityReplay(lines: Line[], hero: number, orders: Orders, heroName: (i
 
 function main(): void {
   const log = process.argv[2];
-  if (!log) throw new Error('usage: npx tsx scripts/boxes-page.ts <saved log> [out dir] [heroes]');
-  const dir = process.argv[3] ?? join(ROOT, 'report', 'boxes-0514');
+  if (!log) throw new Error('usage: npx tsx scripts/report/boxes-page.ts <saved log> [out dir] [heroes]');
+  const dir = process.argv[3] ?? join(ROOT, 'report', 'boxes');
   const heroes = (process.argv[4] ?? 'Solomon,Infernus,Shiv,Kelvin').split(',');
   mkdirSync(dir, { recursive: true });
   const full = fullData();

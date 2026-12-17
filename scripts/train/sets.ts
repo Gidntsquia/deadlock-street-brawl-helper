@@ -109,8 +109,6 @@ export function splitAt(ids: number[], first = FIRST_TEST): { fit: Set<number>; 
   return { fit: new Set(ids.filter((m) => m < first)), test: new Set(ids.filter((m) => m >= first)) };
 }
 
-export const cardKey = (c: { id: number; enhanced: boolean }): string => `${c.id}:${c.enhanced ? 1 : 0}`;
-
 export function rng(seed: number): () => number {
   let s = seed >>> 0;
   return () => {
@@ -123,7 +121,6 @@ export function rng(seed: number): () => number {
 }
 
 export type Scorer = (reads: Reads) => Ruled | null;
-export const proofKey = (r: SetRow): string => `${r.m}:${r.p}:${r.round}:${r.choice}:${r.cards.map((c) => c.id).join(',')}:${r.kept}`;
 
 export function readsOf(r: SetRow, g: GameFacts): Reads | null {
   const bonusOf = (id: number | undefined): { bonus?: BonusRead[] } => {
@@ -196,7 +193,7 @@ export function gameFactsOf(full: FullData): GameFacts & ShopFacts {
   };
 }
 
-export const NEW = join(ROOT, 'build', 'train', 'drafts-new.jsonl.gz');
+const NEW = join(ROOT, 'build', 'train', 'drafts-new.jsonl.gz');
 export const PATCH = Date.UTC(2026, 10, 30, 15, 23) / 1000;
 export interface Windows {
   fit: DraftMatch[];
@@ -204,7 +201,7 @@ export interface Windows {
   fresh: DraftMatch[];
   newTest: DraftMatch[];
 }
-export const fitOf = (old: DraftMatch[]): DraftMatch[] => old.filter((d) => d.m < FIRST_TEST && d.t >= PATCH);
+const fitOf = (old: DraftMatch[]): DraftMatch[] => old.filter((d) => d.m < FIRST_TEST && d.t >= PATCH);
 export function windowsOf(old: DraftMatch[], fresh: DraftMatch[], late: DraftMatch[]): Windows {
   const held = new Set([...old, ...fresh].map((d) => d.m));
   return {

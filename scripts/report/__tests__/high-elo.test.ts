@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import type { Call, Plate, Reads } from '../../../src/draft/core/types.ts';
-import { MAX_HIGH_ELO_SCREENS, highEloScreens, screensMd, tiedNames, PLAN_DRAFTS } from '../high-elo.ts';
+import { MAX_HIGH_ELO_SCREENS, highEloScreens, screensMd, tiedNames } from '../high-elo.ts';
 import type { Choice, Replay } from '../choices.ts';
 import type { Yardstick } from '../../train/yardstick-full.ts';
 
@@ -31,14 +31,14 @@ const reads = (cards: string[]): Reads => ({
 });
 const saved: Choice[] = [
   {
-    log: PLAN_DRAFTS.log,
+    log: 'console-a.log',
     version: '0.5.8',
     at: '',
     draft: 1,
     reads: reads(['Extra Spirit', 'Mystic Expansion', 'Mystic Burst']),
     did: 'take Mystic Expansion',
   },
-  { log: PLAN_DRAFTS.log, version: '0.5.8', at: '', draft: 8, reads: reads(['Spirit Snatch', 'Greater Expansion', 'Spirit Burn']), did: 'take Spirit Burn' },
+  { log: 'console-a.log', version: '0.5.8', at: '', draft: 8, reads: reads(['Spirit Snatch', 'Greater Expansion', 'Spirit Burn']), did: 'take Spirit Burn' },
   { log: 'console-x.log', version: '0.5.7', at: '', draft: 2, reads: reads(['Spirit Snatch', 'Mystic Burst', 'Spirit Burn']), did: 're-roll' },
 ];
 const callOf = (r: Reads, scores: number[]): Call => {

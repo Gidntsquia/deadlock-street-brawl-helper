@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DraftMatch } from '../replays/read-match.ts';
-import { type MarginBin, sharesUnder, tieMarginOf } from '../fit-tables.ts';
+import { clusterRate, type MarginBin, sharesUnder, tieMarginOf } from '../fit-tables.ts';
 import { markWindow, metaPickOf } from '../qualifying-players.ts';
 import { FIRST_TEST, PATCH, windowsOf } from '../sets.ts';
 
@@ -76,4 +76,13 @@ test('the tie margin: the widest margin bin whose top card is kept within 2 SE o
   assert.equal(tieMarginOf([bin(0.1, 400, 240), bin(0.2, 400, 200)]), 0.2);
   assert.equal(tieMarginOf([bin(0.1, 0, 0), bin(0.2, 100, 52)]), 0.2);
   assert.equal(tieMarginOf([0.1, 0.2, 0.3, 0.4, 0.5].map((u) => bin(u, 100, 52))), 0.5);
+});
+
+test('a rate over sets with its match-cluster SE: no spread when every match has the same share', () => {
+  const same = clusterRate([1, 2, 3, 4].flatMap((m) => [1, 0].map((v) => ({ m, v }))));
+  assert.deepEqual([same.value, same.se, same.sets, same.matches], [50, 0, 8, 4]);
+  const spread = clusterRate([1, 2, 3, 4].flatMap((m) => [m % 2, m % 2].map((v) => ({ m, v }))));
+  assert.equal(spread.value, 50);
+  assert.ok(spread.se > 10);
+  assert.deepEqual(clusterRate([]), { value: 0, se: 0, sets: 0, matches: 0 });
 });

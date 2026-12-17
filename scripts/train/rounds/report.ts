@@ -3,19 +3,23 @@ import { join } from 'node:path';
 import type { PackedWin } from '../../../src/draft/core/win-table.ts';
 import { fullData, WIN_TABLE } from '../../build/bundle-data.ts';
 import { ROOT, etStamp } from '../../paths.ts';
-import { differing, differingLines } from '../../report/differing.ts';
 import { replayCall } from '../../report/replay.ts';
 import { gameFactsOf, readWindows as readDraftWindows, readsOf, rng, rowsOf } from '../sets.ts';
 import { axesOf, readWindows } from './data.ts';
 import { draftMatchIds, optsOf, readVector, STATE, vectorOf, type FitState, type WinFacts } from './fit.ts';
 import { layoutOf, scoreOf } from './model.ts';
 import { calibration, meanLoss, pairedGap, slopeOf, type Bin, type Gap } from './stats.ts';
-import { table } from '../proof-text.ts';
 
 const OUT = join(ROOT, 'report', 'win-model.md');
 const RESAMPLES = 400;
 const MIN_OFFERS = 30;
 const COIN = Math.log(2);
+const table = (head: string[], rows: (string | number)[][]): string[] => [
+  `| ${head.join(' | ')} |`,
+  `| ${head.map(() => '---').join(' | ')} |`,
+  ...rows.map((r) => `| ${r.join(' | ')} |`),
+  '',
+];
 
 interface Held {
   full: number;
@@ -189,7 +193,6 @@ async function main(): Promise<void> {
   const state = JSON.parse(readFileSync(STATE, 'utf8')) as FitState;
   const held = await heldOut(state);
   const slope = offerSlope();
-  const diff = differing();
   const text = [
     '# The win model',
     '',
@@ -197,17 +200,15 @@ async function main(): Promise<void> {
     '',
     `- Held-out log-loss ${f5(held.full)} a round, hero-only model ${f5(held.heroOnly)}.`,
     `- Slope of the win gap on predicted gain on the replay drafts: ${slope.slope.toFixed(3)} (SE ${slope.se.toFixed(3)}).`,
-    `- Logged drafts whose call differs from ${diff.code}: ${diff.rows.length} of ${diff.drafts}.`,
     '',
     ...modelLines(file.facts, file.table, readFileSync(WIN_TABLE).length),
     ...heldLines(held),
     ...slopeLines(slope),
-    ...differingLines(diff),
   ].join('\n');
   mkdirSync(join(ROOT, 'report'), { recursive: true });
   writeFileSync(OUT, text);
   console.log(
-    `${OUT} written: Held-out log-loss ${f5(held.full)} against ${f5(held.heroOnly)} hero-only; slope ${slope.slope.toFixed(3)} (SE ${slope.se.toFixed(3)}); ${diff.rows.length} of ${diff.drafts} logged drafts differ`,
+    `${OUT} written: Held-out log-loss ${f5(held.full)} against ${f5(held.heroOnly)} hero-only; slope ${slope.slope.toFixed(3)} (SE ${slope.se.toFixed(3)})`,
   );
 }
 main().catch((e: unknown) => {

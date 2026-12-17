@@ -8,9 +8,8 @@ import { replayGap } from '../report/replay.ts';
 import { infoOf, MAX_ITER, tiedTop } from './fit.ts';
 import { fitX, holdOut, type XModel } from './fit-pairs.ts';
 import { fitSetOf, MOD_INPUTS, type XSet } from './fit-sets.ts';
-import { clusterRate } from './loop-stats.ts';
 import type { DraftMatch } from './replays/read-match.ts';
-import { gameFactsOf, type GameFacts, readsOf, readWindows, rowsOf, type SetRow } from './sets.ts';
+import { gameFactsOf, type GameFacts, readsOf, readWindows, rng, rowsOf, type SetRow } from './sets.ts';
 import { fromWorkers, runScript, servePart, workerCount } from './workers.ts';
 
 const L2 = 16;
@@ -19,6 +18,41 @@ const KEEP_ROUNDS = 5;
 const LAST_SET = 3;
 export const TIE_GRID = [0.1, 0.2, 0.3, 0.4, 0.5];
 const TIE_SES = 2;
+const RESAMPLES = 200;
+const RESAMPLE_SEED = 1;
+
+interface Rate {
+  value: number;
+  se: number;
+  sets: number;
+  matches: number;
+}
+export function clusterRate(items: { m: number; v: number }[]): Rate {
+  const by = new Map<number, { sum: number; n: number }>();
+  for (const x of items) {
+    const g = by.get(x.m) ?? { sum: 0, n: 0 };
+    g.sum += x.v;
+    g.n++;
+    by.set(x.m, g);
+  }
+  const groups = [...by].sort((a, b) => a[0] - b[0]).map(([, g]) => g);
+  const draw = rng(RESAMPLE_SEED);
+  const means: number[] = [];
+  for (let k = 0; k < RESAMPLES && groups.length; k++) {
+    let sum = 0;
+    let n = 0;
+    for (let i = 0; i < groups.length; i++) {
+      const g = groups[Math.floor(draw() * groups.length)];
+      sum += g.sum;
+      n += g.n;
+    }
+    means.push((100 * sum) / n);
+  }
+  const mean = means.reduce((a, b) => a + b, 0) / Math.max(1, means.length);
+  const se = means.length > 1 ? Math.sqrt(means.reduce((a, b) => a + (b - mean) ** 2, 0) / (means.length - 1)) : 0;
+  const total = items.reduce((a, x) => a + x.v, 0);
+  return { value: items.length ? (100 * total) / items.length : 0, se, sets: items.length, matches: groups.length };
+}
 
 export interface MarginBin {
   under: number;

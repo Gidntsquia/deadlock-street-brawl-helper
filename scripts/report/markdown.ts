@@ -1,14 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Analysis, DIAG_KINDS } from './analyse.ts';
-import { asPlayed, asPlayedMd, choicesOf, draftMd, oldCalls, savedChoices, withNamedLog, type OldCalls, type Replay } from './choices.ts';
-import { MAX_HIGH_ELO_SCREENS, PLAN_DRAFTS, highEloScreens, screensMd, type AbilityOrdersFile, type Screen } from './high-elo.ts';
+import { savedChoices, type Replay } from './choices.ts';
+import { MAX_HIGH_ELO_SCREENS, highEloScreens, screensMd, type AbilityOrdersFile, type Screen } from './high-elo.ts';
 import { fullDataOnce, replayCall } from './replay.ts';
 import { parseLog } from './log.ts';
-import { gapMd, infernusTable, markExtraLines, modelLines } from './marks.ts';
+import { gapMd, markExtraLines, modelLines } from './marks.ts';
 import { ROOT, VERSION, etStamp } from '../paths.ts';
 import { readYardstick } from '../train/yardstick-full.ts';
-import { differing, differingLines } from './differing.ts';
 
 export const NO_LINES = 'No mod lines in console.log';
 export const MAX_SCREENS = 10;
@@ -20,9 +19,6 @@ const nums = (xs: (number | null)[]): string => (xs.length ? xs.map((x) => (x ==
 const pct = (wins: number, matches: number): string => (matches ? `${((100 * wins) / matches).toFixed(1)} percent` : 'no');
 const cell = (s: string): string => s.replace(/\|/g, '/').replace(/\n/g, ' ');
 const logsDirOf = (): string => process.env.SBH_LOGS ?? join(ROOT, 'logs');
-
-const WITCHMAIL_DRAFT = { log: 'console-2026-12-08-2328.log', draft: 16 };
-const PRISM_DRAFT = { log: 'console-2026-12-08-2328.log', draft: 15 };
 
 function plateDelay(a: Analysis): string {
   const ms = a.drafts.filter((d) => !d.redraw && d.revealMs !== null).map((d) => d.revealMs as number);
@@ -197,15 +193,10 @@ function pipVerdict(a: Analysis): string {
 
 export function highElo(as: Replay = replayCall, logsDir = logsDirOf()): { screens: Screen[]; date: string } {
   const saved = savedChoices(logsDir, parseLog);
-  const planLog = join(ROOT, 'plans', PLAN_DRAFTS.log);
-  const withPlan =
-    saved.some((c) => c.log === PLAN_DRAFTS.log) || !existsSync(planLog)
-      ? saved
-      : withNamedLog(saved, choicesOf(parseLog(readFileSync(planLog, 'utf8')), PLAN_DRAFTS.log));
   const y = readYardstick();
   const ordersFile = join(ROOT, 'data', 'ability-orders.json');
   const orders = existsSync(ordersFile) ? (JSON.parse(readFileSync(ordersFile, 'utf8')) as AbilityOrdersFile) : null;
-  const shown = highEloScreens(y, withPlan, as, orders);
+  const shown = highEloScreens(y, saved, as, orders);
   if (shown.length > MAX_HIGH_ELO_SCREENS) throw new Error(`${shown.length} high-elo screens`);
   return { screens: shown, date: (y?.made ?? etStamp(new Date())).slice(0, 10) };
 }
@@ -224,46 +215,19 @@ function draftsMd(a: Analysis): string[] {
   }
   return out;
 }
-function replayMd(as: Replay, old: OldCalls, logsDir: string): string[] {
-  const saved = savedChoices(logsDir, parseLog);
+function replayMd(as: Replay, logsDir: string): string[] {
   const he = highElo(as, logsDir);
-  return [
-    ...screensMd(he.screens, he.date, 2),
-    '',
-    '## 0.5.8: calls as played, 0.5.7 and 0.5.8 side by side',
-    '',
-    ...asPlayedMd(asPlayed(saved, old, [7, 8])),
-    '',
-    `## 0.5.8: draft ${PRISM_DRAFT.draft} of ${PRISM_DRAFT.log}`,
-    '',
-    ...draftMd(saved, PRISM_DRAFT, old, [7, 8]),
-    '',
-    '## 0.5.7: calls as played, 0.5.6 and 0.5.7 side by side',
-    '',
-    ...asPlayedMd(asPlayed(saved, old)),
-    '',
-    `## 0.5.7: draft ${WITCHMAIL_DRAFT.draft} of ${WITCHMAIL_DRAFT.log}`,
-    '',
-    ...draftMd(saved, WITCHMAIL_DRAFT, old),
-    '',
-  ];
+  return [...screensMd(he.screens, he.date, 2), ''];
 }
 function marksMd(a: Analysis): string[] {
-  const out = ['## 0.5.0', '', `Log written by: ${a.version || 'unknown'}`, '', ...markExtraLines(a.extra).map((l) => `- ${l}`), ''];
+  const out = ['## Marks and bonus reads', '', `Log written by: ${a.version || 'unknown'}`, '', ...markExtraLines(a.extra).map((l) => `- ${l}`), ''];
   if (a.extra.bonus.length) {
     out.push('| draft | card | bonus | item read |', '| --- | --- | --- | --- |');
     for (const b of a.extra.bonus) out.push(`| ${b.draft} | ${b.slot} | ${b.n} | ${cell(b.name)} |`);
     out.push('');
   }
   out.push(...modelLines().map((l) => `- ${l}`), '');
-  const full = fullDataOnce();
-  out.push(
-    '## Infernus tier 4 at popularity weight 1.0 (0.4.0), 0.5 alone (0.5.0) and now (0.2 with unbacked popularity taken off, 0.5.2)',
-    '',
-    ...infernusTable(full),
-    '',
-  );
-  out.push('## Gap list', '', ...gapMd(full));
+  out.push('## Gap list', '', ...gapMd(fullDataOnce()));
   return out;
 }
 function tablesMd(a: Analysis): string[] {
@@ -309,6 +273,6 @@ export function reportMd(a: Analysis, source: string, when: string, logsDir = lo
   const sc = screens(a);
   out.push(...sc[0].map((l) => `- ${l}`), ...sc[sc.length - 2].map((l) => `- ${l}`), ...sc[sc.length - 1].map((l) => `- ${l}`), '');
   out.push(...draftsMd(a), '', '## Picks that differed from the advice', '', ...differedMd(a), '');
-  out.push(...differingLines(differing()), '', ...replayMd(replayCall, oldCalls(), logsDir), ...marksMd(a), ...tablesMd(a), ...diagnosticsMd(a));
+  out.push(...replayMd(replayCall, logsDir), ...marksMd(a), ...tablesMd(a), ...diagnosticsMd(a));
   return out.join('\n');
 }

@@ -180,21 +180,6 @@ export function currentRanks(full: FullData, hero: number, tier: number): { id: 
     .sort((a, b) => b.base - a.base);
 }
 
-export const INFERNUS = 1;
-export function infernusTable(full: FullData): string[] {
-  const { one, half } = oldCalls().infernus;
-  const now = currentRanks(full, INFERNUS, 4);
-  const name = new Map(full.items.map((i) => [i.id, i.name]));
-  if (!now.length) return ['Infernus: no Street Brawl data'];
-  const out = ['| item | rank at 1.0 | rank at 0.5 | rank now | moved since 0.4.0 |', '| --- | --- | --- | --- | --- |'];
-  for (const [k, id] of one.entries()) {
-    const mid = half.indexOf(id) + 1;
-    const at = now.findIndex((x) => x.id === id) + 1;
-    out.push(`| ${name.get(id) ?? id} | ${k + 1} | ${mid} | ${at} | ${at === k + 1 ? 'same' : at < k + 1 ? `up ${k + 1 - at}` : `down ${at - k - 1}`} |`);
-  }
-  return out;
-}
-
 interface WinnerPicks {
   q75?: number | null;
   heroes: Record<string, { top: Record<string, number>; picks: Record<string, number> } | undefined>;

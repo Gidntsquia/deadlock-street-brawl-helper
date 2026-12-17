@@ -2,7 +2,6 @@ import type { Call } from '../../src/draft/core/types.ts';
 import type { Choice, Replay } from './choices.ts';
 import type { Scored, Yardstick } from '../train/yardstick-full.ts';
 
-export const PLAN_DRAFTS = { log: 'console-2026-12-09-1031.log', drafts: [1, 8] };
 export const MAX_HIGH_ELO_SCREENS = 10;
 
 export interface Screen {
