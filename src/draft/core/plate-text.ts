@@ -23,9 +23,9 @@ export function modelRows(v: CardValue, pick: number | null = null): ModelRow[] 
   ];
 }
 export const boxLines = (rows: ModelRow[]): string[] => rows.map((row) => `${row.label} ${amount(row.cents, true)}`);
-export function plateCells(p: Plate): { score: string; enh: string } {
+export function plateCells(p: Plate): { score: string; enhanced: string } {
   const scored = p.score !== null;
-  return { score: scored ? p.sign : '?', enh: p.enhanced && scored ? 'Enhanced' : '' };
+  return { score: scored ? p.sign : '?', enhanced: p.enhanced && scored ? 'Enhanced' : '' };
 }
 export const closeNote = (other: string): string => `Close call with ${other}`;
 export function ruleHover(p: Pick<Plate, 'name' | 'score' | 'rows' | 'lead' | 'notes'>): string[] {

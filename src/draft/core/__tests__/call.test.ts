@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { callFor, estimates, keepValue } from '../call.ts';
-import { componentsOf, draftable } from '../items.ts';
+import { componentsOf, draftable, itemByName } from '../items.ts';
 import { fitCardsOf, infoFor, scoreSet } from '../fit-table.ts';
-import { itemByName } from '../items.ts';
 import { rerollLines } from '../plate-text.ts';
 import { ruleCall } from '../rule.ts';
 import type { Call, Reads } from '../types.ts';

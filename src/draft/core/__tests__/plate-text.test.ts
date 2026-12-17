@@ -69,9 +69,9 @@ test("the re-roll box: best card now is the suggested card's score, and best plu
 test('the plate cells show the sign and Enhanced, and nothing for an unread card', () => {
   const [c] = calls();
   const p = c.plates[1];
-  assert.deepEqual(plateCells(p), { score: p.sign, enh: 'Enhanced' });
+  assert.deepEqual(plateCells(p), { score: p.sign, enhanced: 'Enhanced' });
   const blank: Plate = { ...p, score: null, values: [] };
-  assert.deepEqual(plateCells(blank), { score: '?', enh: '' });
+  assert.deepEqual(plateCells(blank), { score: '?', enhanced: '' });
   assert.deepEqual(ruleHover(blank), ['Name not matched to an item']);
 });
 

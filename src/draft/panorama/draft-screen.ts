@@ -37,7 +37,7 @@ interface SetRead {
   cards: Panel[];
   names: string[];
   key: string;
-  rt: string;
+  roundLabel: string;
   hero: number;
 }
 const seen = {
@@ -64,7 +64,7 @@ const countText = (): string => text(find(ctx, 'CountLabel'));
 const rerollText = (): string => text(find(ctx, 'ReRollCount'));
 const rerollsGone = (): boolean => has(find(ctx, 'ReRollPanel'), 'depleted');
 
-function logRound(rt: string, hero: number): void {
+function logRound(roundLabel: string, hero: number): void {
   const { perf } = state.tick;
   if (state.tick.perfRound !== null)
     say('perf', {
@@ -78,9 +78,9 @@ function logRound(rt: string, hero: number): void {
       hiddenS: Math.round(perf.hiddenWall / 100) / 10,
     });
   perf.steps = perf.sum = perf.max = perf.slow = perf.hidden = perf.hiddenMs = perf.hiddenWall = 0;
-  state.tick.perfRound = rt;
+  state.tick.perfRound = roundLabel;
   say('state', {
-    round: rt,
+    round: roundLabel,
     hero,
     enemies: enemyHeroes(),
     count: countText(),
@@ -89,7 +89,7 @@ function logRound(rt: string, hero: number): void {
     noDrafts: has(ctx, 'NoDraftsAvailable'),
   });
 }
-function logSet(names: string[], rt: string, open: boolean): void {
+function logSet(names: string[], roundLabel: string, open: boolean): void {
   say('set', {
     from: seen.key ? seen.key.split('|') : [],
     to: names,
@@ -98,7 +98,7 @@ function logSet(names: string[], rt: string, open: boolean): void {
     picked: !!seen.key && seen.key === seen.spentKey,
     count: countText(),
     rerolls: rerollText(),
-    round: rt,
+    round: roundLabel,
   });
 }
 function logCard(i: number, cls: string, name: string): void {
@@ -184,7 +184,7 @@ function watchCards(cards: Panel[], names: string[]): void {
   });
   seen.revealAt = cards.length === 3 && seen.revealOn.every(Boolean) ? Math.max(...seen.revealOn) : 0;
 }
-function keepPick(card: Panel, slot: number, name: string, key: string, rt: string): void {
+function keepPick(card: Panel, slot: number, name: string, key: string, roundLabel: string): void {
   seen.pickLogged = key;
   const picks = storedNames(ATTR.picks);
   if (name && picks.indexOf(name) < 0) setHudAttr(ATTR.picks, [...picks, name].slice(-60).join('|'));
@@ -198,12 +198,12 @@ function keepPick(card: Panel, slot: number, name: string, key: string, rt: stri
     name,
     slot,
     enhanced: has(card, 'isEnhanced'),
-    round: roundOf(rt),
+    round: roundOf(roundLabel),
     choice: choiceOf(countText()),
     bonus,
   });
 }
-function watchPicks({ cards, names, key, rt }: SetRead): void {
+function watchPicks({ cards, names, key, roundLabel }: SetRead): void {
   let gone = false;
   cards.forEach((c, i) => {
     const sel = has(c, 'selected');
@@ -213,7 +213,7 @@ function watchPicks({ cards, names, key, rt }: SetRead): void {
     }
     if (seen.stale[i]) return;
     gone = true;
-    if (sel && key && seen.pickLogged !== key) keepPick(c, i + 1, names[i], key, rt);
+    if (sel && key && seen.pickLogged !== key) keepPick(c, i + 1, names[i], key, roundLabel);
   });
   if (gone && key) seen.spentKey = key;
 }
@@ -222,9 +222,10 @@ interface Advice {
   call: Call | null;
   line: string;
 }
+type OwnedSlot = SlotName & { id: number };
 function adviceFor(hero: number, reads: Reads, named: SlotName[]): Advice {
-  const input = hero ? inputFor(data, hero) : null;
   if (!hero) return { call: null, line: 'Hero not read' };
+  const input = inputFor(data, hero);
   if (!input) return { call: null, line: 'No Street Brawl data for this hero' };
   try {
     const call = callFor(input, gradesOf(tierData(data), input.items), reads, { model: data.model, ...tables });
@@ -234,17 +235,17 @@ function adviceFor(hero: number, reads: Reads, named: SlotName[]): Advice {
     return { call: null, line: 'Advice failed. See console.log' };
   }
 }
-function readsOf({ cards, names, key, rt, hero }: SetRead, owned: SlotName[]): Reads {
+function readsOf({ cards, names, key, roundLabel, hero }: SetRead, owned: OwnedSlot[]): Reads {
   return {
     hero,
     enemies: enemyHeroes(),
     cards: cards.map((c, i) => ({ name: names[i], enhanced: has(c, 'isEnhanced'), bonus: bonusRead(c, key, i + 1) })),
     seq: seqOf(),
-    round: roundOf(rt),
+    round: roundOf(roundLabel),
     choice: choiceOf(countText()),
     rerolls: rerollsOf(rerollText(), rerollsGone()),
-    owned: owned.map((s) => s.id as number),
-    ownedEnhanced: owned.filter((s) => s.enhanced).map((s) => s.id as number),
+    owned: owned.map((s) => s.id),
+    ownedEnhanced: owned.filter((s) => s.enhanced).map((s) => s.id),
   };
 }
 function matchStart(): void {
@@ -271,13 +272,13 @@ function advise(set: SetRead, sig: string, revealed: boolean[]): void {
   const { cards, names, key, hero } = set;
   const isNew = !d.shown || d.shown.key !== key;
   const startedAt = Date.now();
-  const round = roundOf(set.rt);
+  const round = roundOf(set.roundLabel);
   const fresh = isNew && round === 1 && choiceOf(countText()) === 1;
   if (isNew) d.n++;
   if (fresh) matchStart();
   const named = nameSlots(data.classes, nameOf, seen.slots, fresh ? [] : storedNames(ATTR.names), fresh ? [] : storedNames(ATTR.picks));
   logSlots(named);
-  const owned = named.filter((s) => s.id !== null);
+  const owned = named.filter((s): s is OwnedSlot => s.id !== null);
   const reads = readsOf(set, owned);
   logBonusOwned(reads.owned, isNew);
   const advice = adviceFor(hero, reads, named);
@@ -293,7 +294,7 @@ function advise(set: SetRead, sig: string, revealed: boolean[]): void {
   imbue.forEach((im, i) => im && say('imbue', { draft: d.n, slot: i + 1, item: im.item, bar: im.bar, ability: im.ability, picker: false }));
   if (hero) state.pips.due = { hero, round, n: d.n, at: Date.now() + 120 };
 }
-function screenSig({ cards, key, rt, hero }: SetRead): string {
+function screenSig({ cards, key, roundLabel, hero }: SetRead): string {
   const enh = cards.map((c) => (has(c, 'isEnhanced') ? '+' : '-') + (has(c, 'hasBonus1') ? 'b' : '') + (has(c, 'hasBonus2') ? 'B' : '')).join('');
   return [
     key,
@@ -302,7 +303,7 @@ function screenSig({ cards, key, rt, hero }: SetRead): string {
     countText(),
     rerollText(),
     rerollsGone(),
-    rt,
+    roundLabel,
     hero,
     seen.slots.map((s) => `${s.index}${s.cls}${s.type}${s.tier}${s.active}${s.enhanced}${s.localized}`).join(','),
     storedNames(ATTR.names).join(','),
@@ -359,19 +360,19 @@ function showSet(set: SetRead): void {
   if (d.plateLogAt && Date.now() >= d.plateLogAt) logPlates(set.cards);
 }
 export function step(): void {
-  const rt = roundText();
-  watchPips(rt);
+  const roundLabel = roundText();
+  watchPips(roundLabel);
   const hero = localHero();
-  if (rt !== state.tick.perfRound) logRound(rt, hero);
+  if (roundLabel !== state.tick.perfRound) logRound(roundLabel, hero);
   if (hero && hero !== seen.warmHero) warm(hero);
   const cards = cardPanels();
   const names = cards.map((c) => text(find(c, 'ItemName')).trim());
   const key = cards.length === 3 && names.every(Boolean) ? names.join('|') : '';
   const open = visible(ctx) !== false && !has(ctx, 'NoDraftsAvailable');
-  const set: SetRead = { cards, names, key, rt, hero };
+  const set: SetRead = { cards, names, key, roundLabel, hero };
   state.tick.busy = open && !!key;
   if (key !== seen.key) {
-    logSet(names, rt, open);
+    logSet(names, roundLabel, open);
     newSet(cards, key);
   } else seen.keyTicks++;
   watchCards(cards, names);

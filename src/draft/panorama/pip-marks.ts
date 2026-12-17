@@ -239,11 +239,11 @@ function followMarks(): void {
   }
   state.pips.marks = keep;
 }
-export function watchPips(rt: string): void {
+export function watchPips(roundLabel: string): void {
   const p = state.pips;
-  if (rt !== p.round) {
+  if (roundLabel !== p.round) {
     if (p.round) clearPips('round label changed');
-    p.round = rt;
+    p.round = roundLabel;
     p.retry = null;
     p.due = null;
     p.job = null;

@@ -74,7 +74,6 @@ const CRASHED_THE_GAME = ['CitadelPurchaseModItem', 'CitadelShopModIconClickedIn
 function refuse(scripts: Scripts): void {
   for (const [name, text] of [['stylesheet', css], ...Object.entries(scripts)]) {
     for (const bad of CRASHED_THE_GAME) if (text.includes(bad)) throw new Error(`${name} mentions ${bad}`);
-    if (/2ec4b6/i.test(text)) throw new Error(`${name} still holds the 0.4.0 teal #2ec4b6`);
   }
 }
 const strings = [
@@ -174,7 +173,7 @@ function packVpk(dir: string, scripts: Scripts, cap: number): string {
   if (foreign.length) throw new Error(`the stylesheet uses colours the game does not: ${foreign.join(', ')}`);
 }
 
-const PLAIN_CAP = 6508610 + 1024 * 1024;
+const PLAIN_CAP = 7557186;
 const MINIFIED_CAP = 6055488;
 const PLAIN_DIR = join(BUILD, 'plain');
 const scripts = await scriptsOf(true);

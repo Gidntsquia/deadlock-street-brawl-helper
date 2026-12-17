@@ -4,13 +4,13 @@
   <img alt="One Street Brawl draft: the three cards land, a plate fades in above each one, and the card to take glows in its category colour." src="docs/mod-draft.gif">
 </p>
 
-A mod for [Deadlock](https://store.steampowered.com/app/1422450/Deadlock/)'s Street Brawl mode. When you're picking items, it rates the three cards, shows which one to take and tells you when you should re-roll. The picks are based on what high-elo players took in their replays, using data from [deadlock-api.com](https://deadlock-api.com). It works for all 44 heroes.
+A mod for [Deadlock](https://store.steampowered.com/app/1422450/Deadlock/)'s Street Brawl mode. When you're picking items, it rates the three cards, shows which one to take and tells you when to re-roll. Each card gets a win value, which is how much it raises your chance to win rounds, fitted to round results of public matches. When cards are close, the mod takes the one high-elo players keep most often. The data is from [deadlock-api.com](https://deadlock-api.com) and covers all 44 heroes. I had [Claude Code](https://claude.com/claude-code) write the code.
 
 I also made an older [desktop app](https://github.com/Gidntsquia/deadlock-street-brawl-helper/tree/electron-app) that does this with an overlay.
 
 ## Quickstart 🚀
 
-You need Windows and the game set to English. Download `sb-helper-<version>.zip` from the [releases page](https://github.com/Gidntsquia/deadlock-street-brawl-helper/releases).
+You need Windows and the game set to English. Download `sb-helper-<version>.zip` from the newest `mod-v` entry on the [releases page](https://github.com/Gidntsquia/deadlock-street-brawl-helper/releases). New versions start as pre-releases, so the newest one can sit above the one marked Latest.
 
 1. Close Deadlock.
 2. Unzip `pak06_dir.vpk` into the `game/citadel/addons` folder in your Deadlock folder. You can also add the zip in [Deadlock Mod Manager](https://deadlockmods.app/) with Add Local Mod.
@@ -19,52 +19,46 @@ You need Windows and the game set to English. Download `sb-helper-<version>.zip`
 
 IMPORTANT: If another mod is already using `pak06_dir.vpk`, rename this one to the next free number, like `pak07_dir.vpk`.
 
+Each release also has `sb-helper-<version>-plain.zip`. It's the same mod with readable scripts, for when the smaller one doesn't load.
+
 If you want to work on the code, you'll need [Node.js](https://nodejs.org) 20 or newer and Deadlock installed.
 
 ```
+git clone https://github.com/Gidntsquia/deadlock-street-brawl-helper.git
+cd deadlock-street-brawl-helper
 npm install
 npm run setup      # Downloads Source2Viewer-CLI
 npm run extract    # Copies some layout files out of your game
-npm run build      # Makes the vpk and the zip
+npm run build      # Makes both vpks and both zips
 npm run report     # After a match, writes up each draft in REPORT.md
 npm run check      # Runs the tests and lint
 ```
 
 ## Features 🔬
 
-- Each card gets a letter from S to D for how good the item is on your hero, and a sign from − to +++ for how good it is right now.
-- The card you should take is highlighted.
-- If you hover a card's rating, you can see where its score comes from. There's the item's base value, the context (your build, your items and the enemy team) and any extra for enhanced or bonus items.
-- When two cards are about as good as each other, both get marked.
-- A gold RE-ROLL THIS SET label shows up when you're better off re-rolling.
-- Hovering that label shows the best card you have now, the best you can expect after re-rolling and the difference. These use the same scores as the cards.
-- Your ability points for the round are marked in the order high-elo players usually buy them.
+- Each card gets a letter from S to D for how good the item is on your hero, and a sign from − to +++ for how good it is in this draft.
+- The card to take glows in its category colour and the others dim.
+- Hovering a card's rating breaks its win value into rows: `Win value`, `On this hero` and `Rounds left`. A card built from an item you own adds `Uses up` and `Bonus`.
+- The hover box also shows `Pick value`, which is how often high-elo players keep that card, or `Behind on win value` on a card that's out.
+- When the second card is kept nearly as often as the first, it gets a close mark.
+- A gold `RE-ROLL THIS SET` label shows up when a fresh set is worth more than strong players' own choices say a re-roll is worth saving. A set whose best card is `++` or `+++` is never re-rolled.
+- Hovering that label shows your best card now, the expected best after a re-roll, `Better card: n%` and the pick gain next to the number it has to beat.
+- Your ability points for the round are marked in the order that wins the most rounds on your hero.
 - For imbue items, it suggests which ability to put it on.
-
-## What it reads
-
-While you play, the mod reads what's already on your screen through the game's HUD. That's your hero, the enemy heroes, the names on the three cards, the round, how many re-rolls you have, the items you own and your ability points. It doesn't read the game's memory or files, and it won't click or pick anything for you.
-
-It doesn't send anything anywhere. Mods like this can't make web requests, so all the item data comes packed inside the mod.
-
-## How it was built
-
-I had [Claude Code](https://claude.com/claude-code) write the code. I came up with how the mod should work, decided what went in and tested it in my own matches. You can see all the changes in the [commit history](https://github.com/Gidntsquia/deadlock-street-brawl-helper/commits/main).
-
-## Is it fair?
-
-You get the same three cards you'd get without it. The mod helps you pick the way good players already pick, and you could learn all of it yourself by playing enough. Street Brawl is mostly a for-fun mode anyway. I like the mod for trying a hero I've never played, since I don't have to know the right items or ability order yet.
+- A bonus item's name is read as soon as its card lands, wherever your cursor is.
 
 ## Documentation 📚
 
 More details in the
 [wiki](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki):
 
-- [Mod Install](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Mod-Install): how to install it
-- [Mod How It Works](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Mod-How-It-Works): how the picks and scores work
-- [Mod What A Script Can Read](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Mod-What-A-Script-Can-Read): notes on what a mod can see
-- [Mod Confirmed In Game](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Mod-Confirmed-In-Game): what has been tested in matches
-- [Street Brawl Advisor](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Street-Brawl-Advisor): the mode rules and scoring math
+- [Mod Install](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Mod-Install) — how to install it
+- [Mod How It Works](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Mod-How-It-Works) — how the picks and scores work
+- [Mod About](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Mod-About) — what it reads and whether it's fair
+- [Mod What A Script Can Read](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Mod-What-A-Script-Can-Read) — what a mod can see
+- [Mod Confirmed In Game](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Mod-Confirmed-In-Game) — what's been tested in matches
+- [ARCHITECTURE.md](ARCHITECTURE.md) — the call and the layout
+- Code notes for [src](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Code-Notes-src), [scripts](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Code-Notes-scripts), [scripts/train](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Code-Notes-scripts-train) and [tests](https://github.com/Gidntsquia/deadlock-street-brawl-helper/wiki/Code-Notes-tests) — why the code is that way
 
 ## License 📄
 

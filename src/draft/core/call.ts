@@ -29,7 +29,7 @@ interface Odds {
   chance: number;
   deals: number;
 }
-interface Pick {
+interface PickGap {
   gap: number;
   keep: number;
 }
@@ -92,14 +92,14 @@ function orderOf(set: WinSet, held: Held | null): Order {
   return { best, first, second, close: second !== undefined && held.utility[first] - held.utility[second] < held.near, behind };
 }
 
-function rerollOf(signs: string[], best: number, pick: Pick | null): { keep: number | null; reroll: boolean } {
+function rerollOf(signs: string[], best: number, pick: PickGap | null): { keep: number | null; reroll: boolean } {
   if (!pick) return { keep: null, reroll: false };
   const noneGood = !signs.some((sign) => GOOD_SIGNS.includes(sign));
   const keep = noneGood ? Math.min(pick.keep, 0) : pick.keep;
   return { keep, reroll: pick.gap > keep && !GOOD_SIGNS.includes(signs[best]) };
 }
 
-function winCall(set: WinSet, ruled: Ruled, odds: Odds | null, pick: Pick | null, held: Held | null): Call {
+function winCall(set: WinSet, ruled: Ruled, odds: Odds | null, pick: PickGap | null, held: Held | null): Call {
   const { tables, reads, values } = set;
   const win = values.map((value) => value.total);
   const { best, first, second, close, behind } = orderOf(set, held);

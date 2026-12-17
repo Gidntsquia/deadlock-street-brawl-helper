@@ -126,7 +126,7 @@ function drawPlate(cards: Panel[], i: number): void {
   setText(ui.tier[i], p.grade);
   const cell = plateCells(p);
   setText(ui.score[i], cell.score);
-  setText(ui.enh[i], cell.enh);
+  setText(ui.enh[i], cell.enhanced);
   setClass(ui.enh[i], 'SbhOn', p.enhanced && p.score !== null);
   setClass(ui.plate[i], 'SbhTake', p.look === 'take');
   setClass(ui.plate[i], 'SbhDim', p.look === 'other');
