@@ -1,33 +1,28 @@
-import { get, top } from '../shared/panel_walk.js';
+import { get, kept, top } from '../shared/panel_walk.js';
 
 (function () {
   var ctx = $.GetContextPanel();
   var IDS = ['ModName', 'modNameToPurchase'];
+  var root = top(ctx);
+  var isTip =
+    get(function () {
+      return ctx.paneltype;
+    }) === 'CitadelTooltipModDetails';
+  var labels = IDS.map(function (id) {
+    return kept(ctx, id);
+  });
   var last = '';
   var wasVisible = false;
   var tipNow = '';
   var hiddenForAsk = false;
   function shown() {
-    for (var i = 0; i < IDS.length; i++) {
-      var l = get(function () {
-        return ctx.FindChildTraverse(IDS[i]);
-      });
-      var t = l
-        ? String(
-            get(function () {
-              return l.text;
-            }) || '',
-          ).replace(/^\s+|\s+$/g, '')
-        : '';
+    for (var i = 0; i < labels.length; i++) {
+      var t = String(labels[i].text() || '').replace(/^\s+|\s+$/g, '');
       if (t && !/[{}#|]/.test(t)) return t;
     }
     return '';
   }
   function tick() {
-    var isTip =
-      get(function () {
-        return ctx.paneltype;
-      }) === 'CitadelTooltipModDetails';
     var visible =
       !isTip ||
       get(function () {
@@ -36,7 +31,6 @@ import { get, top } from '../shared/panel_walk.js';
     var t = visible ? shown() : '';
     if (t && (t !== last || !wasVisible)) {
       last = t;
-      var root = top(ctx);
       var cur = String(
         get(function () {
           return root.GetAttributeString('sbh_names', '');
@@ -55,15 +49,14 @@ import { get, top } from '../shared/panel_walk.js';
     }
     if (isTip && t !== tipNow) {
       tipNow = t;
-      var r2 = top(ctx);
       get(function () {
-        r2.SetAttributeString('sbh_tip', t);
+        root.SetAttributeString('sbh_tip', t);
       });
     }
     if (isTip) {
       var asking =
         get(function () {
-          return top(ctx).GetAttributeString('sbh_ask', '');
+          return root.GetAttributeString('sbh_ask', '');
         }) === '1';
       if (asking !== hiddenForAsk) {
         hiddenForAsk = asking;
