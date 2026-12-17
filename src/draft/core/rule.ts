@@ -34,12 +34,37 @@ function deal(input: BrawlInput, r: Reads, dealt?: Ranked[]): Dealt {
   return { input, r, items, state, at, ranked };
 }
 
+const ranks = new WeakMap<Ranked[], Map<string, number>>();
 const rankOf = (d: Dealt, id: number | null, enhanced: boolean): number => {
-  const exact = d.ranked.findIndex((x) => x.item.id === id && x.enhanced === enhanced);
-  return exact >= 0 ? exact : d.ranked.findIndex((x) => x.item.id === id);
+  let at = ranks.get(d.ranked);
+  if (!at) {
+    at = new Map();
+    for (let k = d.ranked.length - 1; k >= 0; k--) {
+      const x = d.ranked[k];
+      at.set(`${x.item.id}:${x.enhanced}`, k);
+      at.set(String(x.item.id), k);
+    }
+    ranks.set(d.ranked, at);
+  }
+  return at.get(`${id}:${enhanced}`) ?? at.get(String(id)) ?? -1;
 };
 
-function withMoves(input: BrawlInput, ro: Ranked, parts: BreakdownRow[]): { parts: BreakdownRow[]; cents: number; win: number; unbacked: number } {
+const rowTexts = (parts: BreakdownRow[]): string[] =>
+  parts
+    .filter((row) => row.cents !== 0)
+    .map((row) => (Number.isNaN(row.cents) ? row.label : `${row.label} ${formatSigned(row.cents)}${row.note ? ` (${row.note})` : ''}`));
+
+interface Moved {
+  texts: string[];
+  cents: number;
+  win: number;
+  unbacked: number;
+}
+const movedRows = new WeakMap<Ranked, Moved>();
+function withMoves(input: BrawlInput, ro: Ranked): Moved {
+  const made = movedRows.get(ro);
+  if (made) return made;
+  const parts = breakdownRows(ro.parts, ro.score, ro.known, ro.enhancedBonus, ro.enhancedNote);
   const mv = movesOf(input, ro.item.id);
   const out = [...parts];
   const winCents = mv.win ? Math.round(mv.win.value * 100) : 0;
@@ -55,13 +80,10 @@ function withMoves(input: BrawlInput, ro: Ranked, parts: BreakdownRow[]): { part
   if (stat) out.splice(k < 0 ? 0 : k + 1, 0, { label: `${stat.matches} matches on ${input.hero.name}`, cents: NaN });
   const lackCents = Math.round(mv.unbacked * 100);
   if (lackCents) out.push({ label: UNBACKED_LABEL, cents: lackCents });
-  return { parts: out, cents: winCents + lackCents, win: mv.win?.value ?? 0, unbacked: mv.unbacked };
+  const moved = { texts: rowTexts(out), cents: winCents + lackCents, win: mv.win?.value ?? 0, unbacked: mv.unbacked };
+  movedRows.set(ro, moved);
+  return moved;
 }
-
-const rowTexts = (parts: BreakdownRow[]): string[] =>
-  parts
-    .filter((row) => row.cents !== 0)
-    .map((row) => (Number.isNaN(row.cents) ? row.label : `${row.label} ${formatSigned(row.cents)}${row.note ? ` (${row.note})` : ''}`));
 
 function fitShares(r: Reads, model: Extras['model'], items: (AnyItem | null)[]): number[] | null {
   if (!r.seq || !model) return null;
@@ -76,7 +98,7 @@ function fitShares(r: Reads, model: Extras['model'], items: (AnyItem | null)[]):
 }
 
 function scoredPlate(d: Dealt, base: RuledPlate, ro: Ranked, fit: number | null): RuledPlate {
-  const m = withMoves(d.input, ro, breakdownRows(ro.parts, ro.score, ro.known, ro.enhancedBonus, ro.enhancedNote));
+  const m = withMoves(d.input, ro);
   const read = d.r.cards[base.slot - 1].bonus;
   const bonus = read?.length ? bonusAdjust(d.input, d.r, ro.item, read) : null;
   const bonusCents = bonus ? bonus.cents : 0;
@@ -89,7 +111,7 @@ function scoredPlate(d: Dealt, base: RuledPlate, ro: Ranked, fit: number | null)
   const score = added.reduce((sum, a) => (a.on ? addCents(sum, a.cents) : sum), ro.score);
   const bonusRows = bonus ? bonus.rows : [];
   const rows = [
-    ...rowTexts(m.parts),
+    ...m.texts,
     ...bonusRows.map((row) => (UNCOUNTED.test(row.label) ? row.label : `${row.label} ${formatSigned(row.cents)}`)),
     ...(fit === null ? [] : [`Build fit ${formatSigned(fitCents)}`]),
   ];

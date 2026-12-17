@@ -102,12 +102,15 @@ function stepGru(n: Net, x: number, h: Float32Array): Float32Array {
   return out;
 }
 
-let lastLogits: { net: Net; key: string; out: { logits: Float32Array; index: Map<Token, number>; abilities: boolean } } | null = null;
-function nextLogits(
-  file: ModelFile | null | undefined,
-  hero: number,
-  seq: Token[],
-): { logits: Float32Array; index: Map<Token, number>; abilities: boolean } | null {
+interface Logits {
+  logits: Float32Array;
+  max: number;
+  sum: number;
+  index: Map<Token, number>;
+  abilities: boolean;
+}
+let lastLogits: { net: Net; key: string; out: Logits } | null = null;
+function nextLogits(file: ModelFile | null | undefined, hero: number, seq: Token[]): Logits | null {
   if (!file) return null;
   const n = netOf(file, hero);
   if (!n) return null;
@@ -126,7 +129,11 @@ function nextLogits(
     for (let k = 0; k < n.H; k++) a += n.wout[o + k] * h[k];
     logits[v] = a;
   }
-  const out = { logits, index: n.index, abilities: n.abilities };
+  let max = -Infinity;
+  for (let v = 0; v < n.V; v++) if (logits[v] > max) max = logits[v];
+  let sum = 0;
+  for (let v = 0; v < n.V; v++) sum += Math.exp(logits[v] - max);
+  const out = { logits, max, sum, index: n.index, abilities: n.abilities };
   lastLogits = { net: n, key, out };
   return out;
 }
@@ -134,13 +141,9 @@ function nextLogits(
 export function nextChances(file: ModelFile | null | undefined, hero: number, seq: Token[], tokens: Token[]): number[] | null {
   const r = nextLogits(file, hero, seq);
   if (!r) return null;
-  let max = -Infinity;
-  for (let v = 0; v < r.logits.length; v++) if (r.logits[v] > max) max = r.logits[v];
-  let sum = 0;
-  for (let v = 0; v < r.logits.length; v++) sum += Math.exp(r.logits[v] - max);
   return tokens.map((t) => {
     const i = r.index.get(t);
-    return i === undefined ? 0 : Math.exp(r.logits[i] - max) / sum;
+    return i === undefined ? 0 : Math.exp(r.logits[i] - r.max) / r.sum;
   });
 }
 

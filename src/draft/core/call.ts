@@ -3,7 +3,7 @@ import type { BrawlInput, Offer } from '@app/src/brawl/types';
 import { boxLines, closeNote, modelRows, ruleHover, shown } from './plate-text.ts';
 import { type Dealt, drawCtx, redraws, seeded } from './card-deal.ts';
 import { cardValue, type CardValue, type ValueTables } from './card-value.ts';
-import { fitCardsOf, infoFor, scoreSet } from './fit-table.ts';
+import { fitCardsOf, fitMemo, infoFor, scoreSet } from './fit-table.ts';
 import { type AnyItem, itemByName } from './items.ts';
 import { ruleCall } from './rule.ts';
 import { setAt, type Call, type Extras, type Fitted, type Plate, type Reads, type Ruled } from './types.ts';
@@ -173,15 +173,28 @@ function dealtSets(input: BrawlInput, reads: Reads, extras: Extras): Dealt[][] |
 
 function dealtWinTops(set: WinSet, input: BrawlInput, sets: Dealt[][]): number[] {
   const byId = new Map<number, AnyItem>(input.items.map((i) => [i.id, i]));
+  const totals = new Map<string, number | null>();
+  const totalOf = (d: Dealt): number | null => {
+    const key = `${d.id}:${d.enhanced}`;
+    let total = totals.get(key);
+    if (total === undefined) {
+      const item = byId.get(d.id);
+      total = (item && cardValue(input, set.tables, set.reads, { item, enhanced: d.enhanced })?.total) ?? null;
+      totals.set(key, total);
+    }
+    return total;
+  };
   const tops: number[] = [];
   for (const dealt of sets) {
-    const totals: number[] = [];
+    let top = -Infinity;
+    let read = 0;
     for (const d of dealt) {
-      const item = byId.get(d.id);
-      const value = item ? cardValue(input, set.tables, set.reads, { item, enhanced: d.enhanced }) : null;
-      if (value) totals.push(value.total);
+      const total = totalOf(d);
+      if (total === null) continue;
+      read++;
+      if (total > top) top = total;
     }
-    if (totals.length === dealt.length) tops.push(Math.max(...totals));
+    if (read === dealt.length) tops.push(top);
   }
   return tops;
 }
@@ -204,14 +217,15 @@ function dealtPickMean(side: Side, fitted: Fitted, after: Reads, sets: Dealt[][]
   const state = { round: after.round, owned: after.owned, enemies: after.enemies, sets: all, rerollsLeft: 0 };
   const ranked = adviseDraft(input, state).sets[setAt(after.choice)];
   const names = new Map(input.items.map((i) => [i.id, i.name]));
+  const memo = fitMemo();
   let sum = 0;
   let n = 0;
   for (const dealt of sets) {
     const dealtReads: Reads = { ...after, cards: dealt.map((d) => ({ name: names.get(d.id) ?? '', enhanced: d.enhanced })) };
     const ruled = ruleCall(input, grades, dealtReads, extras, ranked);
-    const cards = ruled.plates.some((p, i) => p.itemId !== dealt[i].id) ? null : fitCardsOf(dealtReads, ruled, info);
+    const cards = ruled.plates.some((p, i) => p.itemId !== dealt[i].id) ? null : fitCardsOf(dealtReads, ruled, info, memo);
     if (!cards) continue;
-    sum += Math.max(...scoreSet(fitted, after.hero, cards).utility);
+    sum += Math.max(...scoreSet(fitted, after.hero, cards, memo).utility);
     n++;
   }
   return n ? sum / n : null;

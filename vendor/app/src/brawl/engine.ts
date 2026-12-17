@@ -128,7 +128,15 @@ const shrink = (wins: number, matches: number, K: number, mean: number) => (wins
  * 2x. The per-tier bonus (BRAWL_WEIGHTS.tier) is what compares a rare (tier-bumped) card with the normal cards of
  * its set: the within-tier terms only say how good a card is among its own tier.
  */
+let lastBases: { input: BrawlInput; enemies: string; bases: Map<number, Base> } | null = null;
 export function baseScores(input: BrawlInput, enemies: number[] = []): Map<number, Base> {
+  const key = enemies.join(',');
+  if (lastBases && lastBases.input === input && lastBases.enemies === key) return lastBases.bases;
+  const bases = computeBaseScores(input, enemies);
+  lastBases = { input, enemies: key, bases };
+  return bases;
+}
+function computeBaseScores(input: BrawlInput, enemies: number[]): Map<number, Base> {
   const { hero, abilities, items, analytics } = input;
   const catalog = new Map(items.filter(draftable).map((i) => [i.id, i]));
   const kit = kitProfile(hero, abilities);
@@ -335,7 +343,13 @@ export function baseScores(input: BrawlInput, enemies: number[] = []): Map<numbe
 }
 
 /** Pair win-lift lookup (×10) from Street Brawl permutation stats. */
+const pairLiftsOf = new WeakMap<BrawlInput, Map<string, number>>();
 export function pairLifts(input: BrawlInput): Map<string, number> {
+  let pair = pairLiftsOf.get(input);
+  if (!pair) pairLiftsOf.set(input, (pair = computePairLifts(input)));
+  return pair;
+}
+function computePairLifts(input: BrawlInput): Map<string, number> {
   const stats = input.analytics.item_stats;
   const totalW = stats.reduce((a, s) => a + s.wins, 0),
     totalM = stats.reduce((a, s) => a + s.matches, 0);
