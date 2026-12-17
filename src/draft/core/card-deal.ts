@@ -1,6 +1,7 @@
 import type { BrawlInput } from '@app/src/brawl/types';
 import DRAW_RULES from '../../../data/draw-rules.json';
 import { basesOf } from './scoring.ts';
+import type { Steps } from './slices.ts';
 
 export interface DrawRound {
   sets: { normal: number; rare: number; rareWeight: number | null }[];
@@ -119,7 +120,7 @@ function pick(pool: Pool, removed: number[], rnd: () => number): number {
   return last;
 }
 
-export function redraws(ctx: DrawCtx, cards: Dealt[], owned: number[], n: number, rnd: () => number): Dealt[][] {
+export function* redrawSteps(ctx: DrawCtx, cards: Dealt[], owned: number[], n: number, rnd: () => number): Steps<Dealt[][]> {
   const pool = pools(ctx, new Set([...owned, ...cards.map((c) => c.id)]));
   const out: Dealt[][] = [];
   for (let k = 0; k < n; k++) {
@@ -137,6 +138,7 @@ export function redraws(ctx: DrawCtx, cards: Dealt[], owned: number[], n: number
       set.push({ id: from.ids[i], tier: c.tier, enhanced: c.enhanced });
     }
     if (set.length === cards.length) out.push(set);
+    yield;
   }
   return out;
 }

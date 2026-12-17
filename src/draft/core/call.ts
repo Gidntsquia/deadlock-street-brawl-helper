@@ -1,11 +1,12 @@
 import { adviseDraft } from '@app/src/brawl/engine';
 import type { BrawlInput, Offer } from '@app/src/brawl/types';
 import { boxLines, closeNote, modelRows, ruleHover, shown } from './plate-text.ts';
-import { type Dealt, drawCtx, redraws, seeded } from './card-deal.ts';
+import { type Dealt, drawCtx, redrawSteps, seeded } from './card-deal.ts';
 import { cardValue, type CardValue, type ValueTables } from './card-value.ts';
 import { fitCardsOf, fitMemo, infoFor, scoreSet } from './fit-table.ts';
 import { type AnyItem, itemByName } from './items.ts';
 import { ruleCall } from './rule.ts';
+import { finish, type Steps } from './slices.ts';
 import { setAt, type Call, type Extras, type Fitted, type Plate, type Reads, type Ruled } from './types.ts';
 import { GOOD_SIGNS, WIN_ROUNDS, winLetters, winScore, winSign } from './win-table.ts';
 
@@ -156,7 +157,7 @@ function heldOf(input: BrawlInput, reads: Reads, ruled: Ruled, fitted: Fitted | 
   return { utility: scoreSet(fitted, reads.hero, cards).utility, near };
 }
 
-function dealtSets(input: BrawlInput, reads: Reads, extras: Extras): Dealt[][] | null {
+function* dealtSets(input: BrawlInput, reads: Reads, extras: Extras): Steps<Dealt[][] | null> {
   const ctx = drawCtx(input, reads.enemies, extras.draw ?? undefined);
   const tier = new Map(ctx.items.map((i) => [i.id, i.tier]));
   const cards: Dealt[] = [];
@@ -168,10 +169,10 @@ function dealtSets(input: BrawlInput, reads: Reads, extras: Extras): Dealt[][] |
   }
   const idSum = cards.reduce((a, card) => a + card.id, 0);
   const seed = (extras.seed ?? 0) + reads.round * SEED_PER_ROUND + reads.choice * SEED_PER_CHOICE + idSum;
-  return redraws(ctx, cards, reads.owned, REROLL_DEALS, seeded(seed));
+  return yield* redrawSteps(ctx, cards, reads.owned, REROLL_DEALS, seeded(seed));
 }
 
-function dealtWinTops(set: WinSet, input: BrawlInput, sets: Dealt[][]): number[] {
+function* dealtWinTops(set: WinSet, input: BrawlInput, sets: Dealt[][]): Steps<number[]> {
   const byId = new Map<number, AnyItem>(input.items.map((i) => [i.id, i]));
   const totals = new Map<string, number | null>();
   const totalOf = (d: Dealt): number | null => {
@@ -195,6 +196,7 @@ function dealtWinTops(set: WinSet, input: BrawlInput, sets: Dealt[][]): number[]
       if (total > top) top = total;
     }
     if (read === dealt.length) tops.push(top);
+    yield;
   }
   return tops;
 }
@@ -207,7 +209,7 @@ function oddsOf(set: WinSet, tops: number[]): Odds | null {
   return { best: shown(now), expected: shown(sum / tops.length), chance: shown(better / tops.length), deals: tops.length };
 }
 
-function dealtPickMean(side: Side, fitted: Fitted, after: Reads, sets: Dealt[][]): number | null {
+function* dealtPickMean(side: Side, fitted: Fitted, after: Reads, sets: Dealt[][]): Steps<number | null> {
   const { input, grades, extras } = side;
   const info = infoFor(input);
   const offers = new Map<string, Offer>();
@@ -224,6 +226,7 @@ function dealtPickMean(side: Side, fitted: Fitted, after: Reads, sets: Dealt[][]
     const dealtReads: Reads = { ...after, cards: dealt.map((d) => ({ name: names.get(d.id) ?? '', enhanced: d.enhanced })) };
     const ruled = ruleCall(input, grades, dealtReads, extras, ranked);
     const cards = ruled.plates.some((p, i) => p.itemId !== dealt[i].id) ? null : fitCardsOf(dealtReads, ruled, info, memo);
+    yield;
     if (!cards) continue;
     sum += Math.max(...scoreSet(fitted, after.hero, cards, memo).utility);
     n++;
@@ -232,17 +235,17 @@ function dealtPickMean(side: Side, fitted: Fitted, after: Reads, sets: Dealt[][]
 }
 
 export function pickGap(side: Side, fitted: Fitted, reads: Reads): number | null {
-  const sets = dealtSets(side.input, reads, side.extras);
+  const sets = finish(dealtSets(side.input, reads, side.extras));
   const held = heldOf(side.input, reads, ruleCall(side.input, side.grades, reads, side.extras), fitted);
   const after = { ...reads, rerolls: Math.max(0, (reads.rerolls ?? 1) - 1) };
-  const mean = sets && held ? dealtPickMean(side, fitted, after, sets) : null;
+  const mean = sets && held ? finish(dealtPickMean(side, fitted, after, sets)) : null;
   return mean === null || !held ? null : mean - Math.max(...held.utility);
 }
 
 export const estimates = { made: 0 };
 const last: { key: string; side: Side | null; estimate: Estimate | null } = { key: '', side: null, estimate: null };
 
-function estimateOf(side: Side, set: WinSet, rerolls: number): Estimate | null {
+function* estimateOf(side: Side, set: WinSet, rerolls: number): Steps<Estimate | null> {
   const { reads } = set;
   const { extras } = side;
   const cards = reads.cards.map((card) => [card.name, card.enhanced]);
@@ -258,15 +261,17 @@ function estimateOf(side: Side, set: WinSet, rerolls: number): Estimate | null {
     was.extras.draw === extras.draw;
   if (sameTables && last.key === key) return last.estimate;
   estimates.made++;
-  const sets = dealtSets(side.input, reads, extras);
-  const pickMean = sets && extras.fitted?.keep ? dealtPickMean(side, extras.fitted, { ...reads, rerolls: rerolls - 1 }, sets) : null;
+  yield;
+  const sets = yield* dealtSets(side.input, reads, extras);
+  const pickMean = sets && extras.fitted?.keep ? yield* dealtPickMean(side, extras.fitted, { ...reads, rerolls: rerolls - 1 }, sets) : null;
+  const estimate = sets && { winTops: yield* dealtWinTops(set, side.input, sets), pickMean };
   last.key = key;
   last.side = { ...side, extras: { ...extras } };
-  last.estimate = sets && { winTops: dealtWinTops(set, side.input, sets), pickMean };
+  last.estimate = estimate;
   return last.estimate;
 }
 
-export function callFor(input: BrawlInput, grades: Map<number, string>, reads: Reads, extras: Extras = {}): Call {
+export function* callSteps(input: BrawlInput, grades: Map<number, string>, reads: Reads, extras: Extras = {}): Steps<Call> {
   const ruled = ruleCall(input, grades, reads, extras);
   if (!extras.win) return ruleStands(ruled);
   const tables: ValueTables = { win: extras.win, se: extras.se ?? null };
@@ -278,7 +283,7 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, reads: R
   const set: WinSet = { tables, reads, values };
   if (values.length < read.length) return values.length < 2 ? ruleStands(ruled) : readCall(set, ruled, read);
   const rerolls = reads.rerolls ?? 0;
-  const estimate = rerolls > 0 ? estimateOf({ input, grades, extras }, set, rerolls) : null;
+  const estimate = rerolls > 0 ? yield* estimateOf({ input, grades, extras }, set, rerolls) : null;
   const held = heldOf(input, reads, ruled, extras.fitted);
   const keep = extras.fitted?.keep;
   const pick =
@@ -287,3 +292,5 @@ export function callFor(input: BrawlInput, grades: Map<number, string>, reads: R
       : null;
   return winCall(set, ruled, estimate && oddsOf(set, estimate.winTops), pick, held);
 }
+export const callFor = (input: BrawlInput, grades: Map<number, string>, reads: Reads, extras: Extras = {}): Call =>
+  finish(callSteps(input, grades, reads, extras));

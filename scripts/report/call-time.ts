@@ -1,10 +1,11 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { callFor, estimates } from '../../src/draft/core/call.ts';
+import { callSteps, estimates } from '../../src/draft/core/call.ts';
 import { unpackFit } from '../../src/draft/core/fit-table.ts';
 import { inputFor, tierData } from '../../src/draft/core/hero-input.ts';
 import { gradesOf } from '../../src/draft/core/items.ts';
+import { finish, type Steps } from '../../src/draft/core/slices.ts';
 import type { Call, Reads } from '../../src/draft/core/types.ts';
 import { unpackSe } from '../../src/draft/core/win-se.ts';
 import { unpackWin } from '../../src/draft/core/win-table.ts';
@@ -26,12 +27,12 @@ function loggedReads(): Reads[] {
   return out;
 }
 
-export function gameCalls(): (reads: Reads) => Call | null {
+export function gameCalls(run: (steps: Steps<Call>) => Call = finish): (reads: Reads) => Call | null {
   const data = slimData(fullData(), '');
   const tables = { win: data.win ? unpackWin(data.win) : null, se: data.se ? unpackSe(data.se) : null, fitted: data.fit ? unpackFit(data.fit) : null };
   return (reads) => {
     const input = inputFor(data, reads.hero);
-    return input && callFor(input, gradesOf(tierData(data), input.items), reads, { model: data.model, ...tables });
+    return input && run(callSteps(input, gradesOf(tierData(data), input.items), reads, { model: data.model, ...tables }));
   };
 }
 

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { drawCtx, redraws, seeded, type DrawCtx, type DrawRules } from '../card-deal.ts';
+import { drawCtx, redrawSteps, seeded, type DrawCtx, type DrawRules } from '../card-deal.ts';
+import { finish } from '../slices.ts';
 import { LOGGED, sideOf } from './fixtures.ts';
+
+const redraws = (...args: Parameters<typeof redrawSteps>) => finish(redrawSteps(...args));
 
 const RULES: DrawRules = {
   players: 4,
