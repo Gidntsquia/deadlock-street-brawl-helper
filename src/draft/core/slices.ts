@@ -1,4 +1,4 @@
-export const SLICE_MS = 25;
+export const SLICE_MS = 10;
 export type Steps<T> = Generator<void, T, void>;
 export interface Job<T> {
   steps: Steps<T>;

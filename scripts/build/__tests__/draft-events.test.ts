@@ -49,7 +49,7 @@ test('no timer waits for a draft, an open event starts the tick, and once the sc
   game.run(20000);
   const [draft] = game.said('draft');
   assert.equal(draft.openedBy, OPEN);
-  assert.ok(Number(draft.slices) > 1, `slices ${draft.slices}`);
+  assert.ok(Number(draft.aheadMs) > Number(draft.engineMs), `ahead ${draft.aheadMs} engine ${draft.engineMs}`);
   assert.ok(Number(draft.wallMs) >= Number(draft.engineMs) && Number(draft.engineMs) > 0, `wall ${draft.wallMs} engine ${draft.engineMs}`);
   assert.deepEqual(
     draft.cards,
@@ -61,6 +61,9 @@ test('no timer waits for a draft, an open event starts the tick, and once the sc
     Object.keys(calls).filter((name) => calls[name] > 0 && /^find (DraftOption|ItemName|OptionsContainer|CountLabel|ReRoll|HeroBadge)/.test(name)),
     [],
   );
+  screen.parent?.SetAttributeString('sbh_names', 'A name the tooltip showed');
+  game.run(1000);
+  assert.equal(game.said('draft').length, 1);
   screen.visible = false;
   game.schedules.length = 0;
   game.run(20000);

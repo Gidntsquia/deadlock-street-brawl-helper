@@ -32,21 +32,15 @@ function baseInputs(r: Reads, nums: Record<string, number>, item: { tier: number
   return inputs;
 }
 
-export interface FitMemo {
-  pairs: Map<string, string[]>;
-  lead: Map<string, number>;
-}
-export const fitMemo = (): FitMemo => ({ pairs: new Map(), lead: new Map() });
-function pairsOf(r: Reads, key: string, memo?: FitMemo): string[] {
-  let pairs = memo?.pairs.get(key);
-  if (!pairs) {
-    pairs = [...r.enemies.map((h) => `e${h}|${key}`), ...r.owned.map((id) => `o${id}|${key}`)];
-    memo?.pairs.set(key, pairs);
-  }
-  return pairs;
+const pairsOf = (r: Reads, key: string): string[] => [...r.enemies.map((h) => `e${h}|${key}`), ...r.owned.map((id) => `o${id}|${key}`)];
+export function above(values: number[], i: number): number {
+  if (values.length < 2) return 0;
+  let top = -Infinity;
+  for (let j = 0; j < values.length; j++) if (j !== i && values[j] > top) top = values[j];
+  return values[i] - top;
 }
 
-export function fitCardsOf(r: Reads, ruled: Ruled, info: ItemInfo, memo?: FitMemo): FitCard[] | null {
+export function fitCardsOf(r: Reads, ruled: Ruled, info: ItemInfo): FitCard[] | null {
   if (ruled.plates.length !== r.cards.length) return null;
   const read: { key: string; base: number[]; tier: number; score: number; enhanced: boolean }[] = [];
   for (const p of ruled.plates) {
@@ -54,7 +48,6 @@ export function fitCardsOf(r: Reads, ruled: Ruled, info: ItemInfo, memo?: FitMem
     if (p.itemId === null || !item || !p.nums || p.score === null) return null;
     read.push({ key: `${p.itemId}:${p.enhanced ? 1 : 0}`, base: baseInputs(r, p.nums, item, info), tier: item.tier, score: p.score, enhanced: p.enhanced });
   }
-  const above = (v: number[], i: number): number => (v.length < 2 ? 0 : v[i] - Math.max(...v.filter((_, j) => j !== i)));
   const tiers = read.map((card) => card.tier);
   const scores = read.map((card) => card.score);
   const enhancedOwned = r.ownedEnhanced?.length ?? 0;
@@ -68,7 +61,7 @@ export function fitCardsOf(r: Reads, ruled: Ruled, info: ItemInfo, memo?: FitMem
       enhancedOwned * card.tier,
       card.enhanced ? enhancedOwned : 0,
     ],
-    pairs: pairsOf(r, card.key, memo),
+    pairs: pairsOf(r, card.key),
   }));
 }
 
@@ -77,14 +70,44 @@ function leadOf(m: Fitted, hero: number, c: FitCard): number {
   if (m.pair && c.pairs) for (const k of c.pairs) u += m.pair[k] ?? 0;
   return u;
 }
-export function utility(m: Fitted, hero: number, c: FitCard, memo?: FitMemo): number {
-  let u = memo?.lead.get(c.key) ?? leadOf(m, hero, c);
-  memo?.lead.set(c.key, u);
-  for (let j = 0; j < m.weights.length; j++) if (m.sd[j] > 0) u += (m.weights[j] * (c.inputs[j] - m.mean[j])) / m.sd[j];
+const term = (m: Fitted, j: number, value: number): number => (m.sd[j] > 0 ? (m.weights[j] * (value - m.mean[j])) / m.sd[j] : 0);
+export function utility(m: Fitted, hero: number, c: FitCard): number {
+  let u = leadOf(m, hero, c);
+  for (let j = 0; j < m.weights.length; j++) u += term(m, j, c.inputs[j]);
   return u;
 }
-export function scoreSet(m: Fitted, hero: number, cards: FitCard[], memo?: FitMemo): { utility: number[]; share: number[] } {
-  const utilities = cards.map((c) => utility(m, hero, c, memo));
+
+const SET_INPUTS = [ROW_KEYS.indexOf('fit'), ROW_KEYS.indexOf('beats'), FIT_INPUTS, FIT_INPUTS + 1];
+export interface SetInputs {
+  fit: number;
+  beats: number;
+  tierAbove: number;
+  scoreAbove: number;
+}
+export interface CardTerms {
+  lead: number;
+  terms: number[];
+}
+export const termsOf = (m: Fitted, hero: number, alone: FitCard): CardTerms => ({
+  lead: leadOf(m, hero, alone),
+  terms: m.weights.map((_, j) => term(m, j, alone.inputs[j])),
+});
+export function utilityIn(m: Fitted, card: CardTerms, set: SetInputs): number {
+  const { terms } = card;
+  const values = [set.fit, set.beats, set.tierAbove, set.scoreAbove];
+  let u = card.lead;
+  let from = 0;
+  for (let k = 0; k < SET_INPUTS.length; k++) {
+    const at = Math.min(SET_INPUTS[k], terms.length);
+    for (let j = from; j < at; j++) u += terms[j];
+    if (at < terms.length) u += term(m, at, values[k]);
+    from = at + 1;
+  }
+  for (let j = from; j < terms.length; j++) u += terms[j];
+  return u;
+}
+export function scoreSet(m: Fitted, hero: number, cards: FitCard[]): { utility: number[]; share: number[] } {
+  const utilities = cards.map((c) => utility(m, hero, c));
   const top = Math.max(...utilities);
   const odds = utilities.map((v) => Math.exp(v - top));
   const sum = odds.reduce((a, b) => a + b, 0);

@@ -25,5 +25,5 @@ export function runJob<T>(steps: Steps<T>, done: (value: T, ran: Ran) => void, f
     running = null;
     done(result.value, { slices: job.slices, workMs: job.workMs });
   };
-  go();
+  $.Schedule(0, go);
 }

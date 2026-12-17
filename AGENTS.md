@@ -49,7 +49,7 @@ npm, Node 20+, TypeScript run through tsx, tests on `node:test` (`tsx --test`), 
 - Releases are tagged `mod-v<version>`, never `v` (that prefix triggers the app's release workflow on `electron-app`).
 - Never listen to `CitadelPurchaseModItem` or `CitadelShopModIconClickedInPurchasePanel`, and never call `SetFocus`: all crashed the game. The build refuses them.
 - Every `SBH` log line stays until the full release; `npm run report` reads them.
-- The draft tick is started by the game's draft events (`CitadelOpenItemDraft`, `CitadelItemDraftEnterState`), never by a timer that waits for a draft; with the draft closed only the pip timer may run. Work over 25 ms goes in slices (`src/draft/core/slices.ts`).
+- The draft tick is started by the game's draft events (`CitadelOpenItemDraft`, `CitadelItemDraftEnterState`), never by a timer that waits for a draft; with the draft closed only the pip timer may run. Work over 10 ms goes in slices (`src/draft/core/slices.ts`).
 - Shipped scripts make no network call and carry one version, the mod's.
 - Texts for users: no `!`, em dashes, arrows or middle dots.
 - Docs for users live in the wiki (`Mod-*` pages).

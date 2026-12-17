@@ -1,9 +1,9 @@
-import { adviseDraft } from '@app/src/brawl/engine';
-import type { BrawlInput, Offer } from '@app/src/brawl/types';
+import type { BrawlInput } from '@app/src/brawl/types';
 import { boxLines, closeNote, modelRows, ruleHover, shown } from './plate-text.ts';
 import { type Dealt, drawCtx, redrawSteps, seeded } from './card-deal.ts';
 import { cardValue, type CardValue, type ValueTables } from './card-value.ts';
-import { fitCardsOf, fitMemo, infoFor, scoreSet } from './fit-table.ts';
+import { dealtPickMean, type Side } from './dealt-picks.ts';
+import { fitCardsOf, infoFor, scoreSet } from './fit-table.ts';
 import { type AnyItem, itemByName } from './items.ts';
 import { ruleCall } from './rule.ts';
 import { finish, type Steps } from './slices.ts';
@@ -44,11 +44,6 @@ interface Order {
   second: number | undefined;
   close: boolean;
   behind: boolean[];
-}
-interface Side {
-  input: BrawlInput;
-  grades: Map<number, string>;
-  extras: Extras;
 }
 interface Estimate {
   winTops: number[];
@@ -207,31 +202,6 @@ function oddsOf(set: WinSet, tops: number[]): Odds | null {
   const sum = tops.reduce((a, top) => a + top, 0);
   const better = tops.filter((top) => top > now).length;
   return { best: shown(now), expected: shown(sum / tops.length), chance: shown(better / tops.length), deals: tops.length };
-}
-
-function* dealtPickMean(side: Side, fitted: Fitted, after: Reads, sets: Dealt[][]): Steps<number | null> {
-  const { input, grades, extras } = side;
-  const info = infoFor(input);
-  const offers = new Map<string, Offer>();
-  for (const dealt of sets) for (const d of dealt) offers.set(`${d.id}:${d.enhanced}`, { itemId: d.id, enhanced: d.enhanced });
-  const all: Offer[][] = [[], [], []];
-  all[setAt(after.choice)] = [...offers.values()];
-  const state = { round: after.round, owned: after.owned, enemies: after.enemies, sets: all, rerollsLeft: 0 };
-  const ranked = adviseDraft(input, state).sets[setAt(after.choice)];
-  const names = new Map(input.items.map((i) => [i.id, i.name]));
-  const memo = fitMemo();
-  let sum = 0;
-  let n = 0;
-  for (const dealt of sets) {
-    const dealtReads: Reads = { ...after, cards: dealt.map((d) => ({ name: names.get(d.id) ?? '', enhanced: d.enhanced })) };
-    const ruled = ruleCall(input, grades, dealtReads, extras, ranked);
-    const cards = ruled.plates.some((p, i) => p.itemId !== dealt[i].id) ? null : fitCardsOf(dealtReads, ruled, info, memo);
-    yield;
-    if (!cards) continue;
-    sum += Math.max(...scoreSet(fitted, after.hero, cards, memo).utility);
-    n++;
-  }
-  return n ? sum / n : null;
 }
 
 export function pickGap(side: Side, fitted: Fitted, reads: Reads): number | null {

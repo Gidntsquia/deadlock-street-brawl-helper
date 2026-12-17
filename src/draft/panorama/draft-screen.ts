@@ -42,17 +42,29 @@ interface SetRead {
   roundLabel: string;
   hero: number;
 }
-function warm(hero: number): void {
-  seen.warmHero = hero;
-  const input = inputFor(data, hero);
-  if (input) gradesOf(tierData(data), input.items);
-  if (win) winLetters(win, hero, 1);
+function imbueBars(hero: number): void {
   const out: string[] = [];
   for (const id of data.imbueItems) {
     const s = imbueFor(hero, nameOf(id));
     if (s) out.push(`${s.item}=${s.bar}`);
   }
   setHudAttr(ATTR.imbue, out.join('|'));
+}
+const WARM: ((hero: number) => void)[] = [
+  imbueBars,
+  (hero) => void inputFor(data, hero),
+  (hero) => {
+    const input = inputFor(data, hero);
+    if (input) gradesOf(tierData(data), input.items);
+  },
+  (hero) => void (win && winLetters(win, hero, 1)),
+];
+function warm(hero: number): void {
+  if (hero !== seen.warmHero) {
+    seen.warmHero = hero;
+    seen.warmed = 0;
+  }
+  if (seen.warmed < WARM.length) WARM[seen.warmed++](hero);
 }
 function newSet(cards: Panel[], key: string): void {
   seen.cardLines = 0;
@@ -61,6 +73,8 @@ function newSet(cards: Panel[], key: string): void {
   seen.keyTicks = 0;
   seen.revealOn = [0, 0, 0];
   seen.sawAway = false;
+  seen.aheadReads = '';
+  seen.aheadMs = 0;
   forgetPanels();
   endJob();
   hideCall();
@@ -118,7 +132,13 @@ type OwnedSlot = SlotName & { id: number };
 function endJob(): void {
   cancelJob();
   seen.pending = null;
+  asking = null;
 }
+const isFresh = (set: SetRead): boolean => roundOf(set.roundLabel) === 1 && choiceOf(countText()) === 1;
+const namedSlots = (fresh: boolean): SlotName[] =>
+  nameSlots(data.classes, nameOf, seen.slots, fresh ? [] : storedNames(ATTR.names), fresh ? [] : storedNames(ATTR.picks));
+const ownedOf = (named: SlotName[]): OwnedSlot[] => named.filter((s): s is OwnedSlot => s.id !== null);
+const tablesOf = (): Parameters<typeof callSteps>[3] => ({ model: data.model, ...tables });
 function readsOf({ cards, names, key, roundLabel, hero }: SetRead, owned: OwnedSlot[]): Reads {
   return {
     hero,
@@ -156,10 +176,12 @@ interface Asked {
   sig: string;
   revealed: boolean[];
   reads: Reads;
+  text: string;
   isNew: boolean;
   startedAt: number;
   jobAt: number;
 }
+let asking: Asked | null = null;
 function showAdvice(asked: Asked, advice: Advice, ran: Ran): void {
   const d = state.draft;
   const { set, reads, isNew } = asked;
@@ -167,8 +189,9 @@ function showAdvice(asked: Asked, advice: Advice, ran: Ran): void {
   const { call } = advice;
   const backAt = Date.now();
   seen.pending = null;
+  asking = null;
   const imbue = cards.map((_, i) => (call && call.plates[i] ? imbueFor(hero, names[i]) : null));
-  d.shown = { key, sig: asked.sig, call, line: advice.line, n: d.n, revealed: asked.revealed, owned: reads.owned };
+  d.shown = { key, sig: asked.sig, reads: asked.text, call, line: advice.line, n: d.n, revealed: asked.revealed, owned: reads.owned };
   drawPlates(cards);
   if (isNew) d.plateLogAt = Date.now() + 300;
   logDraft(reads, advice, isNew, { ...ran, startedAt: asked.startedAt, idleMs: backAt - asked.jobAt - ran.workMs });
@@ -177,31 +200,60 @@ function showAdvice(asked: Asked, advice: Advice, ran: Ran): void {
   imbue.forEach((im, i) => im && say('imbue', { draft: d.n, slot: i + 1, item: im.item, bar: im.bar, ability: im.ability, picker: false }));
   if (hero) state.pips.due = { hero, round: reads.round, n: d.n, at: Date.now() + 120 };
 }
+function unchanged(text: string, sig: string): boolean {
+  const shown = state.draft.shown;
+  if (asking && seen.pending && seen.pending.reads === text && jobRunning()) {
+    asking.sig = seen.pending.sig = sig;
+    return true;
+  }
+  if (!shown || shown.reads !== text) return false;
+  endJob();
+  shown.sig = sig;
+  return true;
+}
+function ahead(set: SetRead): void {
+  const input = set.hero ? inputFor(data, set.hero) : null;
+  if (!input || seen.keyTicks < 1 || Date.now() - seen.slotsAt < 250) return;
+  seen.slots = ownedSlots();
+  seen.slotsAt = Date.now();
+  const reads = readsOf(set, ownedOf(namedSlots(isFresh(set))));
+  const text = JSON.stringify({ ...reads, cards: reads.cards.map((card) => [card.name, card.enhanced]) });
+  if (text === seen.aheadReads) return;
+  seen.aheadReads = text;
+  runJob(
+    callSteps(input, gradesOf(tierData(data), input.items), reads, tablesOf()),
+    (_, ran) => void (seen.aheadMs += ran.workMs),
+    (e) => fail('engine', e),
+  );
+}
 function advise(set: SetRead, sig: string, revealed: boolean[]): void {
   const d = state.draft;
   const { key, hero } = set;
   const isNew = !d.shown || d.shown.key !== key;
   const first = isNew && seen.pending?.key !== key;
   const startedAt = Date.now();
-  const round = roundOf(set.roundLabel);
-  const fresh = isNew && round === 1 && choiceOf(countText()) === 1;
+  const fresh = isNew && isFresh(set);
   if (first) d.n++;
   if (fresh && first) matchStart();
   forgetPanels();
-  seen.pending = { key, sig };
-  const named = nameSlots(data.classes, nameOf, seen.slots, fresh ? [] : storedNames(ATTR.names), fresh ? [] : storedNames(ATTR.picks));
+  const named = namedSlots(fresh);
   logSlots(named);
-  const owned = named.filter((s): s is OwnedSlot => s.id !== null);
+  const owned = ownedOf(named);
   const reads = readsOf(set, owned);
+  const line = unnamedLine(named);
+  const text = JSON.stringify([reads, line]);
   logBonusOwned(reads.owned, isNew);
-  if (first) logResume(round, owned.length, named.length);
-  const asked: Asked = { set, sig, revealed, reads, isNew, startedAt, jobAt: Date.now() };
-  const none = (line: string): void => showAdvice(asked, { call: null, line }, { slices: 0, workMs: 0 });
+  if (first) logResume(reads.round, owned.length, named.length);
+  if (unchanged(text, sig)) return;
+  seen.pending = { key, sig, reads: text };
+  const asked: Asked = { set, sig, revealed, reads, text, isNew, startedAt, jobAt: Date.now() };
+  asking = asked;
+  const none = (shownLine: string): void => showAdvice(asked, { call: null, line: shownLine }, { slices: 0, workMs: 0 });
   const input = hero ? inputFor(data, hero) : null;
   if (!input) return none(hero ? 'No Street Brawl data for this hero' : 'Hero not read');
   runJob(
-    callSteps(input, gradesOf(tierData(data), input.items), reads, { model: data.model, ...tables }),
-    (call, ran) => showAdvice(asked, { call, line: unnamedLine(named) }, ran),
+    callSteps(input, gradesOf(tierData(data), input.items), reads, tablesOf()),
+    (call, ran) => showAdvice(asked, { call, line }, ran),
     (e) => {
       fail('engine', e);
       none('Advice failed. See console.log');
@@ -254,7 +306,8 @@ function landed(): boolean {
 }
 function showSet(set: SetRead): void {
   const d = state.draft;
-  if (!landed()) return;
+  if (!landed()) return ahead(set);
+  if (!seen.pending && jobRunning()) return;
   if (!d.shown || Date.now() - seen.slotsAt >= 250) {
     seen.slots = ownedSlots();
     seen.slotsAt = Date.now();
@@ -278,7 +331,7 @@ export function step(): void {
   watchPips(roundLabel);
   const hero = localHero();
   if (roundLabel !== state.tick.perfRound) logRound(roundLabel, hero);
-  if (hero && hero !== seen.warmHero) warm(hero);
+  if (hero) warm(hero);
   const cards = cardPanels();
   const names = cardNames(cards);
   const key = cards.length === 3 && names.every(Boolean) ? names.join('|') : '';

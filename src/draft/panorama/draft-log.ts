@@ -24,12 +24,15 @@ export const seen = {
   slotsLogged: '',
   resumeChecked: false,
   warmHero: 0,
+  warmed: 0,
+  aheadReads: '',
+  aheadMs: 0,
   slots: [] as SlotRead[],
   slotsAt: 0,
   cardState: ['', '', ''],
   cardLines: 0,
   unreadBonus: null as { draft: number; slot: number; picked: number; owned: number[] } | null,
-  pending: null as { key: string; sig: string } | null,
+  pending: null as { key: string; sig: string; reads: string } | null,
 };
 
 export const countText = (): string => text(ctxPanel('CountLabel'));
@@ -119,6 +122,7 @@ export function logDraft(reads: Reads, advice: Advice, isNew: boolean, timed: Ra
     landed: seen.revealOn.map((r) => (r ? now - r : null)),
     engineMs: now - timed.startedAt - timed.idleMs,
     slices: timed.slices,
+    aheadMs: isNew ? seen.aheadMs : undefined,
     wallMs: now - timed.startedAt,
     openedBy: state.tick.openedBy,
   });

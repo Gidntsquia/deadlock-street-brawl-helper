@@ -15,12 +15,31 @@ import { get, kept, top } from '../shared/panel_walk.js';
   var wasVisible = false;
   var tipNow = '';
   var hiddenForAsk = false;
+  var AWAY_TICKS = 10;
+  var awayTicks = 0;
+  var heldName = '';
   function shown() {
     for (var i = 0; i < labels.length; i++) {
       var t = String(labels[i].text() || '').replace(/^\s+|\s+$/g, '');
       if (t && !/[{}#|]/.test(t)) return t;
     }
     return '';
+  }
+  function hideForAsk(visible, t) {
+    var asking =
+      get(function () {
+        return root.GetAttributeString('sbh_ask', '');
+      }) === '1';
+    if (asking) heldName = t || heldName;
+    awayTicks = asking || visible ? 0 : awayTicks + 1;
+    var hide = asking || (hiddenForAsk && awayTicks < AWAY_TICKS && (!t || t === heldName));
+    if (hide !== hiddenForAsk) {
+      hiddenForAsk = hide;
+      if (!hide) heldName = '';
+      get(function () {
+        ctx.style.opacity = hide ? '0' : null;
+      });
+    }
   }
   function tick() {
     var visible =
@@ -53,18 +72,7 @@ import { get, kept, top } from '../shared/panel_walk.js';
         root.SetAttributeString('sbh_tip', t);
       });
     }
-    if (isTip) {
-      var asking =
-        get(function () {
-          return root.GetAttributeString('sbh_ask', '');
-        }) === '1';
-      if (asking !== hiddenForAsk) {
-        hiddenForAsk = asking;
-        get(function () {
-          ctx.style.opacity = asking ? '0' : null;
-        });
-      }
-    }
+    if (isTip) hideForAsk(visible, t);
     wasVisible = visible;
     get(function () {
       $.Schedule(isTip ? 0.03 : 0.2, tick);

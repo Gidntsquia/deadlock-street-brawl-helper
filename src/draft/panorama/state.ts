@@ -10,6 +10,7 @@ export interface Shown {
   key: string;
   revealed: boolean[];
   sig: string;
+  reads: string;
   call: Call | null;
   line: string;
   n: number;

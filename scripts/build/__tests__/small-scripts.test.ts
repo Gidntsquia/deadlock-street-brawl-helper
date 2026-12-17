@@ -71,6 +71,27 @@ test('the names script hides the tooltip while the draft asks and shows it after
   assert.deepEqual([...new Set(game.schedules)], [0.03]);
 });
 
+test('after an ask the names script keeps the asked tooltip hidden until it has been closed for 0.3 s', async () => {
+  const root = new FakePanel('Hud', {});
+  const tip = under(root, 4).add('Tooltip', { paneltype: 'CitadelTooltipModDetails', classes: ['TooltipVisible'] });
+  tip.add('ModName', { text: 'Toxic Bullets' });
+  const game = fakeGame(tip);
+  game.load(await namesScript(false));
+  root.attributes.set('sbh_ask', '1');
+  game.run(40);
+  root.attributes.set('sbh_ask', '');
+  game.run(600);
+  assert.equal(tip.style.opacity, '0');
+  tip.classes.delete('TooltipVisible');
+  game.run(240);
+  assert.equal(tip.style.opacity, '0');
+  game.run(120);
+  assert.equal(tip.style.opacity, null);
+  tip.classes.add('TooltipVisible');
+  game.run(60);
+  assert.equal(tip.style.opacity, null);
+});
+
 test('the imbue script makes no FindChildTraverse call on an unchanged tick (3 a tick before the panels were kept)', async () => {
   const { calls, options, lines } = await imbueTicks(imbueScript(false));
   assert.equal(calls.FindChildTraverse ?? 0, 0);

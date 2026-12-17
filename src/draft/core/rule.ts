@@ -11,7 +11,7 @@ import { setAt, type Extras, type Reads, type Ruled, type RuledPlate } from './t
 const CLOSE_CALL_CENTS = 10;
 const WIN_ROW = 'Win rate';
 const UNCOUNTED = /not counted/;
-const addCents = (score: number, cents: number): number => (Math.round(score * 100) + cents) / 100;
+export const addCents = (score: number, cents: number): number => (Math.round(score * 100) + cents) / 100;
 
 export type Ranked = DraftAdvice['sets'][number][number];
 interface Dealt {
@@ -30,7 +30,7 @@ function deal(input: BrawlInput, r: Reads, dealt?: Ranked[]): Dealt {
   const sets: Offer[][] = [[], [], []];
   sets[at] = cards;
   const state = { round: r.round, owned: r.owned, enemies: r.enemies, sets };
-  const ranked = dealt ?? (cards.length ? adviseDraft(input, { ...state, rerollsLeft: r.rerolls }).sets[at] : []);
+  const ranked = dealt ?? (cards.length ? adviseDraft(input, { ...state, rerollsLeft: 0 }).sets[at] : []);
   return { input, r, items, state, at, ranked };
 }
 
@@ -93,9 +93,13 @@ function fitShares(r: Reads, model: Extras['model'], items: (AnyItem | null)[]):
     r.seq,
     items.map((i) => i?.id ?? 0),
   );
-  const total = chances ? chances.reduce((a, x) => a + x, 0) : 0;
-  return chances && total > 0 ? chances.map((c) => (BUILD_FIT * c) / total) : null;
+  return chances && fitOf(chances);
 }
+export function fitOf(chances: number[]): number[] | null {
+  const total = chances.reduce((a, x) => a + x, 0);
+  return total > 0 ? chances.map((c) => (BUILD_FIT * c) / total) : null;
+}
+export const withFit = (score: number, fit: number | null): number => (fit === null ? score : addCents(score, Math.round(fit * 100)));
 
 function scoredPlate(d: Dealt, base: RuledPlate, ro: Ranked, fit: number | null): RuledPlate {
   const m = withMoves(d.input, ro);
@@ -103,12 +107,8 @@ function scoredPlate(d: Dealt, base: RuledPlate, ro: Ranked, fit: number | null)
   const bonus = read?.length ? bonusAdjust(d.input, d.r, ro.item, read) : null;
   const bonusCents = bonus ? bonus.cents : 0;
   const fitCents = fit === null ? 0 : Math.round(fit * 100);
-  const added = [
-    { on: m.cents !== 0, cents: m.cents },
-    { on: bonus !== null, cents: bonusCents },
-    { on: fit !== null, cents: fitCents },
-  ];
-  const score = added.reduce((sum, a) => (a.on ? addCents(sum, a.cents) : sum), ro.score);
+  const moved = m.cents !== 0 ? addCents(ro.score, m.cents) : ro.score;
+  const score = withFit(bonus !== null ? addCents(moved, bonusCents) : moved, fit);
   const bonusRows = bonus ? bonus.rows : [];
   const rows = [
     ...m.texts,
@@ -129,7 +129,8 @@ function scoredPlate(d: Dealt, base: RuledPlate, ro: Ranked, fit: number | null)
   };
 }
 
-function shrunkRate(input: BrawlInput): ((p: RuledPlate) => number | null) | null {
+type Rated = Pick<RuledPlate, 'itemId' | 'enhanced'>;
+export function shrunkRate(input: BrawlInput): ((p: Rated) => number | null) | null {
   const es = input.analytics.enhanced_stats;
   if (!es) return null;
   return (p) => {
@@ -143,21 +144,34 @@ function shrunkRate(input: BrawlInput): ((p: RuledPlate) => number | null) | nul
   };
 }
 
-function enhancedBeats(plates: RuledPlate[], rate: (p: RuledPlate) => number | null): RuledPlate[] {
-  return plates.map((e) => {
-    const mine = e.enhanced && e.score !== null ? rate(e) : null;
-    if (mine === null || e.score === null) return e;
-    let lift = 0;
-    let text = '';
-    for (const o of plates) {
-      const theirs = o === e || o.score === null ? null : rate(o);
-      if (theirs === null || o.score === null || mine <= theirs) continue;
-      const cents = Math.round((o.score + (mine - theirs) * 10 - e.score) * 100);
-      if (cents <= lift) continue;
-      lift = cents;
-      text = `Enhanced beats ${o.name} ${formatSigned(cents)} (${(mine * 100).toFixed(1)}% to ${(theirs * 100).toFixed(1)}% wins)`;
-    }
-    return lift ? { ...e, score: addCents(e.score, lift), rows: [...e.rows, text], nums: e.nums && { ...e.nums, beats: lift / 100 } } : e;
+export function beatOf(scores: (number | null)[], rates: (number | null)[], at: number): { cents: number; over: number } {
+  const mine = rates[at];
+  const score = scores[at];
+  let cents = 0;
+  let over = -1;
+  if (mine === null || score === null) return { cents, over };
+  for (let o = 0; o < scores.length; o++) {
+    const theirs = o === at ? null : rates[o];
+    const other = scores[o];
+    if (theirs === null || other === null || mine <= theirs) continue;
+    const lift = Math.round((other + (mine - theirs) * 10 - score) * 100);
+    if (lift <= cents) continue;
+    cents = lift;
+    over = o;
+  }
+  return { cents, over };
+}
+
+function enhancedBeats(plates: RuledPlate[], rate: (p: Rated) => number | null): RuledPlate[] {
+  const scores = plates.map((p) => p.score);
+  const rates = plates.map((p) => (p.score === null ? null : rate(p)));
+  return plates.map((e, i) => {
+    const { cents, over } = e.enhanced && e.score !== null ? beatOf(scores, rates, i) : { cents: 0, over: -1 };
+    if (!cents || e.score === null) return e;
+    const mine = rates[i] as number;
+    const theirs = rates[over] as number;
+    const text = `Enhanced beats ${plates[over].name} ${formatSigned(cents)} (${(mine * 100).toFixed(1)}% to ${(theirs * 100).toFixed(1)}% wins)`;
+    return { ...e, score: addCents(e.score, cents), rows: [...e.rows, text], nums: e.nums && { ...e.nums, beats: cents / 100 } };
   });
 }
 

@@ -44,6 +44,7 @@ interface Pool {
   w: number[];
   good: boolean[];
   share: number;
+  chances: Map<number, number[]>;
 }
 
 const goodCache = new WeakMap<DrawRules, Map<string, Set<number>>>();
@@ -59,7 +60,7 @@ function poolOf(ctx: DrawCtx, tier: number, excluded: Set<number>): Pool {
   const bucket = ctx.rules.buckets[String(tier)];
   const split = !!bucket && bucket.threshold !== null && bucket.good + bucket.normal > 0;
   const good = goodSet(ctx.rules, ctx.hero);
-  const out: Pool = { ids: [], w: [], good: [], share: split ? bucket.good / (bucket.good + bucket.normal) : 0 };
+  const out: Pool = { ids: [], w: [], good: [], share: split ? bucket.good / (bucket.good + bucket.normal) : 0, chances: new Map() };
   for (const it of ctx.items) {
     if (it.tier !== tier || excluded.has(it.id)) continue;
     const w = itemWeight(ctx, it.id);
@@ -72,19 +73,26 @@ function poolOf(ctx: DrawCtx, tier: number, excluded: Set<number>): Pool {
 }
 
 function chances(pool: Pool, removed: number[]): number[] {
+  const gone = pool.ids.map((_, i) => removed.includes(i));
   let wg = 0;
   let wn = 0;
   for (let i = 0; i < pool.ids.length; i++) {
-    if (removed.includes(i)) continue;
+    if (gone[i]) continue;
     if (pool.good[i]) wg += pool.w[i];
     else wn += pool.w[i];
   }
   const share = wg > 0 && wn > 0 ? pool.share : wg > 0 ? 1 : 0;
   const g = wg > 0 ? share / wg : 0;
   const n = wn > 0 ? (1 - share) / wn : 0;
-  const out = new Array<number>(pool.ids.length);
-  for (let i = 0; i < pool.ids.length; i++) out[i] = removed.includes(i) ? 0 : pool.w[i] * (pool.good[i] ? g : n);
-  return out;
+  return pool.ids.map((_, i) => (gone[i] ? 0 : pool.w[i] * (pool.good[i] ? g : n)));
+}
+
+function chancesLeft(pool: Pool, removed: number[]): number[] {
+  if (removed.length > 1) return chances(pool, removed);
+  const key = removed.length ? removed[0] : -1;
+  let made = pool.chances.get(key);
+  if (!made) pool.chances.set(key, (made = chances(pool, removed)));
+  return made;
 }
 
 function pools(ctx: DrawCtx, excluded: Set<number>): (tier: number) => Pool {
@@ -108,7 +116,7 @@ export function seeded(seed: number): () => number {
 }
 
 function pick(pool: Pool, removed: number[], rnd: () => number): number {
-  const ch = chances(pool, removed);
+  const ch = chancesLeft(pool, removed);
   let x = rnd();
   let last = -1;
   for (let i = 0; i < ch.length; i++) {
@@ -128,11 +136,9 @@ export function* redrawSteps(ctx: DrawCtx, cards: Dealt[], owned: number[], n: n
     const taken: { tier: number; i: number }[] = [];
     for (const c of cards) {
       const from = pool(c.tier);
-      const i = pick(
-        from,
-        taken.filter((d) => d.tier === c.tier).map((d) => d.i),
-        rnd,
-      );
+      const removed: number[] = [];
+      for (const d of taken) if (d.tier === c.tier) removed.push(d.i);
+      const i = pick(from, removed, rnd);
       if (i < 0) break;
       taken.push({ tier: c.tier, i });
       set.push({ id: from.ids[i], tier: c.tier, enhanced: c.enhanced });
