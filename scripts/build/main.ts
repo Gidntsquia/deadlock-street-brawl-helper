@@ -61,11 +61,21 @@ const patches: Record<string, Patch> = {
 for (const n of nameLayouts) patches[n] = { scripts: [NAMES] };
 patches[picker] = { scripts: [IMBUE] };
 
-const scripts: Record<string, string> = { [DRAFT]: await draftScript(), [NAMES]: await namesScript(), [IMBUE]: await imbueScript() };
+type Scripts = Record<string, string>;
+const scriptsOf = async (minify: boolean): Promise<Scripts> => ({
+  [DRAFT]: await draftScript(minify),
+  [NAMES]: await namesScript(minify),
+  [IMBUE]: await imbueScript(minify),
+});
 const css = readFileSync(join(ROOT, 'src', 'layout', `${ADDON}.css`), 'utf8');
-for (const [name, js] of Object.entries(scripts)) {
-  for (const bad of ['CitadelPurchaseModItem', 'CitadelShopModIconClickedInPurchasePanel', 'SetFocus'])
-    if (js.includes(bad)) throw new Error(`${name} mentions ${bad}`);
+// Listening to either purchase event, or calling SetFocus, crashed the game, so no shipped script may
+// even name them.
+const CRASHED_THE_GAME = ['CitadelPurchaseModItem', 'CitadelShopModIconClickedInPurchasePanel', 'SetFocus'];
+function refuse(scripts: Scripts): void {
+  for (const [name, text] of [['stylesheet', css], ...Object.entries(scripts)]) {
+    for (const bad of CRASHED_THE_GAME) if (text.includes(bad)) throw new Error(`${name} mentions ${bad}`);
+    if (/2ec4b6/i.test(text)) throw new Error(`${name} still holds the 0.4.0 teal #2ec4b6`);
+  }
 }
 const strings = [
   ...Object.values(patches).map((p) => p.snippet ?? ''),
@@ -90,41 +100,68 @@ const raw = (rel: string): Buffer => {
   return readFileSync(p);
 };
 const res = (name: string): string => name.replace('s2r://', '');
-const outDir = join(BUILD, 'compiled');
-for (const d of ['compiled', 'vpk', 'decompiled']) rmSync(join(BUILD, d), { recursive: true, force: true });
-const want: string[] = [];
-const emit = (rel: string, data: Buffer): void => {
-  mkdirSync(join(outDir, rel, '..'), { recursive: true });
-  writeFileSync(join(outDir, rel), data);
-  want.push(rel);
-};
-for (const [name, p] of Object.entries(patches)) {
-  const rel = `layout/${name.replace(/\.xml$/, '.vxml_c')}`;
-  emit(
-    `panorama/${rel}`,
-    patchLayoutFile(raw(rel), { style: p.style ? res(p.style) : undefined, scripts: p.scripts.map((s) => res(script(s))), snippet: p.snippet }),
-  );
-}
-emit(`panorama/styles/${ADDON}.vcss_c`, compileStyle(css, ADDON, raw(`layout/${menu.replace(/\.xml$/, '.vxml_c')}`)));
-for (const [name, js] of Object.entries(scripts)) emit(`panorama/scripts/${name}.vjs_c`, compileScript(js, name, raw('scripts/async.vts_c')));
 
-const stage = join(BUILD, 'vpk');
-for (const f of want) cpSync(join(outDir, f), join(stage, f));
-const vpk = join(BUILD, INSTALL_NAME);
-rmSync(vpk, { force: true });
-s2v(['-i', stage, '--vpk_create', vpk, '-q']);
-const listed = s2v(['-i', vpk, '-l'])
-  .split('\n')
-  .map((l) => l.split(' ')[0])
-  .filter((l) => l.startsWith('panorama/') || l.startsWith('resource/'))
-  .sort();
-if (JSON.stringify(listed) !== JSON.stringify([...want].sort())) throw new Error(`vpk holds ${listed.join(', ')}`);
-const VPK_040_BYTES = 6508610;
-const grew = statSync(vpk).size - VPK_040_BYTES;
-if (grew > 1024 * 1024) throw new Error(`the vpk grew ${grew} bytes over 0.4.0, more than 1 MB`);
-console.log(`vpk ${statSync(vpk).size} bytes, ${grew >= 0 ? '+' : ''}${grew} over 0.4.0`);
-for (const [name, text] of [['stylesheet', css], ...Object.entries(scripts)] as [string, string][])
-  if (/2ec4b6/i.test(text)) throw new Error(`${name} still holds the 0.4.0 teal #2ec4b6`);
+function compiled(scripts: Scripts): Map<string, Buffer> {
+  const out = new Map<string, Buffer>();
+  for (const [name, p] of Object.entries(patches)) {
+    const rel = `layout/${name.replace(/\.xml$/, '.vxml_c')}`;
+    out.set(
+      `panorama/${rel}`,
+      patchLayoutFile(raw(rel), { style: p.style ? res(p.style) : undefined, scripts: p.scripts.map((s) => res(script(s))), snippet: p.snippet }),
+    );
+  }
+  out.set(`panorama/styles/${ADDON}.vcss_c`, compileStyle(css, ADDON, raw(`layout/${menu.replace(/\.xml$/, '.vxml_c')}`)));
+  for (const [name, js] of Object.entries(scripts)) out.set(`panorama/scripts/${name}.vjs_c`, compileScript(js, name, raw('scripts/async.vts_c')));
+  return out;
+}
+
+function decompilesBack(vpk: string, dir: string, scripts: Scripts): void {
+  const back = join(dir, 'decompiled');
+  s2v(['-i', vpk, '-o', back + '/', '-d', '-q']);
+  const norm = (s: string): string => s.replace(/\r/g, '').replace(/\s+/g, ' ').trim();
+  for (const [name, xml] of Object.entries(patched)) {
+    const got = stripBanner(readFileSync(join(back, 'panorama', 'layout', name), 'utf8'));
+    if (norm(got) === norm(xml)) continue;
+    mkdirSync(join(dir, name, '..'), { recursive: true });
+    writeFileSync(join(dir, name + '.want'), xml);
+    throw new Error(`${name}: the compiled layout does not decompile to the patched source (${dir}/${name}.want vs ${back})`);
+  }
+  const cssBack = readFileSync(join(back, 'panorama', 'styles', `${ADDON}.css`), 'utf8');
+  const squash = (t: string): string => t.replace(/\/\*[^]*?\*\//g, '').replace(/\s+/g, '');
+  if (squash(cssBack) !== squash(minifyCss(css))) throw new Error('the packed stylesheet does not decompile to the source');
+  for (const [name, js] of Object.entries(scripts)) {
+    const jsBack = readFileSync(join(back, 'panorama', 'scripts', `${name}.js`), 'utf8');
+    if (jsBack.replace(/\r/g, '') !== js.replace(/\r/g, '')) throw new Error(`the packed script ${name} does not decompile to the source`);
+    writeFileSync(join(dir, `${name}.js`), js);
+  }
+  for (const mark of ['adviseDraft', 'unknownCeiling', 'breakdownRows'])
+    if (!scripts[DRAFT].includes(mark)) throw new Error(`the packed draft script has no ${mark}`);
+}
+
+function packVpk(dir: string, scripts: Scripts, cap: number): string {
+  refuse(scripts);
+  for (const d of ['vpk', 'decompiled']) rmSync(join(dir, d), { recursive: true, force: true });
+  const stage = join(dir, 'vpk');
+  const files = compiled(scripts);
+  for (const [rel, data] of files) {
+    mkdirSync(join(stage, rel, '..'), { recursive: true });
+    writeFileSync(join(stage, rel), data);
+  }
+  const vpk = join(dir, INSTALL_NAME);
+  rmSync(vpk, { force: true });
+  s2v(['-i', stage, '--vpk_create', vpk, '-q']);
+  const listed = s2v(['-i', vpk, '-l'])
+    .split('\n')
+    .map((l) => l.split(' ')[0])
+    .filter((l) => l.startsWith('panorama/') || l.startsWith('resource/'))
+    .sort();
+  if (JSON.stringify(listed) !== JSON.stringify([...files.keys()].sort())) throw new Error(`vpk holds ${listed.join(', ')}`);
+  const size = statSync(vpk).size;
+  if (size > cap) throw new Error(`${vpk} is ${size} bytes, over its cap of ${cap}`);
+  decompilesBack(vpk, dir, scripts);
+  return vpk;
+}
+
 {
   const gameCss = readdirSync(join(EXTRACTED, 'panorama', 'styles'))
     .filter((f) => f.endsWith('.css'))
@@ -136,31 +173,20 @@ for (const [name, text] of [['stylesheet', css], ...Object.entries(scripts)] as 
   );
   if (foreign.length) throw new Error(`the stylesheet uses colours the game does not: ${foreign.join(', ')}`);
 }
-const back = join(BUILD, 'decompiled');
-s2v(['-i', vpk, '-o', back + '/', '-d', '-q']);
-for (const [name, xml] of Object.entries(patched)) {
-  const got = stripBanner(readFileSync(join(back, 'panorama', 'layout', name), 'utf8'));
-  const norm = (s: string) => s.replace(/\r/g, '').replace(/\s+/g, ' ').trim();
-  if (norm(got) !== norm(xml)) {
-    mkdirSync(join(BUILD, name, '..'), { recursive: true });
-    writeFileSync(join(BUILD, name + '.want'), xml);
-    throw new Error(`${name}: the compiled layout does not decompile to the patched source (build/${name}.want vs build/decompiled)`);
-  }
-}
-const cssBack = readFileSync(join(back, 'panorama', 'styles', `${ADDON}.css`), 'utf8');
-const squash = (t: string): string => t.replace(/\/\*[^]*?\*\//g, '').replace(/\s+/g, '');
-if (squash(cssBack) !== squash(minifyCss(css))) throw new Error('the packed stylesheet does not decompile to the source');
-for (const [name, js] of Object.entries(scripts)) {
-  const jsBack = readFileSync(join(back, 'panorama', 'scripts', `${name}.js`), 'utf8');
-  if (jsBack.replace(/\r/g, '') !== js.replace(/\r/g, '')) throw new Error(`the packed script ${name} does not decompile to the source`);
-  writeFileSync(join(BUILD, `${name}.js`), js);
-}
-const draftBack = readFileSync(join(back, 'panorama', 'scripts', `${DRAFT}.js`), 'utf8');
-for (const mark of ['adviseDraft', 'unknownCeiling', 'breakdownRows']) if (!draftBack.includes(mark)) throw new Error(`the packed draft script has no ${mark}`);
+
+const PLAIN_CAP = 6508610 + 1024 * 1024;
+const MINIFIED_CAP = 6055488;
+const PLAIN_DIR = join(BUILD, 'plain');
+const scripts = await scriptsOf(true);
+const plainScripts = await scriptsOf(false);
+const vpk = packVpk(BUILD, scripts, MINIFIED_CAP);
+const plainVpk = packVpk(PLAIN_DIR, plainScripts, PLAIN_CAP);
+console.log(`vpk ${statSync(vpk).size} bytes (cap ${MINIFIED_CAP}); plain vpk ${statSync(plainVpk).size} bytes (cap ${PLAIN_CAP})`);
 
 mkdirSync(DIST, { recursive: true });
 const zip = join(DIST, `sb-helper-${VERSION}.zip`);
 writeFileSync(zip, zipOne(INSTALL_NAME, readFileSync(vpk)));
+writeFileSync(join(DIST, `sb-helper-${VERSION}-plain.zip`), zipOne(INSTALL_NAME, readFileSync(plainVpk)));
 const gb = join(DIST, 'gamebanana');
 rmSync(gb, { recursive: true, force: true });
 mkdirSync(gb, { recursive: true });
@@ -169,4 +195,6 @@ for (const f of ['thumbnail.png', 'screenshot-1-draft.png', 'screenshot-2-reroll
 cpSync(join(ROOT, 'docs', 'mod-draft.gif'), join(gb, 'mod-draft.gif'));
 console.log(`menu layout ${menu}, draft layout ${draft}, name layouts ${nameLayouts.join(', ')}, imbue picker ${picker}`);
 for (const [name, js] of Object.entries(scripts)) console.log(`script ${name}: ${Buffer.byteLength(js)} bytes`);
-console.log(`build/${INSTALL_NAME} ${sha256(vpk).slice(0, 16)}; dist/sb-helper-${VERSION}.zip; build stamp ${STAMP}`);
+console.log(
+  `build/${INSTALL_NAME} ${sha256(vpk).slice(0, 16)}; dist/sb-helper-${VERSION}.zip and dist/sb-helper-${VERSION}-plain.zip (the same build, not minified); build stamp ${STAMP}`,
+);

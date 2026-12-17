@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { abilityPanelFor, brawlAbilityOrder } from '@app/src/brawl/abilities';
+import { statValue } from '@app/src/brawl/kit';
 import type { Ability, Hero, Item } from '@app/src/types';
 import type { BrawlAnalytics, BrawlConfig, BrawlInput } from '@app/src/brawl/types';
 import type { ClassRow, Packed, SlimData, SlimHeroStats } from '../../src/draft/core/hero-input.ts';
@@ -163,6 +164,12 @@ function idIndex(): { ids: number[]; ix: IndexOf; pack: Pack } {
   return { ids, ix, pack };
 }
 
+const WEAPON_POWER = 'WeaponPower';
+const GUN_WORDS = /bullet|weapon|fire rate|gun|shoot|ammo/;
+const KIT_SCALES = /ETechPower|ETechDuration/;
+const priced = (key: string): boolean => key === WEAPON_POWER || statValue({ properties: { [key]: { value: 1 } } } as unknown as Item, {}) !== 0;
+const scaleText = (scale: unknown): string => (Array.isArray(scale) ? scale.join(',') : String(scale ?? ''));
+
 function trimmedGame(full: FullData): Pick<SlimData, 'items' | 'heroes' | 'abilities' | 'config'> {
   const items = full.items.map((i) => ({
     id: i.id,
@@ -173,7 +180,11 @@ function trimmedGame(full: FullData): Pick<SlimData, 'items' | 'heroes' | 'abili
     disabled: i.disabled,
     is_active_item: i.is_active_item,
     component_items: i.component_items,
-    properties: Object.fromEntries(Object.entries(i.properties ?? {}).map(([k, p]) => [k, { value: p?.value }])),
+    properties: Object.fromEntries(
+      Object.entries(i.properties ?? {})
+        .filter(([k]) => priced(k))
+        .map(([k, p]) => [k, { value: p?.value }]),
+    ),
   }));
   const sigClasses = new Set<string>(full.heroes.flatMap((h) => h.abilities));
   const abilities = full.abilities
@@ -182,10 +193,10 @@ function trimmedGame(full: FullData): Pick<SlimData, 'items' | 'heroes' | 'abili
       id: a.id,
       class_name: a.class_name,
       name: a.name,
-      description: a.description,
+      description: GUN_WORDS.exec((a.description ?? '').toLowerCase())?.[0] ?? '',
       properties: Object.fromEntries(
         Object.entries(a.properties ?? {})
-          .filter(([, p]) => p && p.scale !== undefined && p.scale !== null)
+          .filter(([, p]) => p && KIT_SCALES.test(scaleText(p.scale)))
           .map(([k, p]) => [k, { scale: p.scale }]),
       ),
     }));
